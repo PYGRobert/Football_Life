@@ -232,8 +232,8 @@ const ROLE_PLAN={
            start:true,  subByFit:FIT_KEY_SUB_PCT, subByRating:0, from:0,  subAt:0},
   starter:{name:'常规先发', brief:'每场首发，75 分钟按计划换下',
            start:true,  subByFit:FIT_LOW_SUB_PCT, subByRating:3, from:0,  subAt:75},
-  squad:  {name:'有用一员', brief:'第 40 分钟替补登场，踢约 50 分钟',
-           start:false, subByFit:0,               subByRating:2, from:40, subAt:0},
+  squad:  {name:'有用一员', brief:'下半场第一个关键节点替补登场',
+           start:false, subByFit:0,               subByRating:2, from:45, subAt:0},
   fringe: {name:'边缘球员', brief:'出场机会渺茫，通常坐满替补席',
            start:false, subByFit:0,               subByRating:0, from:0,  subAt:0}
 };

@@ -735,21 +735,27 @@ function simMatch(G_, opp, isHome){
   }
   const starter=plan.start;
   const benchOn=!starter;
-  const startMin=benchOn?plan.from:0;
 
-  /* ---- 关键点时间 ---- */
-  let keyTimes;
+  /* ---- 关键点时间 ----
+     先排出全场的关键点（上下半场各 5 个），再据此决定出场时机：
+     · 首发：全部参与
+     · 有用一员：下半场第一个关键节点登场（不是固定分钟）
+     这样「替补登场」和「换人」用的是同一套时间轴，不会出现 40 分钟上场这种矛盾 */
+  const setA=new Set(); while(setA.size<5) setA.add(ri(4,44));
+  /* 下半场的第一个关键点固定在 47~52 分钟：替补登场不能拖到 60 分钟之后，
+     否则「下半场第一个关键节点」这个承诺就变得没意义 */
+  const setB=new Set(); setB.add(ri(47,52));
+  while(setB.size<5) setB.add(ri(53,89));
+  const allKeyTimes=[...Array.from(setA),...Array.from(setB)].sort((a,b)=>a-b);
+  let startMin=0, keyTimes=allKeyTimes;
   if(benchOn){
-    const count=clamp(Math.round((90-startMin)/11),2,5);
-    const set=new Set(); while(set.size<count) set.add(ri(startMin+3,89));
-    keyTimes=Array.from(set).sort((a,b)=>a-b);
-  }else{
-    const perHalf=5;
-    const setA=new Set(); while(setA.size<perHalf) setA.add(ri(4,44));
-    const setB=new Set(); while(setB.size<perHalf) setB.add(ri(47,89));
-    keyTimes=[...Array.from(setA),...Array.from(setB)].sort((a,b)=>a-b);
+    const enterAfter=plan.from||45;
+    const first=allKeyTimes.find(m=>m>=enterAfter);
+    startMin=(first!=null)?first:(enterAfter+1);
+    keyTimes=allKeyTimes.filter(m=>m>=startMin);
+    if(!keyTimes.length){ startMin=Math.max(46,enterAfter); keyTimes=[startMin]; }
   }
-  const bgFrom=benchOn?startMin+1:2;
+  const bgFrom=2;   /* 比分是整场的，替补没登场时发生的进球也要播 */
   const teamBg=poisson(clamp(myXG*0.32,0.05,2.5));
   const oppBg=poisson(clamp(oppXG*0.55,0.08,3));
   const timeline=[];
@@ -803,9 +809,14 @@ function simMatch(G_, opp, isHome){
   for(const item of timeline){
     if(subbed && item.kind==='key') continue;
 
-    /* 计划换人：到点就下（关键球员 subAt=0，不会被计划换下） */
+    /* 计划换人：到点先看体能——
+       体能还撑得住就继续踢（耐力好的先发能打满），撑不住才按计划换下。
+       关键球员 subAt=0，永远走不到这里。 */
     if(item.kind==='planSub'){
-      if(!subbed && !benchOn){ drainTo(item.minute); doSub(item.minute,'计划'); }
+      if(!subbed && !benchOn){
+        drainTo(item.minute);
+        if(fitPctOf(G_,fit)<65) doSub(item.minute,'计划');
+      }
       continue;
     }
 
@@ -965,13 +976,15 @@ function simMatch(G_, opp, isHome){
         goals,assists,keyPasses,saves,tackles
       });
 
-      /* 非关键球员按规则换下 */
-      if(!benchOn && !subbed && plan.subByRating && lowStreak(plan.subByRating)){
+      /* 换人时间门槛：真实比赛极少在上半场换人
+         · 体能不足：45 分钟（半场）之后才考虑
+         · 表现不佳：55 分钟之后才考虑（教练会给半场调整的机会） */
+      const canFitSub=item.minute>=46;
+      const canRatingSub=item.minute>=55;
+      if(!subbed && plan.subByRating && canRatingSub && lowStreak(plan.subByRating)){
         doSub(item.minute,'表现不佳');
-      }else if(!benchOn && !subbed && plan.subByFit && fitPctOf(G_,fit)<plan.subByFit){
+      }else if(!benchOn && !subbed && plan.subByFit && canFitSub && fitPctOf(G_,fit)<plan.subByFit){
         doSub(item.minute,'体能不足');
-      }else if(benchOn && !subbed && plan.subByRating && lowStreak(plan.subByRating)){
-        doSub(item.minute,'表现不佳');
       }
     }else{
       if(subbed){ score[item.side]++; continue; }
