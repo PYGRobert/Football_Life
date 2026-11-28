@@ -1036,21 +1036,17 @@ function startMatchPlayback(m,fx,roundNo,ups,unl){
 function setHud(minute,score,rating){
   const mn=$('#mh-minute'), sc=$('#mh-score'), rt=$('#mh-rating');
   if(mn && typeof minute==='number') mn.textContent=minute>=90?'FT':minute+"'";
-  if(sc && score) sc.textContent=`${score[0]} : ${score[1]}`;
+  if(sc && score){
+    sc.textContent=`${score[0]} : ${score[1]}`;
+    /* 比分牌按局面着色：领先绿 / 平局黄 / 落后红 */
+    sc.classList.remove('gain','draw','lost');
+    sc.classList.add(score[0]>score[1]?'gain':score[0]<score[1]?'lost':'draw');
+  }
   if(rt && typeof rating==='number' && isFinite(rating)) rt.textContent=rating.toFixed(1);
 }
 
 function wait(ms){ return new Promise(res=>setTimeout(res,ms)); }
 
-/* 比分着色：丢球红、进球绿、其他恢复默认 */
-function paintScore(kind){
-  const el=$('#mh-score');
-  if(el){
-    el.classList.remove('lost','gain');
-    if(kind==='lost') el.classList.add('lost');
-    else if(kind==='gain') el.classList.add('gain');
-  }
-}
 
 /* 逐字错峰延迟，配合 CSS 的 waveText 动画形成「文字波浪」 */
 function waveText(txt){
@@ -1122,7 +1118,6 @@ async function renderBeat(b,token){
     await wait(1700);
   } else if(b.type==='halftime'){
     setHud(45,b.score,b.rating);
-    paintScore(null);
     stage(`<div class="stage center">
       <div class="half-badge">半场</div>
       <div class="scene-text">${b.text}</div>
@@ -1138,7 +1133,6 @@ async function renderBeat(b,token){
   } else if(b.type==='bg'){
     /* 用实时评分（b.rating），不能取 m.rating（全场最终值含赛果加成，会先显示终点分） */
     setHud(b.minute,b.score,(typeof b.rating==='number')?b.rating:null);
-    paintScore(b.side===1?'lost':'gain');
     stage(`<div class="stage center">
       <div class="km-minute ev-minute">${b.minute}'</div>
       <div class="scene-text">${b.text}</div>
@@ -1172,13 +1166,6 @@ async function renderBeat(b,token){
       km.classList.add('flash-'+b.highlight);
     }
     setHud(b.minute,b.score,b.rating);
-    /* 关键点里也可能改写比分（进球 / 被反击打进） */
-    const prevSc=matchState.lastScore||[0,0];
-    if(b.score){
-      if(b.score[1]>prevSc[1]) paintScore('lost');
-      else if(b.score[0]>prevSc[0]) paintScore('gain');
-    }
-    matchState.lastScore=b.score?[b.score[0],b.score[1]]:prevSc;
     await wait(b.highlight==='goal'||b.highlight==='assist'?1200:900);
   }
 }

@@ -328,8 +328,9 @@ body{
 .score-chip.lost{color:var(--comic-red)}
 .score-chip.gain{color:var(--grass-d)}
 #mh-score{transition:color .25s}
-#mh-score.lost{color:var(--comic-red)}
-#mh-score.gain{color:var(--grass)}
+#mh-score.gain{color:var(--grass)}   /* 领先 */
+#mh-score.draw{color:var(--sun)}     /* 平局 */
+#mh-score.lost{color:var(--comic-red)} /* 落后 */
 
 .waiting{display:inline-flex;gap:4px;align-items:center}
 .waiting i{width:6px;height:6px;border-radius:50%;background:var(--grass);border:1.5px solid var(--ink);animation:dotBounce 1s infinite}
