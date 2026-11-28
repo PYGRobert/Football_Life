@@ -912,16 +912,24 @@ function renderData(){
 
   const box=$('#attr-groups'); if(!box) return;
   const groups=ATTR_GROUPS_BY_POS[G.position]||ATTR_GROUPS_BY_POS['中场'];
-  box.innerHTML=groups.map(g=>`
-    <div class="attr-group">
-      <h4>${g.name}</h4>
+  box.innerHTML=groups.map(g=>{
+    const avg=g.keys.reduce((a,k)=>a+(G.attr[k]||0),0)/Math.max(1,g.keys.length);
+    return `
+    <div class="attr-group line-${g.line||'tech'}">
+      <h4><i class="lg-dot"></i>${g.name}<span class="lg-avg">${ATTR_KEYS_CN(g.keys)}</span></h4>
       <div class="attr-list">${g.keys.map(k=>`
         <div class="attr-line">
           <span class="attr-label">${ATTR_LABEL[k]}</span>
           <b class="attr-num ${attrClass(G.attr[k])}">${G.attr[k]}</b>
         </div>`).join('')}
       </div>
-    </div>`).join('');
+    </div>`;}).join('');
+}
+/* 该线平均等级，四舍五入到 .1，用于分组标题右侧 */
+function ATTR_KEYS_CN(keys){
+  if(!G) return '';
+  const a=keys.reduce((s2,k)=>s2+(G.attr[k]||0),0)/Math.max(1,keys.length);
+  return '均 '+(Math.round(a*10)/10);
 }
 /* 1~20 数值的 FM 色阶 */
 function attrClass(v){
