@@ -756,8 +756,10 @@ function simMatch(G_, opp, isHome){
     if(!keyTimes.length){ startMin=Math.max(46,enterAfter); keyTimes=[startMin]; }
   }
   const bgFrom=2;   /* 比分是整场的，替补没登场时发生的进球也要播 */
-  const teamBg=poisson(clamp(myXG*0.32,0.05,2.5));
-  const oppBg=poisson(clamp(oppXG*0.55,0.08,3));
+  /* 背景进球（不经过你的关键点）占比提高：让比分在「你没上场」的时段也会动，
+     而不是所有进球都挤在你出场的那几十分钟里。 */
+  const teamBg=poisson(clamp(myXG*0.45,0.05,2.5));
+  const oppBg=poisson(clamp(oppXG*0.75,0.08,3));
   const timeline=[];
   keyTimes.forEach(m=>timeline.push({minute:m,kind:'key'}));
   /* 计划换人：常规先发的 75' 下场，写进时间线，保证分钟数与界面一致 */
@@ -987,19 +989,26 @@ function simMatch(G_, opp, isHome){
         doSub(item.minute,'体能不足');
       }
     }else{
-      if(subbed){ score[item.side]++; continue; }
-      drainTo(item.minute);
+      /* 背景进球：你在场上就照常结算；已经被换下也要播出来，
+         否则玩家会以为「我一下场比赛就停了」。
+         离场后的进球不影响你的评分（你已经不在场上了）。 */
+      const offPitch=subbed;
+      if(!offPitch) drainTo(item.minute);
       score[item.side]++;
       const RRbg=RR;
-      if(item.side===1){
-        const defRules=RRbg.defend||RRbg.save||{concede:-.15};
-        rating=clamp(rating+(defRules.concede!=null?defRules.concede*0.4:-0.10),RRbg.min||4.5,9.9);
-      }else{
-        rating=clamp(rating+0.05,RRbg.min||4.5,9.9);
+      if(!offPitch){
+        if(item.side===1){
+          const defRules=RRbg.defend||RRbg.save||{concede:-.15};
+          rating=clamp(rating+(defRules.concede!=null?defRules.concede*0.4:-0.10),RRbg.min||4.5,9.9);
+        }else{
+          rating=clamp(rating+0.05,RRbg.min||4.5,9.9);
+        }
       }
-      beats.push({type:'bg',minute:item.minute,side:item.side,
-        text:item.side===0?'队友在禁区内抢点破门！':'对手抓住机会攻入一球……',
-        score:[score[0],score[1]],rating});
+      const bgText=item.side===0
+        ?(offPitch?'你已离场，队友在前场再下一城！':'队友在禁区内抢点破门！')
+        :(offPitch?'你已离场，对手抓住机会攻入一球……':'对手抓住机会攻入一球……');
+      beats.push({type:'bg',minute:item.minute,side:item.side,offPitch,
+        text:bgText,score:[score[0],score[1]],rating});
     }
   }
 
