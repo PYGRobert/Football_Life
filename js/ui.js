@@ -1096,7 +1096,7 @@ async function renderBeat(b,token){
   } else if(b.type==='benchOn'){
     setHud(b.minute,[0,0],matchState.m.startRating||6.4);
     stage(`<div class="stage center">
-      <div class="minute-tag">${b.minute}'</div>
+      <div class="km-minute ev-minute">${b.minute}'</div>
       <div class="scene-text">${b.text}</div>
       <div class="waiting"><i></i><i></i><i></i></div>
     </div>`);
@@ -1120,7 +1120,7 @@ async function renderBeat(b,token){
     await wait(1200);
   } else if(b.type==='sub'){
     stage(`<div class="stage center">
-      <div class="minute-tag">${b.minute}'</div>
+      <div class="km-minute ev-minute">${b.minute}'</div>
       <div class="scene-text warn-text">${b.text}</div>
     </div>`);
     await wait(1500);
@@ -1128,7 +1128,7 @@ async function renderBeat(b,token){
     /* 用实时评分（b.rating），不能取 m.rating（全场最终值含赛果加成，会先显示终点分） */
     setHud(b.minute,b.score,(typeof b.rating==='number')?b.rating:null);
     stage(`<div class="stage center">
-      <div class="minute-tag">${b.minute}'</div>
+      <div class="km-minute ev-minute">${b.minute}'</div>
       <div class="scene-text">${b.text}</div>
       <div class="score-chip">${b.score[0]} - ${b.score[1]}</div>
       <div class="waiting"><i></i><i></i><i></i></div>
