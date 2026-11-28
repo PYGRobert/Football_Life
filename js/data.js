@@ -172,8 +172,8 @@ const TRAIN_LINES=[
 /* plus = 面板上显示的「+」个数（越高越集中） */
 const TRAIN_NATURES=[
   {id:'basic',   name:'均衡', cost:1, xp:1.00, picks:4, plus:1},
-  {id:'focus',   name:'专项', cost:3, xp:1.30, picks:2, plus:2},
-  {id:'intense', name:'专精', cost:6, xp:1.65, picks:1, plus:4}
+  {id:'focus',   name:'专项', cost:4, xp:1.90, picks:2, plus:2},
+  {id:'intense', name:'专精', cost:9, xp:3.60, picks:1, plus:4}
 ];
 /* 训练模块 id 形如 body_basic；由「方向 × 性质」实时拼装 */
 function findTrainModule(lineId,natureId){

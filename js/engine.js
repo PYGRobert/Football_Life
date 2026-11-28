@@ -240,7 +240,9 @@ function coachOptions(G_){
   const g=G_||G;
   const rec=coachRecommend(g);
   const ri=ROLE_ORDER.indexOf(rec);
-  const up=coachPatience(g);
+  /* 保底一档：任何情况下都能主动请缨上调一档（教练会给你机会，但要自己承担表现压力），
+     再往上才需要精神线 / 近期表现去说服。这样「边缘球员」不会变成死局。 */
+  const up=1+coachPatience(g);
   const out=[];
   for(let i=0;i<ROLE_ORDER.length;i++){
     const id=ROLE_ORDER[i];
@@ -466,25 +468,28 @@ function calcEffCA(){
 function paAttrCap(){
   return clamp(Math.round((G.potential||CA_CEIL)/15),6,18);
 }
-function potMul(k){
-  const cap=paAttrCap(), lv=G.attr[k];
+function potMul(k, capOverride){
+  const cap=(typeof capOverride==='number')?capOverride:paAttrCap(), lv=G.attr[k];
   if(lv>=cap) return 0.08;
   if(lv>=cap-1) return 0.25;
   if(lv>=cap-3) return 0.55;
   return 1;
 }
-function gainXP(k, amount){
+function gainXP(k, amount, breakthrough){
   if(!G || amount<=0) return [];
   if(!G.xp) G.xp={};
   if(typeof G.xp[k]!=='number') G.xp[k]=0;
-  const cap=paAttrCap();
+  /* 专精训练可以练到潜力上限之上（最多 +2）：这是「长板」唯一能突破天花板的方式，
+     代价是每级经验需求更高。均衡 / 专项永远到不了这里。 */
+  const cap=paAttrCap()+(breakthrough?2:0);
   if(G.attr[k]>=cap){ G.xp[k]=0; return []; }
   G.xp[k]+=amount;
   const ups=[];
-  while(G.attr[k]<cap && G.xp[k]>=xpNeed(k,G.attr[k])){
-    G.xp[k]-=xpNeed(k,G.attr[k]);
+  const costMul=breakthrough?1.15:1;
+  while(G.attr[k]<cap && G.xp[k]>=xpNeed(k,G.attr[k])*costMul){
+    G.xp[k]-=xpNeed(k,G.attr[k])*costMul;
     G.attr[k]++;
-    ups.push({k,level:G.attr[k]});
+    ups.push({k,level:G.attr[k],beyond:G.attr[k]>paAttrCap()});
   }
   if(G.attr[k]>=cap) G.xp[k]=0;
   return ups;
@@ -582,8 +587,10 @@ function doTraining(lineId, natureId, days, picks){
     const base=TRAIN_DAY_XP*mul*module.xp*lm*Math.max(0,ageFactor(G.age));
     /* 只练选中的属性：均衡=全线，专项=2 项，专精=1 项。
        每个属性拿到同样的经验量，所以「练得少 = 每项涨得快」。 */
+    const breakthrough=(module.nature==='intense');   /* 只有专精能突破上限 */
+    const capX=paAttrCap()+(breakthrough?2:0);
     target.forEach(k=>{
-      if(base>0) gainXP(k,base*potMul(k)).forEach(u=>ups.push(u));
+      if(base>0) gainXP(k,base*potMul(k,capX),breakthrough).forEach(u=>ups.push(u));
     });
     /* 24 岁后：强化训练可以把同线低权重属性的点数转移到重点属性上 */
     if(isRespecAge(G.age) && module.nature==='intense' && target.length){
@@ -619,7 +626,7 @@ function doTraining(lineId, natureId, days, picks){
   if(ups.length){
     msg+=' '+ups.map(u=>u.respec
       ?`${ATTR_LABEL[u.k]}重分配至 ${u.level} 级`
-      :`${ATTR_LABEL[u.k]}升至 ${u.level} 级`).join('，')+'。';
+      :`${ATTR_LABEL[u.k]}升至 ${u.level} 级${u.beyond?'（突破潜力上限）':''}`).join('，')+'。';
   }else if(days>0) msg+=' 属性稳步积累。';
   if(prev.afterPct<40) msg+='\n体能偏低，这场很可能被提前换下。';
   return {msg,ok:true,ups,days,peek:prev};
@@ -666,7 +673,7 @@ function eventSuccessProb(need,isBig){
     tw+=need[k];
   }
   ab=tw?ab/tw:0; lm=tw?lm/tw:10;
-  const slope=isBig?0.062:0.075;
+  const slope=isBig?0.045:0.055;
   return clamp(0.50+(ab-lm)*slope,0.07,0.95);
 }
 /* 转化率（射正 → 进球 / 扑救成功）：看具体那几项属性 */
@@ -768,7 +775,8 @@ function simMatch(G_, opp, isHome){
     if(m>minuteNow){ fit=clamp(fit-costPerMin*(m-minuteNow),0,maxFit); minuteNow=m; }
   };
   const doSub=(min,why)=>{
-    subbed=true; subMinute=min; minutes=min;
+    subbed=true; subMinute=min;
+    minutes=Math.max(0,min-startMin);   /* 替补登场的人只算他上场后的分钟 */
     const txt= why==='体能不足'
       ? `第 ${min} 分钟，教练做出换人调整：你体能见底，被换下。`
       : why==='计划'
@@ -787,7 +795,7 @@ function simMatch(G_, opp, isHome){
   mindKeys.forEach(k=>{ mindAvg+=(G_.attr[k]||0); });
   mindAvg=mindKeys.length?mindAvg/mindKeys.length:10;
   const mindLm=leagueMean('decisions',tier);
-  const bigChance=clamp(0.30+(mindAvg-mindLm)*0.030,0.12,0.62);
+  const bigChance=clamp(0.29+(mindAvg-mindLm)*0.036,0.10,0.54);
 
   const posEvents=MATCH_EVENTS[G_.position]||MATCH_EVENTS['中场'];
   const RR=RATING_RULES[G_.position]||RATING_RULES['中场'];
@@ -829,10 +837,25 @@ function simMatch(G_, opp, isHome){
       /* 是否关键处理 */
       const isBig=rnd()<bigChance;
       const poolRoot=isBig?posEvents.big:posEvents.ordinary;
-      const types=Object.keys(poolRoot||{});
-      if(!types.length) continue;
-      const type=pick(types);
-      const ev=pick(poolRoot[type]);
+      if(!poolRoot) continue;
+      /* 三条线各占三分之一：这样任何一条线的短板都会在场上立刻现形，
+         不会出现「只练技术就能通吃」的局面 */
+      const byLine={tech:[],mind:[],body:[]};
+      const flat=[];
+      Object.keys(poolRoot).forEach(t=>{
+        (poolRoot[t]||[]).forEach(e=>{
+          const item={type:t,ev:e};
+          flat.push(item);
+          const l=(e.line==='mind'||e.line==='body')?e.line:'tech';
+          byLine[l].push(item);
+        });
+      });
+      if(!flat.length) continue;
+      const nz=['tech','mind','body'].filter(l=>byLine[l].length);
+      const lineKey=nz.length?pick(nz):null;
+      const chosen=lineKey?pick(byLine[lineKey]):pick(flat);
+      const type=chosen.type;
+      const ev=chosen.ev;
       const p=eventSuccessProb(ev.need,isBig);
       const good=rnd()<p;
       let delta=0, outcome='', highlight='';
@@ -967,8 +990,8 @@ function simMatch(G_, opp, isHome){
     }
   }
 
-  if(!subbed){ drainTo(90); minutes=starter?90:90-startMin; }
-  else minutes=subMinute;
+  if(!subbed){ drainTo(90); minutes=90-startMin; }
+  else minutes=Math.max(0,subMinute-startMin);
 
   if(!isFinite(rating)) rating=startRating;
   const win=score[0]>score[1], draw=score[0]===score[1];
@@ -1036,6 +1059,14 @@ function applyWeekResult(m, daysTrained){
   }else{
     G.idleWeeks=(G.idleWeeks||0)+1;
     if(G.perfAvg>0) G.perfAvg=perfAvgOf(G)*0.85+6.0*0.15;
+    /* 连续 3 周没登场：教练给一次替补机会，避免「上不了场 → 不成长 → 永远上不了场」 */
+    if(G.roleId==='fringe' && G.idleWeeks>=3){
+      G.roleId='squad';
+      G.idleWeeks=0;
+      if(!Array.isArray(G.eventsLog)) G.eventsLog=[];
+      G.eventsLog.push({type:'coach',season:G.season,round:viewRound,
+        text:'连续三周没有出场，教练决定给你一次替补机会。'});
+    }
   }
   G.fitness=clamp(m.fitAfter,0,fitMax(G));
   G.roundTrained=-1;
