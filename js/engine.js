@@ -705,7 +705,7 @@ function simMatch(G_, opp, isHome){
 
   const rawCA=calcCA(G_);
   const homeF=isHome?1.18:0.94;
-  const oppBase=0.65+(4-tier)*0.3;
+  const oppBase=0.55+(4-tier)*0.26;
   const lmCA=leagueCAMean(tier);
   const relCA=effCA-lmCA;
 
@@ -719,12 +719,16 @@ function simMatch(G_, opp, isHome){
   }
   defEff=defW?defEff/defW:10; defLm=defW?defLm/defW:10;
   const defFactor=clamp(1.15-(defEff-defLm)*0.045,0.55,1.5);
+  /* 球队的期望进球与「你个人」无关：你只是队里一个人，
+     球队不会因为你 CA 低就从场均 1 球变成 0.4 球。
+     myXG 只用于你自己创造机会的密度。 */
+  const teamXG=clamp(1.30*(isHome?1.16:0.88)*(0.90+rnd()*0.28),0.55,3.6);
   const myXG=clamp((1.05+relCA*0.030)*homeF,0.45,3.2);
   const oppXG=oppBase*defFactor*(0.8+rnd()*0.55)*(isHome?0.88:1.08);
 
   /* ---- 出场判定 ---- */
   if(plan.roleId==='fringe'){
-    const tg=poisson(clamp(myXG,0.1,5)), og=poisson(clamp(oppXG,0.1,5));
+    const tg=poisson(clamp(teamXG,0.1,5)), og=poisson(clamp(oppXG,0.1,5));
     return {
       played:false,starter:false,benchOn:false,onMinute:0,
       goals:0,assists:0,keyPasses:0,saves:0,tackles:0,rating:6.0,motm:false,startRating:6.0,
@@ -758,8 +762,10 @@ function simMatch(G_, opp, isHome){
   const bgFrom=2;   /* 比分是整场的，替补没登场时发生的进球也要播 */
   /* 背景进球（不经过你的关键点）占比提高：让比分在「你没上场」的时段也会动，
      而不是所有进球都挤在你出场的那几十分钟里。 */
-  const teamBg=poisson(clamp(myXG*0.45,0.05,2.5));
-  const oppBg=poisson(clamp(oppXG*0.75,0.08,3));
+  /* 背景进球占「球队期望进球」的七成左右，剩下三成由你自己的关键点制造，
+     这样比分既会因为你而变，也不会全挤在你出场的那几十分钟。 */
+  const teamBg=poisson(clamp(teamXG*0.86,0.05,2.8));
+  const oppBg=poisson(clamp(oppXG*0.82,0.08,3));
   const timeline=[];
   keyTimes.forEach(m=>timeline.push({minute:m,kind:'key'}));
   /* 计划换人：常规先发的 75' 下场，写进时间线，保证分钟数与界面一致 */
@@ -803,7 +809,9 @@ function simMatch(G_, opp, isHome){
   mindKeys.forEach(k=>{ mindAvg+=(G_.attr[k]||0); });
   mindAvg=mindKeys.length?mindAvg/mindKeys.length:10;
   const mindLm=leagueMean('decisions',tier);
-  const bigChance=clamp(0.29+(mindAvg-mindLm)*0.036,0.10,0.54);
+  /* 前锋更容易拿到「关键处理」——他们的工作就是把机会变成进球 */
+  const bigBonus=G_.position==='前锋'?1.30:G_.position==='中场'?1.10:1.0;
+  const bigChance=clamp((0.29+(mindAvg-mindLm)*0.036)*bigBonus,0.10,0.62);
 
   const posEvents=MATCH_EVENTS[G_.position]||MATCH_EVENTS['中场'];
   const RR=RATING_RULES[G_.position]||RATING_RULES['中场'];
@@ -853,14 +861,21 @@ function simMatch(G_, opp, isHome){
       if(!poolRoot) continue;
       /* 三条线各占三分之一：这样任何一条线的短板都会在场上立刻现形，
          不会出现「只练技术就能通吃」的局面 */
+      /* 射门类事件按位置加权：前锋天然拿到更多射门机会，中场次之，后卫最少。
+         不加这个权重，前锋一场只有 0.3 次射门，进球数会低到没有意义。 */
+      const shotBias={前锋:4,中场:2,后卫:1,门将:1}[G_.position]||1;
       const byLine={tech:[],mind:[],body:[]};
       const flat=[];
       Object.keys(poolRoot).forEach(t=>{
+        const isShot=(t==='shot'||t==='setpiece');
         (poolRoot[t]||[]).forEach(e=>{
           const item={type:t,ev:e};
-          flat.push(item);
-          const l=(e.line==='mind'||e.line==='body')?e.line:'tech';
-          byLine[l].push(item);
+          const times=isShot?shotBias:1;
+          for(let n=0;n<times;n++){
+            flat.push(item);
+            const l=(e.line==='mind'||e.line==='body')?e.line:'tech';
+            byLine[l].push(item);
+          }
         });
       });
       if(!flat.length) continue;
