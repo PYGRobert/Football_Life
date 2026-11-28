@@ -224,10 +224,17 @@ const SEASON_CYCLES=[8,10,16];                  /* 8 + 10 + 16 = 34 轮 */
    定位由「教练沟通」在周期开始时确定，玩家可在推荐档位上下调整。
    全部确定性执行，不再掷骰：首发就首发，替补就固定时间上场。 */
 const ROLE_PLAN={
-  key:    {name:'关键球员', start:true,  subByFit:FIT_KEY_SUB_PCT, subByRating:0, from:0},
-  starter:{name:'常规先发', start:true,  subByFit:FIT_LOW_SUB_PCT, subByRating:3, from:0},
-  squad:  {name:'有用一员', start:false, subByFit:0,               subByRating:2, from:46},
-  fringe: {name:'边缘球员', start:false, subByFit:0,               subByRating:0, from:0}
+  /* from   = 替补登场的分钟（首发为 0）
+     subAt  = 计划下场分钟（0 = 只要没触发换人条件就打满）
+     界面上给玩家看的「40' 替补 / 75' 首发」就是这两个数 */
+  key:    {name:'关键球员', brief:'每场首发，体能见底才下场',
+           start:true,  subByFit:FIT_KEY_SUB_PCT, subByRating:0, from:0,  subAt:0},
+  starter:{name:'常规先发', brief:'每场首发，75 分钟按计划换下',
+           start:true,  subByFit:FIT_LOW_SUB_PCT, subByRating:3, from:0,  subAt:75},
+  squad:  {name:'有用一员', brief:'第 40 分钟替补登场，踢约 50 分钟',
+           start:false, subByFit:0,               subByRating:2, from:40, subAt:0},
+  fringe: {name:'边缘球员', brief:'出场机会渺茫，通常坐满替补席',
+           start:false, subByFit:0,               subByRating:0, from:0,  subAt:0}
 };
 const ROLE_ORDER=['fringe','squad','starter','key'];
 

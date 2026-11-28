@@ -826,11 +826,11 @@ function renderCoachUI(){
   coachPick=c.recommend;
   $('#coach-title').textContent=`教练沟通 · ${c.name}`;
   $('#coach-say').innerHTML=
-    `你 <b>${c.caStars}★</b> · 这阶段打 <b>${c.recommendName}</b>`;
+    `当前实力：<b>${c.caStars}★</b>，推荐定位：<b>${c.recommendName}</b>`;
   $('#coach-roles').innerHTML=c.options.map(o=>`
     <button class="coach-role${o.id===c.recommend?' recommended':''}${o.locked?' locked':''}" data-role="${o.id}">
-      <span class="cr-name">${o.name}</span>
-      <span class="cr-note">${o.note}</span>
+      <span class="cr-name">${o.name}<em class="cr-tag">${o.tag}</em></span>
+      <span class="cr-note">${o.brief}</span>
     </button>`).join('');
   $('#coach-note').textContent=`本周期 ${c.rounds} 轮 · 可协商一档（精神越强越好谈）`;
   $('#coach-layer').classList.add('show');

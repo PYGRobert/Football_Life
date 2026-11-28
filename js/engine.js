@@ -245,8 +245,9 @@ function coachOptions(G_){
   for(let i=0;i<ROLE_ORDER.length;i++){
     const id=ROLE_ORDER[i];
     const locked=i>ri+up;
-    out.push({id, name:ROLE_PLAN[id].name, recommended:id===rec, locked,
-      note:locked?'教练不接受':(i===ri?'教练建议':(i>ri?'需要说服教练':'主动降低'))});
+    out.push({id, name:ROLE_PLAN[id].name, brief:ROLE_PLAN[id].brief,
+      recommended:id===rec, locked,
+      tag:locked?'需说服':(i===ri?'教练建议':(i>ri?'可争取':'可下调'))});
   }
   return out;
 }
@@ -266,9 +267,10 @@ function appearancePlan(G_){
     st:caStars(calcCA(g),g.clubTier),
     start:plan.start,
     from:plan.from,                       // 替补登场分钟（首发为 0）
+    subAt:plan.subAt||0,                  // 计划下场分钟（0=打满）
     subByFit:plan.subByFit,               // 体能跌破（%）换下，0=不因体能换
     subByRating:plan.subByRating,         // 连续 N 个关键点评分<6 换下，0=不因评分换
-    expectMinutes: roleId==='key'?90 : roleId==='starter'?85 : roleId==='squad'?(90-plan.from) : 0
+    expectMinutes: plan.subAt?plan.subAt : (plan.start?90:(plan.from?90-plan.from:0))
   };
 }
 
@@ -740,6 +742,8 @@ function simMatch(G_, opp, isHome){
   const oppBg=poisson(clamp(oppXG*0.55,0.08,3));
   const timeline=[];
   keyTimes.forEach(m=>timeline.push({minute:m,kind:'key'}));
+  /* 计划换人：常规先发的 75' 下场，写进时间线，保证分钟数与界面一致 */
+  if(plan.subAt) timeline.push({minute:plan.subAt,kind:'planSub'});
   for(let i=0;i<teamBg;i++) timeline.push({minute:ri(bgFrom,90),kind:'bg',side:0});
   for(let i=0;i<oppBg;i++) timeline.push({minute:ri(bgFrom,90),kind:'bg',side:1});
   timeline.sort((a,b)=>a.minute-b.minute||(a.kind==='key'?-1:1));
@@ -760,11 +764,12 @@ function simMatch(G_, opp, isHome){
   };
   const doSub=(min,why)=>{
     subbed=true; subMinute=min; minutes=min;
-    beats.push({type:'sub',minute:min,
-      text: why==='体能不足'
-        ?`第 ${min} 分钟，教练做出换人调整：你体能见底，被换下。`
-        :`第 ${min} 分钟，教练做出换人调整：你连续几次处理不佳，被提前换下。`,
-      why});
+    const txt= why==='体能不足'
+      ? `第 ${min} 分钟，教练做出换人调整：你体能见底，被换下。`
+      : why==='计划'
+      ? `第 ${min} 分钟，教练按计划把你换下，保存体能。`
+      : `第 ${min} 分钟，教练做出换人调整：你连续几次处理不佳，被提前换下。`;
+    beats.push({type:'sub',minute:min,text:txt,why});
   };
 
   beats.push({type:'kickoff',minute:0,
@@ -784,6 +789,12 @@ function simMatch(G_, opp, isHome){
 
   for(const item of timeline){
     if(subbed && item.kind==='key') continue;
+
+    /* 计划换人：到点就下（关键球员 subAt=0，不会被计划换下） */
+    if(item.kind==='planSub'){
+      if(!subbed && !benchOn){ drainTo(item.minute); doSub(item.minute,'计划'); }
+      continue;
+    }
 
     if(!benchOn && !halftimeDone && item.minute>45){
       drainTo(45); halftimeDone=true;

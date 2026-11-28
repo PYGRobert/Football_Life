@@ -558,3 +558,8 @@ body{
 .coach-role.picked{background:var(--sun);transform:translate(1px,1px);box-shadow:2px 2px 0 var(--ink)}
 .coach-role.locked{opacity:.45;cursor:not-allowed}
 .coach-note{font-size:11px;color:var(--ink-2);margin-bottom:10px}
+
+.coach-role .cr-tag{font-style:normal;font-size:10px;font-weight:900;margin-left:6px;
+  padding:1px 5px;border-radius:4px;background:var(--bg);color:var(--ink-2);vertical-align:2px}
+.coach-role.recommended .cr-tag{background:var(--grass);color:#fff}
+.coach-role.locked .cr-tag{background:#e8e8e8;color:#999}
