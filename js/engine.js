@@ -1451,7 +1451,14 @@ function acceptOffer(idx){
 
 function checkAchievements(ctx){
   const A=G.achievements, unlocked=[];
-  const add=id=>{ if(!A[id]){A[id]=true; unlocked.push(ACHIEVEMENTS.find(a=>a.id===id));} };
+  /* 只解锁「成就表里真实存在」的 id：避免改名/删表后 push 进 undefined，
+     导致比赛结束画面渲染 u.name 时报错。 */
+  const add=id=>{
+    if(A[id]) return;
+    const def=ACHIEVEMENTS.find(a=>a.id===id);
+    if(!def) return;
+    A[id]=true; unlocked.push(def);
+  };
   if(ctx.match){
     const m=ctx.match;
     if(m.played&&m.goals>0){
@@ -1473,9 +1480,9 @@ function checkAchievements(ctx){
   if(ctx.trophy && G.clubTier===1) add('top_tier_champ');
   if(ctx.promoted) add('promoted');
   const st=caStars(calcCA(G));
-  if(st>=4) add('ca16');
+  if(st>=4) add('star4');
   /* 家喻户晓：5★ + 效力中超（第一级别） */
-  if(st>=5 && G.clubTier===1) add('ca18');
+  if(st>=5 && G.clubTier===1) add('star5');
   if(G.clubTier===1) add('big_club');
   if(G.careerStats.apps>=100) add('career_100');
   /* 球王附体：生涯 100 球 + 100 助攻 */

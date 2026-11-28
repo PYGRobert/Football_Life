@@ -1040,15 +1040,17 @@ function startMatchPlayback(m,fx,roundNo,ups,unl){
 }
 
 function setHud(minute,score,rating){
-  if(typeof minute==='number') $('#mh-minute').textContent=minute>=90?'FT':minute+"'";
-  if(score) $('#mh-score').textContent=`${score[0]} : ${score[1]}`;
-  if(typeof rating==='number') $('#mh-rating').textContent=rating.toFixed(1);
+  const mn=$('#mh-minute'), sc=$('#mh-score'), rt=$('#mh-rating');
+  if(mn && typeof minute==='number') mn.textContent=minute>=90?'FT':minute+"'";
+  if(sc && score) sc.textContent=`${score[0]} : ${score[1]}`;
+  if(rt && typeof rating==='number' && isFinite(rating)) rt.textContent=rating.toFixed(1);
 }
 
 function wait(ms){ return new Promise(res=>setTimeout(res,ms)); }
 
 function stage(html){
   const body=$('#match-lines');
+  if(!body) return;
   body.innerHTML=html;
   body.scrollTop=0;
 }
@@ -1070,7 +1072,13 @@ async function runMatchBeats(token){
   for(const b of m.beats){
     if(token!==matchToken) return;
     if(b.type==='fulltime') continue;
-    await renderBeat(b,token);
+    try{
+      await renderBeat(b,token);
+    }catch(err){
+      /* 单个节拍渲染失败不该让整场播放卡死：记一条日志，继续往下播 */
+      console.warn('beat render failed',b,err);
+      toast('比赛播放出现异常，已跳过该节拍');
+    }
     if(token!==matchToken) return;
   }
   renderFinal(m);
@@ -1178,8 +1186,8 @@ function renderFinal(m){
   const defensive=G.position==='门将'?`<div class="fg-item"><b>${m.saves}</b><span>扑救</span></div>`
     :`<div class="fg-item"><b>${m.tackles}</b><span>关键防守</span></div>`;
   const extra=[
-    ...(matchState.ups||[]).map(u=>`通用成长：${ATTR_LABEL[u.k]}升至 ${u.level} 级`),
-    ...(matchState.unl||[]).map(u=>`成就解锁：${u.name}`)
+    ...(matchState.ups||[]).filter(u=>u&&u.k).map(u=>`通用成长：${ATTR_LABEL[u.k]}升至 ${u.level} 级`),
+    ...(matchState.unl||[]).filter(u=>u&&u.name).map(u=>`成就解锁：${u.name}`)
   ];
   /* 全场结束：顶部 HUD（时间/比分/评分）向上收起，只展示下方数据汇总 */
   $('#match-hud').classList.add('hud-hidden');
