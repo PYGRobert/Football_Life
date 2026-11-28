@@ -943,20 +943,14 @@ function renderStatusPanel(){
   const rEl=$('#st-recent');
   rEl.textContent=recentAvg==null?'—':recentAvg.toFixed(1);
   rEl.style.color=recentAvg==null?'':recentAvg>=7?'var(--grass-d)':recentAvg<5.9?'var(--comic-red-d)':'var(--pop-d)';
-  /* 教练态度：一句话精简版 */
-  const baseCoach={key:'战术核心',starter:'稳定首发',rotate:'重要轮换',squad:'考察对象'}[G.roleId]||'';
+  /* 教练态度：只留一句态度本身，不再复述定位 */
   let coach;
-  if(recentAvg==null){
-    coach={key:'全队围绕你展开',starter:'教练信任你',rotate:'会给你机会',squad:'证明自己'}[G.roleId]||'—';
-  }else{
-    let mood;
-    if(recentAvg>=7.5) mood='状态火热，位置稳固';
-    else if(recentAvg>=6.8) mood='表现满意，信任持续';
-    else if(recentAvg>=6.2) mood='表现合格，需更稳定';
-    else if(recentAvg>=5.6) mood='状态下滑，竞争加剧';
-    else mood='表现低迷，可能失去位置';
-    coach=`作为${baseCoach}：${mood}`;
-  }
+  if(recentAvg==null) coach='还在观察你';
+  else if(recentAvg>=7.5) coach='位置稳固';
+  else if(recentAvg>=6.8) coach='信任持续';
+  else if(recentAvg>=6.2) coach='需要更稳定';
+  else if(recentAvg>=5.6) coach='竞争加剧';
+  else coach='可能失去位置';
   $('#st-coach').innerHTML=coach;
   /* 球迷态度：一句话精简版 */
   const bandDef=TEAM_BANDS.find(b=>b.id===TIER_BAND_MAP[G.clubTier][G.clubIdx]);
@@ -1048,6 +1042,14 @@ function setHud(minute,score,rating){
 
 function wait(ms){ return new Promise(res=>setTimeout(res,ms)); }
 
+/* 逐字错峰延迟，配合 CSS 的 waveText 动画形成「文字波浪」 */
+function waveText(txt){
+  return Array.from(String(txt||'')).map((ch,i)=>{
+    const c=ch===' '?'&nbsp;':(ch==='<'?'&lt;':ch);
+    return `<span style="animation-delay:${(i*0.045).toFixed(2)}s">${c}</span>`;
+  }).join('');
+}
+
 function stage(html){
   const body=$('#match-lines');
   if(!body) return;
@@ -1102,12 +1104,10 @@ async function renderBeat(b,token){
     </div>`);
     await wait(1100);
   } else if(b.type==='scene'){
-    /* 非关键时刻不报时间：只给一段氛围描写 + 呼吸动画，
-       让「关键点」在节奏上真正区分出来 */
+    /* 非关键时刻不报时间：文字逐字错峰波动，代替一块静止的文本 */
     setHud(null,null,null);
     stage(`<div class="stage center scene-stage">
-      <div class="scene-orb"><i></i><i></i><i></i></div>
-      <div class="scene-text">${b.text}</div>
+      <div class="scene-text wave">${waveText(b.text)}</div>
     </div>`);
     await wait(1700);
   } else if(b.type==='halftime'){
