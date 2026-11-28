@@ -1056,7 +1056,8 @@ function coachNeeded(){
   const idx=currentCycleIndex(viewRound);
   const firstRound=cycleStartRound(idx);
   if(viewRound!==firstRound) return false;         /* 只在周期第一轮前沟通 */
-  return G.coachCycle!==idx || viewRound===0;
+  /* 本周期已经沟通过就不再重复弹（G.coachCycle 在确认时写入） */
+  return G.coachCycle!==idx;
 }
 /* 生成待处理的沟通事件（UI 打开面板读取 G.coach） */
 function openCoachTalk(){

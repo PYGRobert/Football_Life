@@ -824,17 +824,15 @@ function renderCoachUI(){
   if(!G||!G.coach) return;
   const c=G.coach;
   coachPick=c.recommend;
-  $('#coach-title').textContent=`${c.name} · 教练沟通`;
+  $('#coach-title').textContent=`教练沟通 · ${c.name}`;
   $('#coach-say').innerHTML=
-    `「这个阶段你有 <b>${c.caStars}★</b>（${c.pct}）。`+
-    `按球队现在的需要，我更倾向让你打 <b>${c.recommendName}</b>。」`+
-    `<br><span class="muted">你可以跟我要一个不同的定位。精神属性越强、近期表现越好，我越容易答应。</span>`;
+    `你 <b>${c.caStars}★</b> · 这阶段打 <b>${c.recommendName}</b>`;
   $('#coach-roles').innerHTML=c.options.map(o=>`
     <button class="coach-role${o.id===c.recommend?' recommended':''}${o.locked?' locked':''}" data-role="${o.id}">
       <span class="cr-name">${o.name}</span>
       <span class="cr-note">${o.note}</span>
     </button>`).join('');
-  $('#coach-note').textContent=`本周期共 ${c.rounds} 轮 · 出场规则按定位自动执行`;
+  $('#coach-note').textContent=`本周期 ${c.rounds} 轮 · 可协商一档（精神越强越好谈）`;
   $('#coach-layer').classList.add('show');
 }
 /* 进入主界面/每次渲染时检查是否需要教练沟通 */
