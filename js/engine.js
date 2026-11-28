@@ -722,9 +722,12 @@ function simMatch(G_, opp, isHome){
   /* 球队的期望进球与「你个人」无关：你只是队里一个人，
      球队不会因为你 CA 低就从场均 1 球变成 0.4 球。
      myXG 只用于你自己创造机会的密度。 */
-  const teamXG=clamp(1.30*(isHome?1.16:0.88)*(0.90+rnd()*0.28),0.55,3.6);
+  const teamBand=TIER_BAND_MAP[tier][clamp(G_.clubIdx||0,0,7)];
+  const bandAtk={title:1.22, upper:1.08, safe:1.0, releg:0.84}[teamBand]||1;
+  const teamXG=clamp(1.30*bandAtk*(isHome?1.16:0.88)*(0.90+rnd()*0.28),0.45,3.6);
   const myXG=clamp((1.05+relCA*0.030)*homeF,0.45,3.2);
-  const oppXG=oppBase*defFactor*(0.8+rnd()*0.55)*(isHome?0.88:1.08);
+  /* 强队不只进球多，也更少失球：对手期望进球同样吃档位系数 */
+  const oppXG=oppBase*defFactor*(0.8+rnd()*0.55)*(isHome?0.88:1.08)/Math.max(0.7,bandAtk);
 
   /* ---- 出场判定 ---- */
   if(plan.roleId==='fringe'){
@@ -861,27 +864,36 @@ function simMatch(G_, opp, isHome){
       if(!poolRoot) continue;
       /* 三条线各占三分之一：这样任何一条线的短板都会在场上立刻现形，
          不会出现「只练技术就能通吃」的局面 */
-      /* 射门类事件按位置加权：前锋天然拿到更多射门机会，中场次之，后卫最少。
-         不加这个权重，前锋一场只有 0.3 次射门，进球数会低到没有意义。 */
+      /* 事件权重：
+         · 射门：按位置加权（前锋 ×4 / 中场 ×2 / 后卫 ×1），否则前锋一场只有 0.3 次射门
+         · 定位球：中等权重
+         · 点球：极低权重（真实比赛约 1/20 场一次，不该成为常规戏码） */
       const shotBias={前锋:4,中场:2,后卫:1,门将:1}[G_.position]||1;
+      const evWeight=(t,e)=>{
+        if(t==='shot') return shotBias;
+        if(t==='setpiece') return e.kind==='penalty'?0.22:2;
+        return 1;
+      };
       const byLine={tech:[],mind:[],body:[]};
       const flat=[];
       Object.keys(poolRoot).forEach(t=>{
-        const isShot=(t==='shot'||t==='setpiece');
         (poolRoot[t]||[]).forEach(e=>{
-          const item={type:t,ev:e};
-          const times=isShot?shotBias:1;
-          for(let n=0;n<times;n++){
-            flat.push(item);
-            const l=(e.line==='mind'||e.line==='body')?e.line:'tech';
-            byLine[l].push(item);
-          }
+          const item={type:t,ev:e,w:evWeight(t,e)};
+          flat.push(item);
+          const l=(e.line==='mind'||e.line==='body')?e.line:'tech';
+          byLine[l].push(item);
         });
       });
       if(!flat.length) continue;
+      const pickW=list=>{
+        let tot=0; for(const x of list) tot+=x.w;
+        let r=rnd()*tot;
+        for(const x of list){ r-=x.w; if(r<=0) return x; }
+        return list[list.length-1];
+      };
       const nz=['tech','mind','body'].filter(l=>byLine[l].length);
       const lineKey=nz.length?pick(nz):null;
-      const chosen=lineKey?pick(byLine[lineKey]):pick(flat);
+      const chosen=lineKey?pickW(byLine[lineKey]):pickW(flat);
       const type=chosen.type;
       const ev=chosen.ev;
       const p=eventSuccessProb(ev.need,isBig);
@@ -897,19 +909,43 @@ function simMatch(G_, opp, isHome){
           :kind==='penalty'?['setpiece','composure','finishing']
           :kind==='fk'?['setpiece','technique','composure']
           :['finishing','composure','technique'];
+        /* 每种射门方式各有自己的说法：点球不会出现「被后卫封堵」这种荒唐描述 */
+        const T={
+          penalty:{
+            goal:'你冷静地把点球罚进',
+            saved:'门将扑出了你的点球！',
+            miss:['点球打在立柱上弹出……','门将判断对了方向，把点球扑出！','你把点球推偏了，球迷一片叹息。']
+          },
+          fk:{
+            goal:'任意球绕过人墙，直挂死角',
+            saved:'门将飞身把任意球托出横梁！',
+            miss:['任意球高出横梁。','任意球被人墙挡出。','任意球擦着立柱飞出。']
+          },
+          header:{
+            goal:'头球势大力沉，直窜网窝',
+            saved:'门将单掌把头球托出！',
+            miss:['头球顶偏了……','头球高出横梁。','起跳时机不对，没顶正部位。']
+          },
+          open:{
+            goal:'皮球应声入网',
+            saved:'门将飞身把球扑出！',
+            miss:['射门擦着立柱偏出。','射门稍稍高出横梁。','后卫在门线前把球解围。']
+          }
+        }[kind]||{goal:'皮球应声入网',saved:'门将把球扑出！',
+                  miss:['射门偏出。','机会没能把握住。']};
         if(good){
           if(rnd()<conversionProb(convKeys)+(kind==='penalty'?0.32:0)){
             goals++; score[0]++; delta=(rules.goal||.5); highlight='goal';
-            outcome=`${kind==='penalty'?'你把点球罚进':'皮球应声入网'}！比分 ${scoreTxt()}！`;
+            outcome=`${T.goal}！比分 ${scoreTxt()}！`;
           }else{
             const big=rnd()<(RR.missBigChance||0);
             delta=big?(rules.missBig!=null?rules.missBig:rules.created):(rules.created!=null?rules.created:rules.good);
             highlight=delta<0?'bad':'good';
-            outcome=big?'绝佳机会！可惜射门偏出……':'射门被门将化解。';
+            outcome=big?pick(T.miss):T.saved;
           }
         }else{
           delta=rules.bad!=null?rules.bad:-.08; highlight='bad';
-          outcome=pick(['起脚被后卫封堵。','射门偏出，错失机会。','处理得太仓促，球权丢失。']);
+          outcome=pick(T.miss);
         }
       }else if(type==='keypass'){
         if(good){
