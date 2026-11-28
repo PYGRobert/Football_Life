@@ -512,10 +512,15 @@ function autoTrainModule(){
   return best+'_basic';
 }
 
-/* 该模块实际作用的属性：基础=全线，专项=权重前2，强化=权重第1 */
-function moduleAttrs(module, G_){
+/* 该模块实际作用的属性：
+   · 均衡：该线全部属性
+   · 专项 / 专精：由玩家手动选择（picks），没选就按权重取前 N 项兜底 */
+function moduleAttrs(module, G_, picks){
   const g=G_||G;
   const keys=(ATTRS_BY_POS[g.position]||[]).filter(k=>ATTR_DOMAIN[k]===module.line);
+  if(module.picks>=keys.length) return keys;
+  const chosen=(picks||[]).filter(k=>keys.indexOf(k)>=0);
+  if(chosen.length===module.picks) return chosen;
   const w=ATTR_WEIGHTS[g.position]||{};
   const sorted=keys.slice().sort((a,b)=>(w[b]||0)-(w[a]||0));
   return sorted.slice(0,module.picks);
@@ -550,7 +555,7 @@ function weekFitnessPreview(module, days){
    训练只作用于选定方向的那条线（1~4 个属性），所以无法三线兼顾。
    收益随天数递增（DAY_XP_GAIN），体能消耗也随天数递增（FIT_TRAIN_DAY_EXTRA）。
    24 岁后进入「重分配期」：强化训练会把同线低权重属性的 1 点抽给重点属性。 */
-function doTraining(lineId, natureId, days){
+function doTraining(lineId, natureId, days, picks){
   if(!G) return {msg:'游戏尚未开始。',ok:false};
   if(G.retired) return {msg:'你已经退役了。',ok:false};
   if(viewRound>=fixtures.length) return {msg:'本赛季已经结束，先进行赛季结算吧。',ok:false};
@@ -568,17 +573,17 @@ function doTraining(lineId, natureId, days){
   if(days>0){
     mul=dayXpGain(days);
     lm=learnMul(G);
-    const target=moduleAttrs(module,G);
+    const target=moduleAttrs(module,G,picks);
     const all=(ATTRS_BY_POS[G.position]||[]).filter(k=>ATTR_DOMAIN[k]===module.line);
     const w=ATTR_WEIGHTS[G.position];
     const N=all.length;
     /* 每项属性拿到相同的经验量：成长速度不因位置权重而失衡，
        CA 的提升则自然按权重体现（高权重属性涨 1 级 = 更多 CA）。 */
     const base=TRAIN_DAY_XP*mul*module.xp*lm*Math.max(0,ageFactor(G.age));
-    all.forEach(k=>{
-      let wt=1;
-      if(target.indexOf(k)>=0) wt=FOCUS_BOOST;
-      if(base>0) gainXP(k,base*wt*potMul(k)).forEach(u=>ups.push(u));
+    /* 只练选中的属性：均衡=全线，专项=2 项，专精=1 项。
+       每个属性拿到同样的经验量，所以「练得少 = 每项涨得快」。 */
+    target.forEach(k=>{
+      if(base>0) gainXP(k,base*potMul(k)).forEach(u=>ups.push(u));
     });
     /* 24 岁后：强化训练可以把同线低权重属性的点数转移到重点属性上 */
     if(isRespecAge(G.age) && module.nature==='intense' && target.length){

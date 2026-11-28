@@ -169,10 +169,11 @@ const TRAIN_LINES=[
   {id:'tech', name:'技术', desc:'射门 / 传球 / 技术 / 定位球'},
   {id:'mind', name:'精神', desc:'视野 / 决断 / 冷静 / 无球跑动'}
 ];
+/* plus = 面板上显示的「+」个数（越高越集中） */
 const TRAIN_NATURES=[
-  {id:'basic',   name:'基础', cost:1, xp:1.00, picks:4},
-  {id:'focus',   name:'专项', cost:3, xp:1.30, picks:2},
-  {id:'intense', name:'强化', cost:6, xp:1.65, picks:1}
+  {id:'basic',   name:'均衡', cost:1, xp:1.00, picks:4, plus:1},
+  {id:'focus',   name:'专项', cost:3, xp:1.30, picks:2, plus:2},
+  {id:'intense', name:'专精', cost:6, xp:1.65, picks:1, plus:4}
 ];
 /* 训练模块 id 形如 body_basic；由「方向 × 性质」实时拼装 */
 function findTrainModule(lineId,natureId){
@@ -181,7 +182,7 @@ function findTrainModule(lineId,natureId){
   if(!line||!nature) return null;
   return {id:line.id+'_'+nature.id, line:line.id, lineName:line.name,
     nature:nature.id, natureName:nature.name, name:line.name+nature.name,
-    cost:nature.cost, xp:nature.xp, picks:nature.picks};
+    cost:nature.cost, xp:nature.xp, picks:nature.picks, plus:nature.plus};
 }
 
 /* ---------- 周期训练（天数制 0~6） ----------

@@ -13,11 +13,26 @@ let toastTimer=null;
 let trainLine='tech';     /* 训练方向：body / tech / mind */
 let trainNature='basic';  /* 练习性质：basic / focus / intense */
 let trainDays=3;          /* 本周训练天数选择 0~6 */
+let trainPicks=[];        /* 专项 / 专精 手动选中的子项 */
 let slotMode='load';      /* 存档槽面板模式：load=读取 / replace=替换或放弃 */
 
-/* 当前经纬度下的训练模块 */
+/* 当前训练模块 */
 function currentModule(){
   return findTrainModule(trainLine,trainNature)||findTrainModule('tech','basic');
+}
+/* 把 picks 修正到合法状态：数量必须等于该性质的 picks 数 */
+function normalizePicks(){
+  const module=currentModule();
+  const keys=lineAttrs(module.line);
+  const need=Math.min(module.picks,keys.length);
+  trainPicks=trainPicks.filter(k=>keys.indexOf(k)>=0);
+  if(trainPicks.length>need) trainPicks=trainPicks.slice(0,need);
+  if(trainPicks.length<need){
+    const w=ATTR_WEIGHTS[G.position]||{};
+    const sorted=keys.slice().sort((a,b)=>(w[b]||0)-(w[a]||0));
+    sorted.forEach(k=>{ if(trainPicks.length<need && trainPicks.indexOf(k)<0) trainPicks.push(k); });
+  }
+  return trainPicks;
 }
 /* 该位置在这条线里有哪些属性（没有则该方向不可选） */
 function lineAttrs(lineId){
@@ -337,11 +352,23 @@ function switchScreen(id){
 function bindActions(){
   $('#train-lines').addEventListener('click',e=>{
     const b=e.target.closest('.cat-btn'); if(!b) return;
-    trainLine=b.dataset.line; renderTrainUI();
+    trainLine=b.dataset.line; trainPicks=[]; renderTrainUI();
   });
   $('#train-natures').addEventListener('click',e=>{
     const b=e.target.closest('.cat-btn'); if(!b) return;
-    trainNature=b.dataset.nature; renderTrainUI();
+    trainNature=b.dataset.nature; trainPicks=[]; renderTrainUI();
+  });
+  $('#train-picks').addEventListener('click',e=>{
+    const b=e.target.closest('.pick-btn'); if(!b) return;
+    const k=b.dataset.attr;
+    const need=Math.min(currentModule().picks,lineAttrs(currentModule().line).length);
+    const i=trainPicks.indexOf(k);
+    if(i>=0) trainPicks.splice(i,1);
+    else{
+      trainPicks.push(k);
+      if(trainPicks.length>need) trainPicks.shift();
+    }
+    renderTrainUI();
   });
   $('#day-row').addEventListener('click',e=>{
     const b=e.target.closest('.int-btn'); if(!b) return;
@@ -350,7 +377,7 @@ function bindActions(){
   });
 
   $('#btn-train').onclick=()=>{
-    const res=doTraining(trainLine,trainNature,trainDays);
+    const res=doTraining(trainLine,trainNature,trainDays,normalizePicks());
     if(res.ok){
       trainDays=G.trainDays;
       renderAll(); saveGame();
@@ -382,7 +409,7 @@ function bindActions(){
     if(coachNeeded()){ openCoachTalk(); renderCoachUI(); return; }
     if(G.roundTrained!==viewRound){
       const line=trainLine, nature=trainNature;
-      const r=doTraining(line,nature,3);
+      const r=doTraining(line,nature,3,normalizePicks());
       if(r.ok) note=`自动${currentModule().name} · 3天`;
     }
     playMatch(true,note);
@@ -459,7 +486,7 @@ function endSeason(){
   if(!G||G.retired) return;
   while(viewRound<fixtures.length){
     const daysTrained=(G.roundTrained===viewRound)?(G.trainDays||0):0;
-    if(daysTrained<=0) doTraining(trainLine,trainNature,3);
+    if(daysTrained<=0) doTraining(trainLine,trainNature,3,normalizePicks());
     prepareMatchFitness();
     const fx=fixtures[viewRound];
     const m=simMatch(G,fx.opp,fx.home);
@@ -763,7 +790,7 @@ function renderDataPanel(){
   log.appendChild(tbl);
 }
 
-/* ---------- 训练面板：方向 × 性质 × 天数 ---------- */
+/* ---------- 训练面板：方向 × 性质 × 子项 × 天数 ---------- */
 function renderTrainUI(){
   if(!G) return;
   const lineBox=$('#train-lines'); if(!lineBox) return;
@@ -780,35 +807,38 @@ function renderTrainUI(){
   natBox.innerHTML=TRAIN_NATURES.map(n=>`
     <button class="cat-btn${n.id===trainNature?' active':''}" data-nature="${n.id}">
       <span class="cat-name">${n.name}</span>
-      <span class="cat-sub">${n.picks===4?'全线均摊':n.picks===2?'重点 2 项':'极限 1 项'} · 消耗${n.cost}%</span>
-    </button>`).join('');
-
-  const dayRow=$('#day-row');
-  dayRow.innerHTML=Array.from({length:WEEK_DAYS+1},(_,d)=>`
-    <button class="int-btn${d===trainDays?' active':''}" data-days="${d}">
-      ${d}<span class="im">${d===0?'全休':'练'+d+'休'+(WEEK_DAYS-d)}</span>
+      <span class="cat-sub">${n.plus===1?'全线':n.picks+' 项'}</span>
     </button>`).join('');
 
   const module=currentModule();
-  const days=trainDays;
-  const peek=weekFitnessPreview(module,days);
-  const after=peek.afterPct;
-  const afterColor=after<40?'var(--comic-red)':after<60?'var(--pop-d)':'var(--grass-d)';
-  const targets=moduleAttrs(module,G);
-  const focusTxt=module.picks>=lineAttrs(module.line).length
-    ? '全线：'+lineAttrs(module.line).map(k=>ATTR_LABEL[k]).join(' / ')
-    : targets.map(k=>ATTR_LABEL[k]+'++').join('  ');
-  const gain=dayXpGain(days).toFixed(2);
-  const respec=isRespecAge(G.age)&&module.nature==='intense';
-  const fitTip=after<40?' · 低于 40% 会早早被换下'
-              :after<60?' · 偏低，可能踢不满'
-              :peek.overflow>0?' · 体能已满，部分恢复溢出':'';
-  const box=$('#train-preview');
-  box.innerHTML=`<div class="tp-focus">${focusTxt}</div>
-    <div class="tp-fit"><span class="tp-label">赛前体能</span><b>${peek.beforePct}% → <span style="color:${afterColor}">${after}%</span></b>
-      <span style="font-size:11px;color:var(--ink-2)">训练日净 ${peek.netPerDay>=0?'+':''}${peek.netPerDay}% ×${days} · 休息 +${Math.round(peek.restDays*FIT_RECOVER_REST)}%${fitTip}</span></div>
-    <div class="tp-fit"><span class="tp-label">成长倍率</span><b>×${gain}</b>
-      <span style="font-size:11px;color:var(--ink-2)">${days>0?`第 ${days} 天单日收益最高`:'不训练就没有成长'}${respec?' · 24 岁后转为重分配':''}</span></div>`;
+  const need=Math.min(module.picks,lineAttrs(module.line).length);
+  normalizePicks();
+
+  /* 专项 / 专精：手动选子项；均衡则整条线全练，不需要选 */
+  const pickBox=$('#train-picks');
+  if(need<lineAttrs(module.line).length){
+    pickBox.innerHTML=`<div class="pick-label">选择 ${need} 项</div>`+
+      lineAttrs(module.line).map(k=>`
+        <button class="pick-btn${trainPicks.indexOf(k)>=0?' on':''}" data-attr="${k}">${ATTR_LABEL[k]}</button>`).join('');
+    pickBox.style.display='';
+  }else{
+    pickBox.innerHTML='';
+    pickBox.style.display='none';
+  }
+
+  /* 天数：只显示 0~6 */
+  const dayRow=$('#day-row');
+  dayRow.innerHTML=Array.from({length:WEEK_DAYS+1},(_,d)=>`
+    <button class="int-btn${d===trainDays?' active':''}" data-days="${d}">${d}</button>`).join('');
+
+  const peek=weekFitnessPreview(module,trainDays);
+  const targets=moduleAttrs(module,G,trainPicks);
+  const plusStr='+'.repeat(module.plus);
+  const attrTxt=targets.map(k=>ATTR_LABEL[k]+plusStr).join('  ');
+  const fitColor=peek.afterPct<40?'var(--comic-red)':peek.afterPct<60?'var(--pop-d)':'var(--ink)';
+  $('#train-preview').innerHTML=
+    `<div class="tp-focus">${attrTxt}</div>
+     <div class="tp-fit"><span class="tp-label">预计体能</span><b style="color:${fitColor}">${peek.afterPct}%</b></div>`;
 
   const done=G.roundTrained===viewRound;
   const over=viewRound>=fixtures.length;
