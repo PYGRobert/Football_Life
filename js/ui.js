@@ -698,8 +698,15 @@ function renderTop(){
   $('#v-fit').textContent=fitPct+'%';
   $('#bar-fitness>i').style.width=fitPct+'%';
   $('#achv-badge').textContent=ACHIEVEMENTS.filter(a=>G.achievements&&G.achievements[a.id]).length;
-  $('#btn-match').disabled = G.retired || viewRound>=fixtures.length;
-  $('#btn-match').textContent = G.retired?'已退役':viewRound>=fixtures.length?'联赛结束':`出战 · 第${viewRound+1}轮`;
+  const seasonOver = viewRound>=fixtures.length;
+  $('#btn-match').disabled = G.retired || seasonOver;
+  $('#btn-match').textContent = G.retired?'已退役':seasonOver?'联赛结束':`出战 · 第${viewRound+1}轮`;
+  /* 赛季已结束 / 已退役：模拟下一场同样不可用 */
+  const simBtn=$('#btn-simweek');
+  if(simBtn){
+    simBtn.disabled = G.retired || seasonOver;
+    simBtn.textContent = G.retired?'已退役':seasonOver?'联赛结束':'模拟下一场';
+  }
 }
 
 /* 主界面四宫格 */
