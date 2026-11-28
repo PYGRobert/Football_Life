@@ -571,3 +571,13 @@ body{
   border-radius:8px;background:#fff;box-shadow:2px 2px 0 var(--ink);cursor:pointer;color:var(--ink)}
 .pick-btn.on{background:var(--sun);transform:translate(1px,1px);box-shadow:1px 1px 0 var(--ink)}
 #day-row .int-btn .im{display:none}
+
+/* ---------- 非关键时刻：呼吸感动画 ---------- */
+.scene-stage{animation:sceneFade .5s ease-out both}
+@keyframes sceneFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.scene-orb{display:flex;gap:7px;justify-content:center;margin-bottom:12px}
+.scene-orb i{width:7px;height:7px;border-radius:50%;background:var(--ink-2);
+  opacity:.35;animation:orbPulse 1.6s ease-in-out infinite}
+.scene-orb i:nth-child(2){animation-delay:.22s}
+.scene-orb i:nth-child(3){animation-delay:.44s}
+@keyframes orbPulse{0%,100%{opacity:.18;transform:scale(.85)}50%{opacity:.75;transform:scale(1.15)}}

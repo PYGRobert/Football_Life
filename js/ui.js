@@ -1102,13 +1102,14 @@ async function renderBeat(b,token){
     </div>`);
     await wait(1100);
   } else if(b.type==='scene'){
-    setHud(b.minute,null,null);
-    stage(`<div class="stage center">
-      <div class="minute-tag">${b.minute}'</div>
+    /* 非关键时刻不报时间：只给一段氛围描写 + 呼吸动画，
+       让「关键点」在节奏上真正区分出来 */
+    setHud(null,null,null);
+    stage(`<div class="stage center scene-stage">
+      <div class="scene-orb"><i></i><i></i><i></i></div>
       <div class="scene-text">${b.text}</div>
-      <div class="waiting"><i></i><i></i><i></i></div>
     </div>`);
-    await wait(1000);
+    await wait(1700);
   } else if(b.type==='halftime'){
     setHud(45,b.score,b.rating);
     stage(`<div class="stage center">

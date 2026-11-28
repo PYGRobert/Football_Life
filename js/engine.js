@@ -961,11 +961,15 @@ function simMatch(G_, opp, isHome){
           outcome='传球被对手识破拦截。';
         }
       }else if(type==='dribble'){
-        if(good){ delta=rules.good||.08; highlight='good'; outcome='你过掉了防守球员，进攻继续推进。'; }
-        else{ delta=rules.bad||-.1; highlight='bad'; outcome='突破被断，球权易主。'; }
+        if(good){ delta=rules.good||.08; highlight='good';
+          outcome=pick(['你摆脱了防守球员，把球带出包围圈。','你护住皮球转身，甩开了贴防的人。','球从防守球员两腿之间漏了过去，你继续推进。']); }
+        else{ delta=rules.bad||-.1; highlight='bad';
+          outcome=pick(['球被对手捅走，进攻就此中断。','你被挤出了边线，球权易主。','身体对抗中没站稳，皮球丢了。']); }
       }else if(type==='pass'){
-        if(good){ keyPasses++; delta=rules.good||.05; highlight='good'; outcome='传球流畅，进攻有序推进。'; }
-        else{ delta=rules.bad||-.1; highlight='bad'; outcome='传球被断下。'; }
+        if(good){ keyPasses++; delta=rules.good||.05; highlight='good';
+          outcome=pick(['球权稳稳转移，进攻继续推进。','这脚球处理得很干净。','队友顺利接应，球队把节奏拿回来。']); }
+        else{ delta=rules.bad||-.1; highlight='bad';
+          outcome=pick(['传球被断下，对手就地反击。','球出了边线，进攻被打断。','接应点没对上，球权丢了。']); }
       }else if(type==='offball'){
         delta=good?(rules.good||.06):(rules.bad||-.06);
         highlight=good?'good':'bad';

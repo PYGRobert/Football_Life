@@ -252,130 +252,157 @@ const MATCH_EVENTS={
   前锋:{
     ordinary:{
       pass:[
-        {line:'tech', txt:'你回撤接应，与队友打出二过一配合', need:{passing:.5,technique:.3,offball:.2}},
-        {line:'tech', txt:'你简单转移球权，保持进攻流畅', need:{passing:.6,vision:.4}}
+        {line:'tech', txt:'你回撤到中场接应，背身要球', need:{passing:.5,technique:.3,offball:.2}},
+        {line:'tech', txt:'你在边路拿球，抬头观察队友的跑位', need:{passing:.6,vision:.4}},
+        {line:'mind', txt:'你主动向持球队友靠近，想做一个二过一', need:{offball:.5,passing:.3,vision:.2}},
+        {line:'tech', txt:'你把球护在脚下，等队友压上', need:{technique:.45,strength:.3,composure:.25}}
       ],
       dribble:[
-        {line:'tech', txt:'你在边路持球推进，正面过掉防守球员', need:{technique:.45,pace:.35,composure:.2}},
-        {line:'body', txt:'你用身体护住皮球，扛开防守球员转身', need:{strength:.5,technique:.3,composure:.2}}
+        {line:'tech', txt:'你在边路一对一面对防守球员', need:{technique:.45,pace:.35,composure:.2}},
+        {line:'body', txt:'你背身拿球，用身体扛住贴防的后卫', need:{strength:.5,technique:.3,composure:.2}},
+        {line:'tech', txt:'你从中路带球向禁区方向推进', need:{technique:.5,offball:.3,pace:.2}}
       ],
       offball:[
-        {line:'body', txt:'你突然加速前插，甩开了盯防的后卫', need:{pace:.5,offball:.3,jumping:.2}},
-        {line:'mind', txt:'你在越位线边缘游走，后卫进退两难', need:{offball:.6,decisions:.2,composure:.2}},
-        {line:'mind', txt:'你迟迟没有摆脱盯防，在前场近乎隐身', need:{offball:.6,pace:.2,composure:.2}, hidden:true}
+        {line:'body', txt:'你突然提速，向前点空当插去', need:{pace:.5,offball:.3,jumping:.2}},
+        {line:'mind', txt:'你在越位线上反复试探，等队友出球', need:{offball:.6,vision:.2,composure:.2}},
+        {line:'body', txt:'你和对方中卫在禁区里争抢位置', need:{strength:.4,jumping:.35,offball:.25}},
+        {line:'mind', txt:'你向后点迂回，试图甩开盯防', need:{offball:.55,vision:.25,technique:.2}}
       ]
     },
     big:{
       shot:[
-        {line:'tech', kind:'open', txt:'你接到队友的传球，稍作调整起脚远射', need:{finishing:.5,technique:.3,composure:.2}},
-        {line:'mind', kind:'open', txt:'你反越位成功形成单刀', need:{finishing:.4,offball:.3,composure:.3}},
-        {line:'body', kind:'header', txt:'角球机会，你抢到前点甩头攻门', need:{jumping:.4,strength:.3,offball:.3}}
+        {line:'tech', kind:'open', txt:'队友把球做给你，你在禁区弧顶调整脚步', need:{finishing:.5,technique:.3,composure:.2}},
+        {line:'mind', kind:'open', txt:'你反越位成功，身前只剩门将', need:{finishing:.4,offball:.3,composure:.3}},
+        {line:'body', kind:'header', txt:'角球开出，你在前点起跳', need:{jumping:.4,strength:.3,offball:.3}},
+        {line:'tech', kind:'open', txt:'你在小角度获得起脚空间', need:{finishing:.45,technique:.35,composure:.2}},
+        {line:'body', kind:'header', txt:'队友从边路传中，你挤到后卫身前', need:{jumping:.45,strength:.3,offball:.25}}
       ],
       setpiece:[
-        {line:'tech', kind:'penalty', txt:'球队获得点球，你站在十二码前', need:{setpiece:.45,composure:.45,finishing:.1}},
-        {line:'tech', kind:'fk', txt:'你主罚禁区前沿的任意球，直接攻门', need:{setpiece:.5,technique:.3,composure:.2}}
+        {line:'tech', kind:'penalty', txt:'哨响，你抱起球走向十二码点', need:{setpiece:.45,composure:.45,finishing:.1}},
+        {line:'tech', kind:'fk', txt:'你在禁区前沿摆好球，退后几步', need:{setpiece:.5,technique:.3,composure:.2}}
       ],
       keypass:[
-        {line:'tech', txt:'你在禁区前沿送出一脚穿透防线的直塞', need:{passing:.5,vision:.35,technique:.15}},
-        {line:'mind', txt:'你在肋部分球后迅速前插，队友心领神会', need:{passing:.35,vision:.35,offball:.3}}
+        {line:'tech', txt:'你在禁区前沿拿球，队友从身后插上', need:{passing:.5,vision:.35,technique:.15}},
+        {line:'mind', txt:'你背身接球，感觉到身后有人在跑', need:{passing:.35,vision:.35,offball:.3}},
+        {line:'tech', txt:'你拉到边路，禁区里有两个队友在等球', need:{passing:.45,technique:.25,vision:.2}}
       ],
       duel:[
-        {line:'body', txt:'你和对方中卫争抢落点，身体对抗激烈', need:{strength:.45,jumping:.35,composure:.2}}
+        {line:'body', txt:'长传吊入禁区，你和中卫同时起跳', need:{strength:.45,jumping:.35,composure:.2}},
+        {line:'body', txt:'你在前场和对方后卫贴身缠斗', need:{strength:.5,jumping:.25,offball:.25}}
       ]
     }
   },
   中场:{
     ordinary:{
       pass:[
-        {line:'tech', txt:'你在中后场简单串联，转移进攻方向', need:{passing:.6,decisions:.4}},
-        {line:'tech', txt:'你护球转身，把球交给位置更好的队友', need:{passing:.5,strength:.3,composure:.2}}
+        {line:'tech', txt:'你在中圈附近接球，抬头寻找出球点', need:{passing:.6,decisions:.4}},
+        {line:'tech', txt:'你回撤到后卫身前要球组织', need:{passing:.5,vision:.3,technique:.2}},
+        {line:'body', txt:'你护住皮球，扛开逼抢的对手', need:{strength:.45,technique:.3,passing:.25}},
+        {line:'tech', txt:'你把球横向转移，试图调动对方防线', need:{passing:.55,vision:.45}}
       ],
       dribble:[
-        {line:'tech', txt:'你中场持球推进，连续摆脱两名防守球员', need:{technique:.45,pace:.3,composure:.25}},
-        {line:'tech', txt:'你试图带球推进，被对手抢先捅走球权', need:{technique:.45,decisions:.3,pace:.25}, fail:true}
+        {line:'tech', txt:'你在中场持球，面前是两名防守球员', need:{technique:.45,pace:.3,decisions:.25}},
+        {line:'body', txt:'你带球向前，对手从侧后方追上来', need:{strength:.4,technique:.35,pace:.25}},
+        {line:'tech', txt:'你试图从边路带球推进', need:{technique:.5,pace:.3,offball:.2}}
       ],
       offball:[
-        {line:'mind', txt:'你横向移动接应，为持球队友拉开出球线路', need:{offball:.45,vision:.3,decisions:.25}},
-        {line:'body', txt:'你从中场一路插上，冲到禁区前沿接应', need:{stamina:.4,pace:.35,offball:.25}}
+        {line:'mind', txt:'你横向移动，寻找队友传球的角度', need:{offball:.45,vision:.3,decisions:.25}},
+        {line:'body', txt:'队友在边路持球，你朝禁区方向前插', need:{stamina:.4,pace:.35,offball:.25}},
+        {line:'mind', txt:'对方开始逼抢，你在中场寻找接应点', need:{offball:.5,decisions:.35,vision:.15}},
+        {line:'body', txt:'攻防转换，你从中场全速回追', need:{stamina:.45,pace:.3,decisions:.25}}
       ],
       defend:[
-        {line:'body', txt:'你回追完成一次关键抢断', need:{strength:.4,pace:.35,decisions:.25}},
-        {line:'tech', txt:'你贴身逼抢，破坏对方的组织节奏', need:{technique:.4,strength:.3,decisions:.3}},
-        {line:'mind', txt:'对方反击时你防守失位，进攻方获得良机', need:{decisions:.5,offball:.3,composure:.2}, fail:true}
+        {line:'body', txt:'对手带球冲向你这一侧', need:{strength:.4,pace:.35,decisions:.25}},
+        {line:'tech', txt:'你贴上去干扰对方的出球', need:{technique:.4,strength:.3,decisions:.3}},
+        {line:'mind', txt:'对方打出反击，你被拖进了身后的空当', need:{decisions:.55,offball:.3,vision:.15}},
+        {line:'body', txt:'你在中场和对手争抢第二落点', need:{strength:.45,stamina:.3,decisions:.25}}
       ]
     },
     big:{
       shot:[
-        {line:'tech', kind:'open', txt:'你在禁区前沿突施冷箭', need:{finishing:.5,technique:.3,composure:.2}},
-        {line:'tech', kind:'open', txt:'你后插上进入禁区，迎球推射', need:{finishing:.45,offball:.3,composure:.25}}
+        {line:'tech', kind:'open', txt:'禁区外弹到脚下的球，你抡起了右脚', need:{finishing:.5,technique:.3,decisions:.2}},
+        {line:'tech', kind:'open', txt:'你后插上进入禁区，队友的球正好送到', need:{finishing:.45,offball:.3,decisions:.25}},
+        {line:'body', kind:'header', txt:'角球混战，你在禁区中央争抢落点', need:{strength:.5,offball:.3,decisions:.2}}
       ],
       setpiece:[
-        {line:'tech', kind:'penalty', txt:'球队获得点球，你主动走上十二码', need:{setpiece:.5,composure:.4,decisions:.1}},
-        {line:'tech', kind:'fk', txt:'你主罚前场任意球，把球精准吊入禁区', need:{setpiece:.5,passing:.3,vision:.2}}
+        {line:'tech', kind:'penalty', txt:'球队获得点球，你把球抱在手里', need:{setpiece:.55,decisions:.3,technique:.15}},
+        {line:'tech', kind:'fk', txt:'前场任意球，你站在球前丈量距离', need:{setpiece:.5,passing:.3,vision:.2}}
       ],
       keypass:[
-        {line:'tech', txt:'你在中场拿球，观察队友跑位后送出直塞', need:{passing:.55,vision:.3,decisions:.15}},
-        {line:'mind', txt:'你外脚背送出贴地斩，撕开防线', need:{passing:.45,technique:.3,vision:.25}}
+        {line:'tech', txt:'你在中场拿球，前面有队友在跑', need:{passing:.55,vision:.3,decisions:.15}},
+        {line:'mind', txt:'你转身摆脱，抬头看到一条直线上的空当', need:{passing:.45,technique:.3,vision:.25}},
+        {line:'tech', txt:'你在肋部持球，对方的防线正在收缩', need:{passing:.5,vision:.35,technique:.15}}
       ],
       duel:[
-        {line:'body', txt:'你在中场与对手硬碰硬，争夺第二落点', need:{strength:.45,jumping:.3,decisions:.25}}
+        {line:'body', txt:'你和对方中场同时冲向落点', need:{strength:.5,stamina:.3,decisions:.2}}
       ]
     }
   },
   后卫:{
     ordinary:{
       pass:[
-        {line:'tech', txt:'你顶住压迫，短传交给回撤的中场', need:{passing:.45,composure:.3,technique:.25}},
-        {line:'tech', txt:'你简单横传控制节奏，稳住球权', need:{passing:.6,composure:.4}}
+        {line:'tech', txt:'你在后场拿球，对方前锋压了上来', need:{passing:.45,composure:.3,technique:.25}},
+        {line:'tech', txt:'你把球横传给身边的搭档', need:{passing:.6,composure:.4}},
+        {line:'tech', txt:'你起脚长传，寻找前场的队友', need:{passing:.5,technique:.3,composure:.2}}
       ],
       defend:[
-        {line:'body', txt:'对方边锋加速突破，你卡住身位进行一对一防守', need:{strength:.4,pace:.35,decisions:.25}},
-        {line:'body', txt:'对手快速反击，你回追破坏', need:{pace:.45,stamina:.3,decisions:.25}},
-        {line:'tech', txt:'对方中场直塞，你及时铲断拦截', need:{technique:.4,decisions:.3,strength:.3}},
-        {line:'mind', txt:'你防守失位，对方边锋轻松内切制造险情', need:{decisions:.5,offball:.3,composure:.2}, fail:true}
+        {line:'body', txt:'对方边锋带球向你冲来', need:{strength:.4,pace:.35,decisions:.25}},
+        {line:'body', txt:'对手打出直塞，你转身回追', need:{pace:.45,stamina:.3,decisions:.25}},
+        {line:'tech', txt:'对方中场带球进入你的防区', need:{technique:.4,decisions:.3,strength:.3}},
+        {line:'mind', txt:'对方边锋加速内切，你被迫转身追防', need:{decisions:.5,offball:.3,composure:.2}},
+        {line:'body', txt:'对手传中，你和前锋在门前争抢', need:{jumping:.4,strength:.35,decisions:.25}}
       ],
       offball:[
-        {line:'mind', txt:'你造越位时机精准，让对手前锋无功而返', need:{decisions:.5,offball:.4,composure:.1}},
-        {line:'body', txt:'你压上参与进攻，在边路提供了接应点', need:{stamina:.4,pace:.35,decisions:.25}}
+        {line:'mind', txt:'你盯着对方前锋的位置，指挥队友前压', need:{decisions:.5,offball:.4,composure:.1}},
+        {line:'body', txt:'球队压上进攻，你带球过了中线', need:{stamina:.4,pace:.35,decisions:.25}},
+        {line:'mind', txt:'对方准备反越位，你在观察他们的站位', need:{decisions:.45,offball:.35,composure:.2}}
       ]
     },
     big:{
       setpiece:[
-        {line:'body', kind:'header', txt:'角球机会，你高高跃起头球攻门', need:{jumping:.55,strength:.3,composure:.15}},
-        {line:'tech', kind:'penalty', txt:'球队获得点球，你作为第一点球手站上十二码', need:{setpiece:.4,composure:.4,jumping:.2}}
+        {line:'body', kind:'header', txt:'角球开出，你从前点起跳', need:{jumping:.55,strength:.3,composure:.15}},
+        {line:'tech', kind:'penalty', txt:'球队获得点球，你抱着球走向十二码点', need:{setpiece:.4,composure:.4,jumping:.2}},
+        {line:'body', kind:'header', txt:'任意球吊入禁区，你挤到后点', need:{jumping:.5,strength:.3,composure:.2}}
       ],
       tackle:[
-        {line:'body', txt:'对手单刀杀入禁区，你飞身堵抢', need:{strength:.4,pace:.35,decisions:.25}},
-        {line:'mind', txt:'对方高球吊入禁区，你抢到第一点解围', need:{jumping:.4,decisions:.3,strength:.3}}
+        {line:'body', txt:'对方前锋单刀杀入禁区，你从侧面追上', need:{strength:.4,pace:.35,decisions:.25}},
+        {line:'mind', txt:'高球落向禁区，你判断着落点', need:{jumping:.4,decisions:.3,strength:.3}},
+        {line:'body', txt:'对手在你面前起脚，你伸腿去封堵', need:{strength:.45,decisions:.3,composure:.25}}
       ],
       keypass:[
-        {line:'tech', txt:'你从后场送出长传，直接找到前场队友', need:{passing:.5,technique:.3,vision:.2}}
+        {line:'tech', txt:'你断下球，抬头寻找前场的空当', need:{passing:.5,technique:.3,offball:.2}},
+        {line:'tech', txt:'你在后场持球，队友开始向前跑', need:{passing:.45,decisions:.3,technique:.25}}
       ],
       duel:[
-        {line:'body', txt:'你和对方中锋贴身肉搏，争夺每一个落点', need:{strength:.5,jumping:.3,composure:.2}}
+        {line:'body', txt:'对方高中锋背身要球，你贴在他身后', need:{strength:.5,jumping:.3,composure:.2}},
+        {line:'body', txt:'长传过来，你和对方前锋同时起跳', need:{jumping:.45,strength:.35,decisions:.2}}
       ]
     }
   },
   门将:{
     ordinary:{
       pass:[
-        {line:'tech', txt:'你稳稳接住回传，快速分边发动进攻', need:{kicking:.5,passing:.3,decisions:.2}},
-        {line:'tech', txt:'你开出一记长传，直接找到前场队友', need:{kicking:.6,passing:.4}}
+        {line:'tech', txt:'后卫把球回做给你，对方前锋正在压上', need:{kicking:.6,decisions:.25,positioning:.15}},
+        {line:'tech', txt:'你抱着球走到禁区边缘，准备发动进攻', need:{kicking:.5,decisions:.3,positioning:.2}},
+        {line:'tech', txt:'你开出球门球，落点在前场边路', need:{kicking:.65,decisions:.35}}
       ],
       claim:[
-        {line:'body', txt:'对方传中，你在人群中稳稳将球摘下', need:{aerial:.45,strength:.3,handling:.25}},
-        {line:'mind', txt:'你提前判断落点，出击把球没收', need:{positioning:.4,decisions:.35,aerial:.25}}
+        {line:'body', txt:'对方传中，皮球飞向小禁区', need:{aerial:.45,strength:.3,handling:.25}},
+        {line:'mind', txt:'对方开出角球，人群密集', need:{positioning:.4,decisions:.35,aerial:.25}},
+        {line:'body', txt:'一个高球落到你和前锋之间', need:{aerial:.5,strength:.3,decisions:.2}}
       ]
     },
     big:{
       save:[
-        {line:'tech', txt:'对手禁区外突施冷箭，你飞身扑救', need:{reflexes:.45,positioning:.3,handling:.25}},
-        {line:'tech', txt:'对方近距离头球攻门，你反应极快', need:{reflexes:.5,handling:.3,composure:.2}},
-        {line:'body', txt:'对方前锋单刀杀入禁区，你出击封堵', need:{aerial:.4,decisions:.3,strength:.3}},
-        {line:'mind', txt:'对手主罚点球，你判断方向飞身扑出', need:{reflexes:.35,positioning:.3,composure:.35}}
+        {line:'tech', txt:'对手在禁区外突然起脚', need:{reflexes:.45,positioning:.3,handling:.25}},
+        {line:'tech', txt:'对方近距离头球攻门', need:{reflexes:.5,handling:.3,composure:.2}},
+        {line:'body', txt:'对方前锋单刀杀入禁区', need:{aerial:.4,decisions:.3,strength:.3}},
+        {line:'mind', txt:'裁判指向十二码点，对手抱着球走过来', need:{reflexes:.35,positioning:.3,composure:.35}},
+        {line:'tech', txt:'对方在禁区里的补射直奔近角', need:{reflexes:.5,handling:.25,decisions:.25}}
       ],
       command:[
-        {line:'mind', txt:'对方角球攻势凶猛，你在禁区内指挥防线站位', need:{command:.45,positioning:.35,decisions:.2}}
+        {line:'mind', txt:'对方角球攻势，禁区里一片混乱', need:{command:.45,positioning:.35,decisions:.2}},
+        {line:'mind', txt:'防线整体前压，你需要决定站位', need:{command:.4,positioning:.3,composure:.3}}
       ]
     }
   }
@@ -443,13 +470,19 @@ function resultRatingAdj(my,opp){
 /* ---------- 非关键点文案 ---------- */
 const FILLER_TEXTS=[
   '双方在中场反复拉锯，球权不断易手。',
-  '你不断跑动寻找空间，队友在后场组织。',
+  '你不断跑动寻找空间，队友在后场倒脚。',
   '比赛节奏很快，攻防转换一波接一波。',
   '教练在场边大声提醒你注意站位。',
-  '球迷的助威声一浪高过一浪。',
-  '对手收缩防线，你在前场耐心倒脚。',
-  '你回撤到中场接应，帮助球队把球控住。',
-  '场上的对抗越来越激烈，每一次拼抢都不留余地。'
+  '看台上的助威声一浪高过一浪。',
+  '对手把防线收得很深，你在外围耐心传导。',
+  '你回撤到中场接应，帮球队把球控住。',
+  '场上的对抗越来越激烈，每一次拼抢都不留余地。',
+  '一次界外球，双方球员在边线附近挤成一团。',
+  '你在场上调整呼吸，草皮上已经满是鞋钉印。',
+  '边裁举旗，一次无关紧要的越位中断了攻势。',
+  '对方门将慢吞吞地摆好球，比赛短暂停顿。',
+  '你朝队友喊了句什么，他朝你点了点头。',
+  '雨点落在球场上，皮球的滚动速度快了一点。'
 ];
 
 /* ---------- 训练过场文案 ---------- */
