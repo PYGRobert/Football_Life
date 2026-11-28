@@ -323,7 +323,13 @@ body{
   letter-spacing:3px;font-weight:800;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--pop)}
 .mini-stats{font-size:11px;color:var(--muted);font-weight:600}
 .mini-stats b{color:var(--grass-d);font-weight:900}
-.score-chip{font-size:26px;font-weight:900;color:var(--grass-d);letter-spacing:3px}
+.score-chip{font-size:26px;font-weight:900;color:var(--grass-d);letter-spacing:3px;
+  transition:color .18s}
+.score-chip.lost{color:var(--comic-red)}
+.score-chip.gain{color:var(--grass-d)}
+#mh-score{transition:color .25s}
+#mh-score.lost{color:var(--comic-red)}
+#mh-score.gain{color:var(--grass)}
 
 .waiting{display:inline-flex;gap:4px;align-items:center}
 .waiting i{width:6px;height:6px;border-radius:50%;background:var(--grass);border:1.5px solid var(--ink);animation:dotBounce 1s infinite}
@@ -598,20 +604,13 @@ body{
    · 窄屏收紧字号与间距，保证 4 个方格完整可见
    ============================================================ */
 
-/* 顶栏：深色渐变 + 底部彩色跑道 */
+/* 顶栏：深色渐变 + 与底栏一致的单一黑色分割线 */
 #topbar{
   background:linear-gradient(165deg,#141422 0%,#25253c 100%);
   border-bottom:3px solid var(--ink);
-  box-shadow:0 6px 0 rgba(27,27,47,.16);
+  box-shadow:none;
   position:sticky;
 }
-#topbar::after{
-  content:'';position:absolute;left:0;right:0;bottom:-3px;height:4px;
-  background:repeating-linear-gradient(90deg,
-    var(--sun) 0 22px,var(--grass) 22px 44px,var(--pop) 44px 66px,var(--cyan) 66px 88px);
-  animation:topbarRun 9s linear infinite;
-}
-@keyframes topbarRun{to{background-position:88px 0}}
 
 /* 仪表条：流动斜纹，让「体能」看起来是活的 */
 .meter{height:10px;border-width:2px;border-radius:6px}
