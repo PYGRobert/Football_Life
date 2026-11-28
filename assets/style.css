@@ -237,24 +237,35 @@ body{
 .train-preview .warn{color:var(--comic-red-d);font-weight:800;font-size:11px}
 
 /* ---- 属性页 ---- */
-.attr-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;background:var(--ink);
-  border:3px solid var(--ink);border-radius:14px;padding:12px 8px;margin-bottom:10px;box-shadow:var(--hard-sh-sm)}
-.attr-summary>div{text-align:center;color:#9fb2c0;font-size:10px;letter-spacing:1px;font-weight:700}
-.attr-summary b{display:block;color:#fff;font-size:17px;font-weight:900;margin-top:3px}
-.attr-summary>div:last-child b{color:var(--sun)}
+/* 摘要：白卡，和主界面同一个物理感 */
+.attr-summary{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.attr-summary>div{background:#fff;border:2.5px solid var(--ink);border-radius:12px;
+  padding:7px 4px 6px;text-align:center;box-shadow:2px 2px 0 var(--ink)}
+.attr-summary span{display:block;font-size:9.5px;color:var(--muted);letter-spacing:1px;font-weight:800}
+.attr-summary b{display:block;font-size:16px;font-weight:900;margin-top:2px;color:var(--ink)}
 .attr-note{font-size:10px;color:var(--muted);margin:0 0 10px;line-height:1.5;font-weight:600}
-.attr-group{background:var(--ink);border-radius:14px;padding:10px 14px 6px;margin-bottom:10px;
-  border:3px solid var(--ink);box-shadow:var(--hard-sh-sm)}
-.attr-group h4{color:#9fb2c0;font-size:11px;letter-spacing:2px;margin:0 0 4px;font-weight:800}
-.attr-list{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}
-.attr-line{display:flex;justify-content:space-between;align-items:center;padding:7px 0;
-  border-bottom:1px solid rgba(255,255,255,.08)}
-.attr-label{font-size:12px;color:#c9d6df;font-weight:700}
-.attr-num{font-size:16px;font-weight:900;line-height:1}
-.lv-poor{color:#8291a0}
-.lv-normal{color:#ffffff}
-.lv-good{color:var(--sun)}
-.lv-elite{color:#4ade80}
+
+/* 三条线：各自一张白卡，用圆点区分颜色 */
+.attr-group{background:#fff;border:2.5px solid var(--ink);border-radius:16px;
+  padding:9px 13px 7px;margin-bottom:10px;box-shadow:3px 3px 0 var(--ink)}
+.attr-group h4{display:flex;align-items:center;gap:6px;font-size:11px;letter-spacing:2px;
+  margin:0 0 2px;font-weight:900;color:var(--ink)}
+.lg-dot{width:9px;height:9px;border-radius:50%;border:2px solid var(--ink);display:inline-block}
+.line-tech .lg-dot{background:var(--cyan)}
+.line-mind .lg-dot{background:var(--pop)}
+.line-body .lg-dot{background:var(--grass)}
+.attr-group h4 .lg-avg{margin-left:auto;font-size:10px;letter-spacing:.5px;color:var(--muted);font-weight:800}
+.attr-list{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
+.attr-line{display:flex;justify-content:space-between;align-items:center;padding:6px 0;
+  border-bottom:1.5px dashed rgba(27,27,47,.14);font-size:13px;font-weight:700}
+.attr-line:last-child{border-bottom:none}
+.attr-label{font-size:12.5px;color:var(--ink);font-weight:700}
+.attr-num{min-width:30px;text-align:center;font-size:13px;font-weight:900;line-height:1.5;
+  border-radius:7px;border:2px solid transparent;padding:0 2px}
+.lv-poor{color:#7b8794;background:#eef1f4;border-color:#d7dde3}
+.lv-normal{color:var(--ink);background:transparent}
+.lv-good{color:#8a4b00;background:#ffe9c7;border-color:var(--pop)}
+.lv-elite{color:#04562a;background:#d9f7e6;border-color:var(--grass)}
 
 /* ---- 表格 ---- */
 .season-table{width:100%;border-collapse:collapse;font-size:12px}
