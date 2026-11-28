@@ -301,7 +301,18 @@ function originAttrRange(origin){
   return origin==='hometown'?{min:1,max:12}:{min:4,max:15};
 }
 
-/* 按目标 CA 生成属性：先把 CA 预算按三线份额拆开，再在每条线内按权重分配 */
+/* ============================================================
+   按「目标 CA + 出身 + 特点」生成初始属性
+   ------------------------------------------------------------
+   规则（这是玩家第一眼看到的东西，必须和选择一致）：
+   1. 先由 CA 换算出平均属性值：CA ≈ 15 × 平均属性值
+   2. 三条线各给一个倍率：玩家选的那条线（special）一定最高
+      · 青训：special ×1.22，其余 1.00（均衡）
+      · 天才：special ×1.45，其余一条 ×1.05、一条 ×0.88（长板突出）
+      · 家乡：special ×1.32，其余 0.95~1.08（随机，但一定低于 special）
+   3. 线内按权重做小幅差异化（高权重略高），再加 ±1 随机
+   4. 最后整体缩放，让 CA 精确落在目标值上
+   ============================================================ */
 function genAttrByCA(skel){
   const position=skel.position;
   const keys=ATTRS_BY_POS[position];
@@ -309,73 +320,65 @@ function genAttrByCA(skel){
   const origin=skel.origin;
   const trait=TRAIT_OPTIONS.find(t=>t.id===skel.trait)||null;
   const cfg=ORIGIN_CA[origin]||ORIGIN_CA.youth;
-  const ratio=ORIGIN_RATIO[origin]||ORIGIN_RATIO.youth;
   const targetCA=ri(cfg.ca[0],cfg.ca[1]);
-  const attr={};
   const rng=originAttrRange(origin);
   const VMIN=rng.min, VMAX=rng.max;
-  const special=trait?trait.line:(ATTR_DOMAIN[keys.slice().sort((a,b)=>(w[b]||0)-(w[a]||0))[0]]||'tech');
 
-  /* 1. 三条线的 CA 份额（合计 10 份） */
-  const share={tech:0,mind:0,body:0};
+  /* 特点所在线；没选特点就按权重最高的属性所在线 */
+  const special=trait?trait.line
+    :(ATTR_DOMAIN[keys.slice().sort((a,b)=>(w[b]||0)-(w[a]||0))[0]]||'tech');
+
+  /* 三条线的倍率：special 必须最高，且与其他线拉开 ≥0.15 */
+  const mult={tech:1,mind:1,body:1};
+  const others=['tech','mind','body'].filter(d=>d!==special);
   if(origin==='genius'){
-    share[special]=ratio.special;
-    const others=['tech','mind','body'].filter(d=>d!==special);
-    const a=ri(0,10)/10*ratio.othersRandom;
-    share[others[0]]=a; share[others[1]]=ratio.othersRandom-a;
+    mult[special]=1.45;
+    const a=rnd();
+    mult[others[0]]=1.05-a*0.12;      /* 0.93~1.05 */
+    mult[others[1]]=0.88+a*0.06;      /* 0.88~0.94 */
   }else if(origin==='hometown'){
-    const sp=ratio.special[0]+rnd()*(ratio.special[1]-ratio.special[0]);
-    share[special]=sp;
-    const rest=10-sp;
-    const a=rnd()*rest;
-    const others=['tech','mind','body'].filter(d=>d!==special);
-    share[others[0]]=a; share[others[1]]=rest-a;
+    mult[special]=1.32;
+    mult[others[0]]=0.94+rnd()*0.12;  /* 0.94~1.06 */
+    mult[others[1]]=0.94+rnd()*0.12;
   }else{
-    share[special]=ratio.special;
-    const others=['tech','mind','body'].filter(d=>d!==special);
-    share[others[0]]=ratio.others[0];
-    share[others[1]]=ratio.others[1];
+    mult[special]=1.22;
+    mult[others[0]]=1.0;
+    mult[others[1]]=1.0;
   }
 
-  /* 每条线至少 2 份（20%）：避免「天才」把某条线压到 0，
-     毕竟再偏科的球员也得会基本动作。抬起来的部分从最强那条线扣。 */
-  const LINE_FLOOR=2;
-  ['tech','mind','body'].forEach(d=>{ share[d]=Math.max(LINE_FLOOR,share[d]); });
-  const total=share.tech+share.mind+share.body;
-  ['tech','mind','body'].forEach(d=>{ share[d]=share[d]/total*10; });
-
-  /* 2. 线内分配属性值
-     CA = Σ(v/20×w)×300，权重合计 1 → CA ≈ 15 × 平均属性值。
-     所以先由目标 CA 得到「平均属性值」，再按三条线的份额缩放：
-     v_line = v_avg × 份额 / (10/3)，最后沿线内按权重做小幅差异化。 */
   const vAvg=targetCA/15;
-  const caOf0=()=>keys.reduce((s,k)=>s+((attr[k]||0)/20)*(w[k]||0)*300,0);
-  ['tech','mind','body'].forEach(d=>{
-    const dKeys=keys.filter(k=>(ATTR_DOMAIN[k]||'tech')===d);
-    if(!dKeys.length) return;
-    const vLine=vAvg*(share[d]/(10/3));
-    const dW=dKeys.reduce((x,k)=>x+(w[k]||0.02),0);
-    const avgW=dW/dKeys.length;
-    dKeys.forEach(k=>{
-      const wk=w[k]||0.02;
-      /* 权重高的属性略高，权重低的略低（±25% 以内），再加随机扰动 */
-      const ratio=clamp(1+(wk-avgW)/Math.max(0.05,avgW)*0.25,0.75,1.25);
-      const v=vLine*ratio*(1+(rnd()*2-1)*0.08);
-      attr[k]=clamp(Math.round(v),VMIN,VMAX);
-    });
+  const attr={};
+  keys.forEach(k=>{
+    const line=ATTR_DOMAIN[k]||'tech';
+    /* 线内权重差异化：高权重属性最多高 8%，低权重最多低 8% */
+    const dKeys=keys.filter(x=>(ATTR_DOMAIN[x]||'tech')===line);
+    const avgW=dKeys.reduce((s2,x)=>s2+(w[x]||0.02),0)/dKeys.length;
+    const wk=w[k]||0.02;
+    const ratio=clamp(1+(wk-avgW)/Math.max(0.04,avgW)*0.08,0.92,1.08);
+    const v=vAvg*mult[line]*ratio;
+    attr[k]=clamp(v,VMIN,VMAX);
   });
 
-  /* 3. 校准到目标 CA */
-  let diff=targetCA-caOf0();
-  for(let guard=0;guard<12 && Math.abs(diff)>1;guard++){
+  /* 整体缩放到目标 CA（保持三条线的相对关系不变） */
+  const caOf=()=>keys.reduce((s2,k)=>s2+(attr[k]/20)*(w[k]||0)*300,0);
+  const ca1=caOf();
+  if(ca1>0){
+    const f=targetCA/ca1;
+    keys.forEach(k=>{ attr[k]=clamp(attr[k]*f,VMIN,VMAX); });
+  }
+  /* 取整 + 微调，让 CA 尽量贴近目标（差值 ≤1） */
+  keys.forEach(k=>{ attr[k]=Math.round(attr[k]); });
+  let diff=targetCA-caOf();
+  for(let guard=0;guard<16 && Math.abs(diff)>1;guard++){
     const step=diff>0?1:-1;
-    const pool=keys.filter(k=>step>0?attr[k]<VMAX:attr[k]>VMIN);
-    if(!pool.length) break;
-    /* 优先调整权重低（对 CA 影响小）的属性，让校准更精细 */
-    pool.sort((a,b)=>(w[a]||0)-(w[b]||0));
-    const k=pool[pool.length-1];
+    /* 优先补/削 special 线里权重最高的属性，保住「特点」这条线最强 */
+    const pool=keys.filter(k=>(ATTR_DOMAIN[k]||'tech')===special && (step>0?attr[k]<VMAX:attr[k]>VMIN));
+    const list=pool.length?pool:keys.filter(k=>step>0?attr[k]<VMAX:attr[k]>VMIN);
+    if(!list.length) break;
+    list.sort((a,b)=>(w[a]||0)-(w[b]||0));
+    const k=list[list.length-1];
     attr[k]=clamp(attr[k]+step,VMIN,VMAX);
-    diff=targetCA-caOf0();
+    diff=targetCA-caOf();
   }
   return attr;
 }

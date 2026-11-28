@@ -128,10 +128,15 @@ function bindCreate(){
     /* 确认页点"进入游戏" → 真正开档 */
     try{
       const name=$('#inp-name').value.trim();
-      newGame(name,wiz.pos,wiz.origin,wiz.trait);
+      /* 用确认页展示的那一份属性正式开档：玩家看到什么，就是什么 */
+      if(wiz.preview){
+        G=wiz.preview;
+        wiz.preview=null;
+        G.saveSlot=null;
+      }else{
+        newGame(name,wiz.pos,wiz.origin,wiz.trait);
+      }
       trainDays=G.trainDays||3;
-    if(G.trainLine) trainLine=G.trainLine;
-    if(G.trainNature) trainNature=G.trainNature;
       if(G.trainLine) trainLine=G.trainLine;
       if(G.trainNature) trainNature=G.trainNature;
       startSeason();
@@ -193,6 +198,7 @@ function renderConfirm(){
   /* 确认页先据当前选择预生成一次属性（每次进入重新随机，最终开档再生成一次） */
   const name=$('#inp-name').value.trim();
   const preview=newGame(name,wiz.pos,wiz.origin,wiz.trait);
+  wiz.preview=preview;          /* 确认页展示的这份属性就是最终开档的属性 */
   const groups=ATTR_GROUPS_BY_POS[preview.position]||ATTR_GROUPS_BY_POS['中场'];
   $('#confirm-card').innerHTML=`
     <div class="cf-head">
@@ -207,7 +213,7 @@ function renderConfirm(){
           <span class="cf-attr">${ATTR_LABEL[k]} <b>${preview.attr[k]}</b></span>`).join('')}
         </div>
       </div>`).join('')}
-    <p class="cf-note">属性已随机生成 · 点击「进入游戏」正式开始（将以本次属性为准）</p>`;
+    <p class="cf-note">属性已生成 · 点击「进入游戏」正式开始（以本页属性为准，不再重新随机）</p>`;
 }
 
 /* ---------- 存档槽 ---------- */
