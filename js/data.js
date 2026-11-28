@@ -6,68 +6,84 @@
    ============================================================ */
 'use strict';
 
-/* ---------- 基础位置与属性 ----------
-   每个位置拥有独立属性表（参考 FM27 的属性与职责体系，做合理简化）。
-   其中 身体素质（速度/耐力/力量）为位置通用，其余属性按该位置的
-   角色职责方向设计。 */
+/* ============================================================
+   一、属性体系：三条线，每条线最多 4 项
+   ------------------------------------------------------------
+   三线分工（这是整套数值的地基，改之前先读这里）：
+   · 身体 = 能踢多久 + 硬碰硬的成功率
+           耐力 → 体能总量（决定出场时长）；速度/力量/弹跳 → 跑动、对抗、争顶类判定
+   · 技术 = 所有事件的成功率（含非关键节点）；定位球几乎只看这条线
+   · 精神 = 关键事件的比例（越强越容易在高光时刻被球找到）+ 关键事件的成败
+   ============================================================ */
 const POSITIONS=['门将','后卫','中场','前锋'];
 
+/* 位置属性表：每个位置 10 项，从三线里各取一部分（门将有专属技术线） */
 const ATTRS_BY_POS={
-  前锋:['technique','finishing','composure','offball','passing','vision','heading','pace','stamina','physical'],
-  中场:['technique','passing','vision','decisions','attack','composure','defense','pace','stamina','physical'],
-  后卫:['technique','passing','decisions','defense','positioning','heading','composure','pace','stamina','physical'],
-  门将:['reflexes','handling','aerial','positioning','decisions','passing','technique','composure','stamina','physical']
+  前锋:['finishing','offball','technique','composure','pace','strength','jumping','passing','setpiece','vision','stamina'],
+  中场:['passing','vision','technique','decisions','setpiece','offball','stamina','strength','finishing','pace'],
+  后卫:['passing','decisions','strength','jumping','pace','stamina','technique','offball','composure','setpiece'],
+  门将:['reflexes','handling','aerial','kicking','positioning','decisions','command','composure','stamina','strength']
 };
 /* 全属性并集（仅作兜底遍历用，具体逻辑一律以 ATTRS_BY_POS 为准） */
 const ATTRS=Array.from(new Set([].concat.apply([],Object.values(ATTRS_BY_POS))));
 
 const ATTR_LABEL={
-  technique:'技术', finishing:'终结', composure:'冷静', offball:'跑位',
-  passing:'传球', vision:'视野', heading:'头球', decisions:'决断',
-  attack:'射门', defense:'防守', positioning:'位置感', reflexes:'反应',
-  handling:'手型', aerial:'制空', pace:'速度', stamina:'耐力', physical:'力量'
+  pace:'速度', stamina:'耐力', strength:'力量', jumping:'弹跳',
+  finishing:'射门', passing:'传球', technique:'技术', setpiece:'定位球',
+  vision:'视野', decisions:'决断', composure:'冷静', offball:'无球跑动',
+  reflexes:'扑救', handling:'手控', aerial:'制空', kicking:'开球',
+  positioning:'选位', command:'指挥'
 };
 
-/* 属性面板分组：技术 / 精神 / 身体（FM 风格，按位置分列） */
+/* 属性 → 三条线（训练方向、成长与判定都靠这张表） */
+const ATTR_DOMAIN={
+  pace:'body', stamina:'body', strength:'body', jumping:'body',
+  finishing:'tech', passing:'tech', technique:'tech', setpiece:'tech',
+  vision:'mind', decisions:'mind', composure:'mind', offball:'mind',
+  reflexes:'tech', handling:'tech', aerial:'tech', kicking:'tech',
+  positioning:'mind', command:'mind'
+};
+
+/* 属性面板分组：按位置分列三线（顺序固定：技术 / 精神 / 身体） */
 const ATTR_GROUPS_BY_POS={
   前锋:[
-    {name:'技术', keys:['technique','passing','finishing','heading']},
-    {name:'精神', keys:['vision','composure','offball']},
-    {name:'身体', keys:['pace','stamina','physical']}
+    {name:'技术', line:'tech', keys:['finishing','technique','passing','setpiece']},
+    {name:'精神', line:'mind', keys:['offball','composure','vision']},
+    {name:'身体', line:'body', keys:['pace','strength','jumping','stamina']}
   ],
   中场:[
-    {name:'技术', keys:['technique','passing','attack','defense']},
-    {name:'精神', keys:['vision','decisions','composure']},
-    {name:'身体', keys:['pace','stamina','physical']}
+    {name:'技术', line:'tech', keys:['passing','technique','setpiece','finishing']},
+    {name:'精神', line:'mind', keys:['vision','decisions','offball']},
+    {name:'身体', line:'body', keys:['stamina','strength','pace']}
   ],
   后卫:[
-    {name:'技术', keys:['technique','passing','defense','heading']},
-    {name:'精神', keys:['positioning','decisions','composure']},
-    {name:'身体', keys:['pace','stamina','physical']}
+    {name:'技术', line:'tech', keys:['passing','technique','setpiece']},
+    {name:'精神', line:'mind', keys:['decisions','offball','composure']},
+    {name:'身体', line:'body', keys:['strength','jumping','pace','stamina']}
   ],
   门将:[
-    {name:'技术', keys:['reflexes','handling','aerial','passing','technique']},
-    {name:'精神', keys:['positioning','decisions','composure']},
-    {name:'身体', keys:['stamina','physical']}
+    {name:'技术', line:'tech', keys:['reflexes','handling','aerial','kicking']},
+    {name:'精神', line:'mind', keys:['positioning','decisions','command','composure']},
+    {name:'身体', line:'body', keys:['stamina','strength']}
   ]
 };
 
-/* 1-20 等级的起始区间，按位置区分（每个位置的属性表不同） */
-const ATTR_START={
-  前锋:{technique:[6,9],finishing:[7,10],composure:[6,8],offball:[6,9],passing:[5,7],
-        vision:[5,7],heading:[5,8],pace:[6,9],stamina:[5,7],physical:[5,7]},
-  中场:{technique:[7,10],passing:[8,10],vision:[7,9],decisions:[7,9],attack:[5,8],
-        composure:[6,8],defense:[5,7],pace:[5,7],stamina:[7,9],physical:[5,6]},
-  后卫:{technique:[5,7],passing:[6,8],decisions:[7,9],defense:[7,10],positioning:[7,9],
-        heading:[7,9],composure:[6,8],pace:[5,7],stamina:[6,8],physical:[7,9]},
-  门将:{reflexes:[7,10],handling:[6,9],aerial:[6,9],positioning:[7,9],decisions:[7,9],
-        passing:[5,7],technique:[5,7],composure:[7,9],stamina:[6,8],physical:[6,8]}
+/* ---------- CA 权重（每行合计 1.0，覆盖该位置全部属性） ----------
+   CA 是「虚量」：全 20 才 300，实际天花板远低于此（见 CA_CEIL）。 */
+const ATTR_WEIGHTS={
+  前锋:{finishing:.19,offball:.12,technique:.11,composure:.10,pace:.10,strength:.08,jumping:.06,passing:.07,setpiece:.05,vision:.05,stamina:.07},
+  中场:{passing:.18,vision:.13,technique:.13,decisions:.12,setpiece:.08,offball:.09,stamina:.08,strength:.06,finishing:.07,pace:.06},
+  后卫:{passing:.10,decisions:.14,strength:.15,jumping:.12,pace:.11,stamina:.08,technique:.09,offball:.10,composure:.06,setpiece:.05},
+  门将:{reflexes:.22,handling:.16,aerial:.12,kicking:.06,positioning:.12,decisions:.10,command:.08,composure:.07,stamina:.04,strength:.03}
 };
 
-/* ---------- 联赛（3 级） ----------
-   球员能力在联赛中服从正态分布：mean 为平均水平，sd 为标准差。
-   每个赛季联赛平均水平在 ±20% 内随机波动（引擎写入 seasonMeanMul）。
-   ATTR_NORM 为各属性相对联赛均值的画像系数（速度略高、终结略低等）。 */
+/* 每个位置的核心属性（高龄衰减优先保护，也是「强化训练」的默认目标） */
+const POS_CORE_ATTR={前锋:'finishing',中场:'passing',后卫:'strength',门将:'reflexes'};
+
+/* ---------- 联赛（3 级，CA 虚量 300 标尺） ----------
+   CA = Σ(attr/20 × 权重) × 300 → 全 10 = 150，全 13 = 195，全 16 = 240。
+   中位：中乙 130（约全 8.7）/ 中甲 165（约全 11）/ 中超 200（约全 13.3）。
+   sd=25：±1sd 覆盖 58%~42% 分位，星级换算见引擎 caPercentile。 */
 const CLUB_TIERS=[
   {name:'中超', tier:1, clubs:['沪上申城','广州塔城','京师御林','川蜀雄鹰','齐鲁泰山','江东风流','南粤虎门','渝州山城']},
   {name:'中甲', tier:2, clubs:['滨海快艇','中原铁军','滇池雪豹','塞北狼群','湘江浪潮','陇右飞骑','闽海蛟龙','桂岭百色']},
@@ -75,18 +91,23 @@ const CLUB_TIERS=[
 ];
 
 const LEAGUE_QUALITY={
-  /* CA 高斯分布（用户设定区间 ±3sd）:
-     中乙 50~110 均值 80 / 中甲 80~140 均值 110 / 中超 110~190 均值 150 */
-  1:{name:'中超', mean:150, sd:13},
-  2:{name:'中甲', mean:110, sd:10},
-  3:{name:'中乙', mean:80, sd:10}
+  1:{name:'中超', mean:200, sd:25, lo:110, hi:290},
+  2:{name:'中甲', mean:165, sd:25, lo:80,  hi:250},
+  3:{name:'中乙', mean:130, sd:25, lo:50,  hi:210}
 };
 
+/* 球员实际能达到的 CA 天花板：全 16 = 240。
+   全 20（300）永远达不到 —— 这就是「虚量」的意义：
+   属性练到头也做不到三条线全满，只能在「均衡」和「有特点」之间选。 */
+const CA_CEIL=240;
+
+/* 属性相对联赛均值的画像系数（跑动类略高、定位球略低） */
 const ATTR_NORM={
-  technique:1.0, finishing:0.95, composure:1.0, offball:0.98, passing:1.0,
-  vision:0.98, heading:0.95, decisions:1.0, attack:0.95, defense:1.0,
-  positioning:1.0, reflexes:1.0, handling:1.0, aerial:0.98,
-  pace:1.05, stamina:1.05, physical:1.0
+  finishing:0.96, passing:1.0, technique:1.0, setpiece:0.92,
+  pace:1.05, stamina:1.05, strength:1.0, jumping:1.0,
+  vision:0.98, decisions:1.0, composure:1.0, offball:0.98,
+  reflexes:1.0, handling:1.0, aerial:1.0, kicking:0.95,
+  positioning:1.0, command:1.0
 };
 
 const FIRST_NAMES=['小','阿','李','王','张','刘','陈','杨','赵','黄','周','吴','徐','孙','马','朱','林','郭','何','高'];
@@ -95,194 +116,346 @@ const GIVEN_NAMES=['磊','强','军','伟','勇','杰','峰','涛','斌','超','
 /* ---------- 位置选择（中轴线英文缩写） ---------- */
 const POS_SHORT={前锋:'FW',中场:'MF',后卫:'DF',门将:'GK'};
 
-/* ---------- 角色创建：出身背景 ----------
-   avg=属性整体偏移；spread=离散度（大=不均）；tier=起始联赛；star=相对联赛星级描述。 */
+/* ---------- 角色创建：出身背景 ---------- */
 const ORIGIN_OPTIONS=[
   {id:'youth', name:'青训球员', tier:2,
-   desc:'俱乐部青训出品，属性分配平均，当前处于中甲（约 1.5★）。<br>训练体系完整、成长稳健，但队内竞争激烈，<b>上场次数较少</b>，需要耐心争取机会。'},
+   desc:'俱乐部青训出品，三条线分配平均，当前处于中甲（约 2★）。<br>训练体系完整、成长稳健，但队内竞争激烈，<b>需要耐心争取上场时间</b>。'},
   {id:'genius', name:'天才球员', tier:2,
-   desc:'天赋异禀但偏科严重，有明显的长板、属性分配不均，处于中甲（约 1★）。<br>你可以依赖长板<b>走捷径</b>快速立足，但短板将成为长期隐患；<b>也可以选择阵痛期补齐短板</b>，厚积薄发。'},
+   desc:'天赋异禀但偏科严重，某一条线明显突出，处于中甲（约 1.5★）。<br>你可以依赖长板<b>走捷径</b>快速立足，但短板会成为长期隐患。'},
   {id:'hometown', name:'家乡球员', tier:3,
-   desc:'从业余联赛一步一个脚印踢上来的本地人，属性随机，当前处于中乙（约 3★）。<br><b>定位常规首发</b>，初始赛季比赛机会更多，游戏初期体验更好。'}
+   desc:'从业余联赛一步一步踢上来的本地人，属性随机，处于中乙（约 3★）。<br><b>定位常规先发</b>，初始赛季比赛机会更多，前期体验更顺。'}
 ];
 
-/* ---------- 角色创建：个人特点（对应领域初始数值更高） ----------
-   tech=技术类  body=身体类  mind=精神类（按位置属性表分组） */
+/* ---------- 角色创建：个人特点（让某条线起点更高） ---------- */
 const TRAIT_OPTIONS=[
-  {id:'tech', name:'技术优秀', groups:['technique','passing','finishing','heading','reflexes','handling','attack'],
-   desc:'脚下功夫细腻，技术类属性（传控/射门/扑救手型等）初始数值更高。'},
-  {id:'body', name:'身体天赋高', groups:['pace','stamina','physical','aerial','jumping'],
-   desc:'天生运动能力出众，身体类属性（速度/耐力/力量/弹跳等）初始数值更高。'},
-  {id:'mind', name:'精神属性强', groups:['composure','vision','decisions','offball','positioning'],
-   desc:'头脑冷静、阅读比赛能力强，精神类属性（视野/决断/冷静/跑位等）初始数值更高。'}
+  {id:'tech', name:'技术优秀', line:'tech',
+   desc:'脚下功夫细腻，技术线的四项（射门/传球/技术/定位球）初始数值更高。'},
+  {id:'body', name:'身体天赋高', line:'body',
+   desc:'天生运动能力出众，身体线的四项（速度/耐力/力量/弹跳）初始数值更高。'},
+  {id:'mind', name:'精神属性强', line:'mind',
+   desc:'头脑冷静、阅读比赛能力强，精神线的四项（视野/决断/冷静/无球跑动）初始数值更高。'}
 ];
 
 /* ---------- 经验曲线（界面不显示经验数字） ----------
-   FM 式指数级成长难度：每升 1 级所需经验 = base × XP_GROWTH^(等级-1)，
-   等级越高成本增长越快，配合基础收入调低，避免“几个回合就满星”。 */
-const XP_GROWTH=1.75;
-/* 不同属性升级所需经验不同：身体类便宜，精神类昂贵 */
+   每升 1 级所需经验 = base × XP_GROWTH^(等级-1)。
+   1.45 是「18~23 岁快速成长、24 岁后趋缓」的基准；配合属性上限（PA）形成
+   「练到头只能重分配」的后期形态，与 FM 一致。 */
+const XP_GROWTH=1.45;
+/* 全局经验刻度：只影响「升一级要攒多少」，不改曲线形状。
+   0.20 的直觉：18~23 岁练一条线大约 5 季练到该线上限（15~16），
+   24 岁之后基本练不动，只能靠强化训练做重分配。 */
+const XP_SCALE=0.55;
 const ATTR_XP_BASE={
-  technique:16, finishing:20, composure:24, offball:20, passing:14, vision:20,
-  heading:22, decisions:20, attack:20, defense:18, positioning:18,
-  reflexes:18, handling:16, aerial:18, pace:20, physical:16, stamina:14
+  finishing:20, technique:16, passing:15, setpiece:18,
+  pace:19, stamina:14, strength:17, jumping:18,
+  vision:19, decisions:19, composure:21, offball:18,
+  reflexes:18, handling:17, aerial:18, kicking:15,
+  positioning:19, command:20
 };
 
-/* ---------- 位置与综合能力权重 ----------
-   不同于 FM（3D 引擎使身体权重过高），本作三方向属性各有分工：
-   · 身体（速度/耐力/力量）：决定关键节点数量（机会频率）与耐力表现系数，
-     且是把握机会/防守成功的协同属性 —— 权重中等偏高
-   · 技术（传控射/扑救手型）：所有关键动作（进攻/组织/防守/扑救）的核心判定属性
-     —— 权重最高
-   · 精神（视野/决断/冷静/跑位/站位）：决定抽到关键事件的概率，
-     是重大事件（进球/助攻/关键防守）成败的关键属性 —— 权重中等
-   每行合计 1.0，键必须覆盖该位置全部属性。 */
-const ATTR_WEIGHTS={
-  前锋:{finishing:.20,technique:.15,offball:.12,composure:.10,pace:.12,physical:.08,stamina:.06,passing:.07,vision:.06,heading:.04},
-  中场:{passing:.18,technique:.14,vision:.12,decisions:.11,stamina:.10,defense:.09,attack:.09,composure:.08,pace:.05,physical:.04},
-  后卫:{defense:.20,positioning:.14,decisions:.10,technique:.12,heading:.10,physical:.11,pace:.09,passing:.07,stamina:.05,composure:.02},
-  门将:{reflexes:.22,handling:.16,positioning:.12,aerial:.10,decisions:.10,composure:.08,stamina:.06,physical:.06,passing:.06,technique:.04}
-};
-
-/* 每个位置的核心属性（高龄衰减时优先保护） */
-const POS_CORE_ATTR={前锋:'finishing',中场:'passing',后卫:'defense',门将:'reflexes'};
-
-/* ---------- 训练：按位置职能设计 ----------
-   每个位置 3 个“角色职责方向”训练 + 1 个位置通用的“身体素质”训练。
-   通用逻辑（FM 式）：所有属性等权重获得经验；
-   当训练组合命中 TRAIN_FOCUS 中的重点属性时，这些属性权重上升 FOCUS_BOOST 倍。 */
-const TRAIN_CATS={
-  前锋:[
-    {id:'create',  name:'创造机会'},
-    {id:'finish',  name:'把握机会'},
-    {id:'target',  name:'支点能力'},
-    {id:'physical',name:'身体素质'},
-    {id:'general', name:'综合训练'}
-  ],
-  中场:[
-    {id:'build',   name:'组织调度'},
-    {id:'arrive',  name:'攻坚插上'},
-    {id:'screen',  name:'防守拦截'},
-    {id:'physical',name:'身体素质'},
-    {id:'general', name:'综合训练'}
-  ],
-  后卫:[
-    {id:'buildout',name:'出球组织'},
-    {id:'aerial',  name:'防空拦截'},
-    {id:'duel',    name:'卡位对抗'},
-    {id:'physical',name:'身体素质'},
-    {id:'general', name:'综合训练'}
-  ],
-  门将:[
-    {id:'reflex',    name:'扑救反应'},
-    {id:'claim',     name:'制空出击'},
-    {id:'distribute',name:'发动进攻'},
-    {id:'physical',  name:'身体素质'},
-    {id:'general',   name:'综合训练'}
-  ]
-};
-
-/* 训练组合的重点属性（命中即权重上升；不在该位置属性表中的键会被忽略）。
-   综合训练无重点：全部属性纯等权（FM 通用逻辑）。 */
-const TRAIN_FOCUS={
-  create:['passing','vision','technique'],
-  finish:['finishing','composure','offball'],
-  target:['heading','physical','technique'],
-  build:['passing','vision','technique'],
-  arrive:['attack','composure','pace'],
-  screen:['defense','decisions','physical'],
-  buildout:['passing','technique','decisions'],
-  aerial:['heading','positioning','defense'],
-  duel:['defense','physical','pace'],
-  reflex:['reflexes','handling','positioning'],
-  claim:['aerial','physical','decisions'],
-  distribute:['passing','technique','decisions'],
-  physical:['pace','stamina','physical'],
-  general:[]
-};
+/* ============================================================
+   二、训练：发展方向 × 练习性质（九宫格）
+   ------------------------------------------------------------
+   方向：身体 / 技术 / 精神（只练该线的属性 → 天然无法三线兼顾）
+   性质：
+   · 基础：该线全部属性均摊，消耗低、收益平
+   · 专项：该线权重最高的 2 项重点，收益 ×1.3
+   · 强化：该线权重最高的 1 项极限，收益 ×1.65、消耗最高；
+           24 岁后开启「重分配」（从同线低权重属性抽 1 点补到重点上）
+   cost = 单个训练日的体能消耗（占体能总量的百分比）
+   ============================================================ */
+const TRAIN_LINES=[
+  {id:'body', name:'身体', desc:'速度 / 耐力 / 力量 / 弹跳'},
+  {id:'tech', name:'技术', desc:'射门 / 传球 / 技术 / 定位球'},
+  {id:'mind', name:'精神', desc:'视野 / 决断 / 冷静 / 无球跑动'}
+];
+/* plus = 面板上显示的「+」个数（越高越集中） */
+const TRAIN_NATURES=[
+  {id:'basic',   name:'均衡', cost:1, xp:1.00, picks:4, plus:1},
+  {id:'focus',   name:'专项', cost:4, xp:1.90, picks:2, plus:2},
+  {id:'intense', name:'专精', cost:9, xp:3.60, picks:1, plus:4}
+];
+/* 训练模块 id 形如 body_basic；由「方向 × 性质」实时拼装 */
+function findTrainModule(lineId,natureId){
+  const line=TRAIN_LINES.find(l=>l.id===lineId);
+  const nature=TRAIN_NATURES.find(n=>n.id===natureId);
+  if(!line||!nature) return null;
+  return {id:line.id+'_'+nature.id, line:line.id, lineName:line.name,
+    nature:nature.id, natureName:nature.name, name:line.name+nature.name,
+    cost:nature.cost, xp:nature.xp, picks:nature.picks, plus:nature.plus};
+}
 
 /* ---------- 周期训练（天数制 0~6） ----------
    一周 = 6 天（一周一赛）：训练 d 天 + 休息 (6-d) 天。
-   体能结算 = 上场剩余体能 + 训练日恢复 × d + 休息日恢复 × (6-d)。
-   无论训练还是休息每天都在恢复体能，训练日恢复系数较低。
-   平衡基准：40% 体能 → 练 3 休 3 → 比赛日恢复满
-   （40 + 3×8 + 3×12 = 100）。
-   成长不随天数线性放大：第 1 天为基准，之后按 DAY_XP_DECAY 边际递减。 */
+   收益「递增」：练得越多，单日收益越高（DAY_XP_GAIN），
+   但体能消耗也在递增（第 d 天额外消耗 FIT_TRAIN_DAY_EXTRA × d），
+   所以长训练必须靠好耐力与后面的休息周来支撑。 */
 const WEEK_DAYS=6;
-const TRAIN_DAY_XP=0.5;               /* 成长放缓（新联赛标尺：目标 6~8 赛季到顶级） */
-const FOCUS_BOOST=1.8;                /* 重点属性权重倍率 */
-const DAY_XP_DECAY=[1,0.85,0.75,0.7,0.65,0.6,0.55];  /* 第 n 天的边际收益（6 天合计 4.55×） */
-/* 平衡设计：休息日高恢复、训练日低恢复，训练越多比赛体能越低，
-   玩家需在成长与状态间权衡。
-   典型场景（赛后 ~60%）：全休 → 96；3练3休 → 87；6练 → 75。
-   低体能开局（40%）：3练3休 → 67，6练 → 55 —— 盲目全练会带低体能出战。
-   连续几周高强度后体能滚落，必须主动安排全休周回血。 */
-const FIT_RECOVER_REST_DAY=9;         /* 每个休息日的体能恢复 */
-const FIT_RECOVER_TRAIN_DAY=3;        /* 每个训练日的体能恢复（较低系数） */
+const TRAIN_DAY_XP=5;                        /* 单日训练经验基准系数 */
+const DAY_XP_GAIN=[1,1.25,1.5,1.8,2.15,2.55,3.0]; /* 第 n 天的收益倍率（递增） */
+const FOCUS_BOOST=1.8;                          /* 重点属性额外权重 */
+const TRAIN_COST_MUL=1;                         /* 训练消耗全局倍率 */
 
-/* ---------- 状态（form） ----------
-   与训练天数、上场时间直接挂钩，并决定比赛发挥水平。 */
-const FORM_TRAIN_DAY=0.055;   /* 每训练 1 天 */
-const FORM_PLAY_PER_90=0.07;  /* 每 90 分钟出场 */
-const FORM_NO_TRAIN=-0.09;    /* 一周 0 天训练 */
-const FORM_NO_PLAY=-0.08;     /* 整场坐在替补席 */
+/* ---------- 体能（总量制） ----------
+   · 容量 = FIT_CAP_PER_STAMINA × 耐力（耐力 10 → 100 点）
+   · 满场消耗 = 联赛固定点数（与耐力无关）：中乙 35 / 中甲 50 / 中超 65
+     → 基准耐力（中乙7 / 中甲10 / 中超13）打满正好剩 50%
+   · 恢复按「容量的百分比」：休息日 11%/天，训练日基础 9%/天，
+     再扣掉当日训练消耗（模块 cost% + 第 d 天额外 1.2%×d）
+   · 3 练 3 休（默认）：9×3 − 1.2×6 + 11×3 = 52.8% ≈ 一场消耗 → 刚好回满
+   体能只决定「还能踢多久」，不再影响发挥（发挥只由属性决定）。 */
+const FIT_CAP_PER_STAMINA=10;
+const FIT_MATCH_COST_PT={1:65, 2:50, 3:35};     /* 中超/中甲/中乙 满场消耗点数 */
+const FIT_RECOVER_REST=11;                      /* 休息日恢复（容量%） */
+const FIT_RECOVER_TRAIN=9;                      /* 训练日基础恢复（容量%） */
+const FIT_TRAIN_DAY_EXTRA=1.2;                  /* 第 d 个训练日的额外消耗（容量% × d） */
+const FIT_LOW_SUB_PCT=50;                       /* 常规先发：体能跌破此值即被换下 */
+const FIT_KEY_SUB_PCT=30;                       /* 关键球员：跌破此值才被换下 */
 
 /* ---------- 比赛通用成长 ----------
-   参赛即获得全属性等权成长：6.0 评分 / 90 分钟 = MATCH_GROWTH_BASE × 1 天训练基准
-   （与训练一样乘 learnMul、ageFactor、状态系数）。 */
-const MATCH_GROWTH_BASE=0.35;   /* 成长放缓（新联赛标尺） */
+   参赛即获得全属性成长，按评分与出场时间缩放，乘学习倍率与年龄系数。
+   高级别联赛的比赛成长更多（learnMul 与联赛均值挂钩）。 */
+const MATCH_GROWTH_BASE=2.5;
 const MATCH_RATING_BASE=6.0;
 
-/* ---------- 比赛关键事件：位置权重 / 事件池 / 非关键点文案 ---------- */
-/* 不同位置的关键事件类型权重。
-   setpiece=定位球专项（点球/任意球/角球头球），独立随机：
-   后卫的进攻机会只能从这里出现（没有运动战 attack）。 */
-const POS_EVENT_WEIGHTS={
-  门将:{save:1},
-  后卫:{defend:.45, pass:.18, dribble:.10, keypass:.10, offball:.10, setpiece:.07},
-  中场:{keypass:.22, pass:.18, defend:.22, dribble:.15, attack:.10, offball:.10, setpiece:.03},
-  前锋:{attack:.32, offball:.18, keypass:.12, dribble:.16, pass:.18, setpiece:.04}
+/* ---------- 教练沟通：赛季分三个周期 ---------- */
+const SEASON_CYCLES=[8,10,16];                  /* 8 + 10 + 16 = 34 轮 */
+
+/* ---------- 四档定位与出场规则 ----------
+   定位由「教练沟通」在周期开始时确定，玩家可在推荐档位上下调整。
+   全部确定性执行，不再掷骰：首发就首发，替补就固定时间上场。 */
+const ROLE_PLAN={
+  /* from   = 替补登场的分钟（首发为 0）
+     subAt  = 计划下场分钟（0 = 只要没触发换人条件就打满）
+     界面上给玩家看的「40' 替补 / 75' 首发」就是这两个数 */
+  key:    {name:'关键球员', brief:'每场首发，体能见底才下场',
+           start:true,  subByFit:FIT_KEY_SUB_PCT, subByRating:0, from:0,  subAt:0},
+  starter:{name:'常规先发', brief:'每场首发，75 分钟按计划换下',
+           start:true,  subByFit:FIT_LOW_SUB_PCT, subByRating:3, from:0,  subAt:75},
+  squad:  {name:'有用一员', brief:'下半场第一个关键节点替补登场',
+           start:false, subByFit:0,               subByRating:2, from:45, subAt:0},
+  fringe: {name:'边缘球员', brief:'出场机会渺茫，通常坐满替补席',
+           start:false, subByFit:0,               subByRating:0, from:0,  subAt:0}
+};
+const ROLE_ORDER=['fringe','squad','starter','key'];
+
+/* ============================================================
+   三、比赛关键事件
+   ------------------------------------------------------------
+   每个节点先掷「是否关键处理」（精神线决定比例），再抽具体事件。
+   need 只引用该位置属性表内的键；line 标记该事件主要吃哪条线：
+   · tech 技术：射门/传球/盘带/定位球 —— 稳定产出
+   · body 身体：冲刺/对抗/争顶 —— 硬碰硬
+   · mind 精神：关键处理 —— 高光或高罚
+   ============================================================ */
+const MATCH_EVENTS={
+  前锋:{
+    ordinary:{
+      pass:[
+        {line:'tech', txt:'你回撤到中场接应，背身要球', need:{passing:.5,technique:.3,offball:.2}},
+        {line:'tech', txt:'你在边路拿球，抬头观察队友的跑位', need:{passing:.6,vision:.4}},
+        {line:'mind', txt:'你主动向持球队友靠近，想做一个二过一', need:{offball:.5,passing:.3,vision:.2}},
+        {line:'tech', txt:'你把球护在脚下，等队友压上', need:{technique:.45,strength:.3,composure:.25}}
+      ],
+      dribble:[
+        {line:'tech', txt:'你在边路一对一面对防守球员', need:{technique:.45,pace:.35,composure:.2}},
+        {line:'body', txt:'你背身拿球，用身体扛住贴防的后卫', need:{strength:.5,technique:.3,composure:.2}},
+        {line:'tech', txt:'你从中路带球向禁区方向推进', need:{technique:.5,offball:.3,pace:.2}}
+      ],
+      offball:[
+        {line:'body', txt:'你突然提速，向前点空当插去', need:{pace:.5,offball:.3,jumping:.2}},
+        {line:'mind', txt:'你在越位线上反复试探，等队友出球', need:{offball:.6,vision:.2,composure:.2}},
+        {line:'body', txt:'你和对方中卫在禁区里争抢位置', need:{strength:.4,jumping:.35,offball:.25}},
+        {line:'mind', txt:'你向后点迂回，试图甩开盯防', need:{offball:.55,vision:.25,technique:.2}}
+      ]
+    },
+    big:{
+      shot:[
+        {line:'tech', kind:'open', txt:'队友把球做给你，你在禁区弧顶调整脚步', need:{finishing:.5,technique:.3,composure:.2}},
+        {line:'mind', kind:'open', txt:'你反越位成功，身前只剩门将', need:{finishing:.4,offball:.3,composure:.3}},
+        {line:'body', kind:'header', txt:'角球开出，你在前点起跳', need:{jumping:.4,strength:.3,offball:.3}},
+        {line:'tech', kind:'open', txt:'你在小角度获得起脚空间', need:{finishing:.45,technique:.35,composure:.2}},
+        {line:'body', kind:'header', txt:'队友从边路传中，你挤到后卫身前', need:{jumping:.45,strength:.3,offball:.25}}
+      ],
+      setpiece:[
+        {line:'tech', kind:'penalty', txt:'哨响，你抱起球走向十二码点', need:{setpiece:.45,composure:.45,finishing:.1}},
+        {line:'tech', kind:'fk', txt:'你在禁区前沿摆好球，退后几步', need:{setpiece:.5,technique:.3,composure:.2}}
+      ],
+      keypass:[
+        {line:'tech', txt:'你在禁区前沿拿球，队友从身后插上', need:{passing:.5,vision:.35,technique:.15}},
+        {line:'mind', txt:'你背身接球，感觉到身后有人在跑', need:{passing:.35,vision:.35,offball:.3}},
+        {line:'tech', txt:'你拉到边路，禁区里有两个队友在等球', need:{passing:.45,technique:.25,vision:.2}}
+      ],
+      duel:[
+        {line:'body', txt:'长传吊入禁区，你和中卫同时起跳', need:{strength:.45,jumping:.35,composure:.2}},
+        {line:'body', txt:'你在前场和对方后卫贴身缠斗', need:{strength:.5,jumping:.25,offball:.25}}
+      ]
+    }
+  },
+  中场:{
+    ordinary:{
+      pass:[
+        {line:'tech', txt:'你在中圈附近接球，抬头寻找出球点', need:{passing:.6,decisions:.4}},
+        {line:'tech', txt:'你回撤到后卫身前要球组织', need:{passing:.5,vision:.3,technique:.2}},
+        {line:'body', txt:'你护住皮球，扛开逼抢的对手', need:{strength:.45,technique:.3,passing:.25}},
+        {line:'tech', txt:'你把球横向转移，试图调动对方防线', need:{passing:.55,vision:.45}}
+      ],
+      dribble:[
+        {line:'tech', txt:'你在中场持球，面前是两名防守球员', need:{technique:.45,pace:.3,decisions:.25}},
+        {line:'body', txt:'你带球向前，对手从侧后方追上来', need:{strength:.4,technique:.35,pace:.25}},
+        {line:'tech', txt:'你试图从边路带球推进', need:{technique:.5,pace:.3,offball:.2}}
+      ],
+      offball:[
+        {line:'mind', txt:'你横向移动，寻找队友传球的角度', need:{offball:.45,vision:.3,decisions:.25}},
+        {line:'body', txt:'队友在边路持球，你朝禁区方向前插', need:{stamina:.4,pace:.35,offball:.25}},
+        {line:'mind', txt:'对方开始逼抢，你在中场寻找接应点', need:{offball:.5,decisions:.35,vision:.15}},
+        {line:'body', txt:'攻防转换，你从中场全速回追', need:{stamina:.45,pace:.3,decisions:.25}}
+      ],
+      defend:[
+        {line:'body', txt:'对手带球冲向你这一侧', need:{strength:.4,pace:.35,decisions:.25}},
+        {line:'tech', txt:'你贴上去干扰对方的出球', need:{technique:.4,strength:.3,decisions:.3}},
+        {line:'mind', txt:'对方打出反击，你被拖进了身后的空当', need:{decisions:.55,offball:.3,vision:.15}},
+        {line:'body', txt:'你在中场和对手争抢第二落点', need:{strength:.45,stamina:.3,decisions:.25}}
+      ]
+    },
+    big:{
+      shot:[
+        {line:'tech', kind:'open', txt:'禁区外弹到脚下的球，你抡起了右脚', need:{finishing:.5,technique:.3,decisions:.2}},
+        {line:'tech', kind:'open', txt:'你后插上进入禁区，队友的球正好送到', need:{finishing:.45,offball:.3,decisions:.25}},
+        {line:'body', kind:'header', txt:'角球混战，你在禁区中央争抢落点', need:{strength:.5,offball:.3,decisions:.2}}
+      ],
+      setpiece:[
+        {line:'tech', kind:'penalty', txt:'球队获得点球，你把球抱在手里', need:{setpiece:.55,decisions:.3,technique:.15}},
+        {line:'tech', kind:'fk', txt:'前场任意球，你站在球前丈量距离', need:{setpiece:.5,passing:.3,vision:.2}}
+      ],
+      keypass:[
+        {line:'tech', txt:'你在中场拿球，前面有队友在跑', need:{passing:.55,vision:.3,decisions:.15}},
+        {line:'mind', txt:'你转身摆脱，抬头看到一条直线上的空当', need:{passing:.45,technique:.3,vision:.25}},
+        {line:'tech', txt:'你在肋部持球，对方的防线正在收缩', need:{passing:.5,vision:.35,technique:.15}}
+      ],
+      duel:[
+        {line:'body', txt:'你和对方中场同时冲向落点', need:{strength:.5,stamina:.3,decisions:.2}}
+      ]
+    }
+  },
+  后卫:{
+    ordinary:{
+      pass:[
+        {line:'tech', txt:'你在后场拿球，对方前锋压了上来', need:{passing:.45,composure:.3,technique:.25}},
+        {line:'tech', txt:'你把球横传给身边的搭档', need:{passing:.6,composure:.4}},
+        {line:'tech', txt:'你起脚长传，寻找前场的队友', need:{passing:.5,technique:.3,composure:.2}}
+      ],
+      defend:[
+        {line:'body', txt:'对方边锋带球向你冲来', need:{strength:.4,pace:.35,decisions:.25}},
+        {line:'body', txt:'对手打出直塞，你转身回追', need:{pace:.45,stamina:.3,decisions:.25}},
+        {line:'tech', txt:'对方中场带球进入你的防区', need:{technique:.4,decisions:.3,strength:.3}},
+        {line:'mind', txt:'对方边锋加速内切，你被迫转身追防', need:{decisions:.5,offball:.3,composure:.2}},
+        {line:'body', txt:'对手传中，你和前锋在门前争抢', need:{jumping:.4,strength:.35,decisions:.25}}
+      ],
+      offball:[
+        {line:'mind', txt:'你盯着对方前锋的位置，指挥队友前压', need:{decisions:.5,offball:.4,composure:.1}},
+        {line:'body', txt:'球队压上进攻，你带球过了中线', need:{stamina:.4,pace:.35,decisions:.25}},
+        {line:'mind', txt:'对方准备反越位，你在观察他们的站位', need:{decisions:.45,offball:.35,composure:.2}}
+      ]
+    },
+    big:{
+      setpiece:[
+        {line:'body', kind:'header', txt:'角球开出，你从前点起跳', need:{jumping:.55,strength:.3,composure:.15}},
+        {line:'tech', kind:'penalty', txt:'球队获得点球，你抱着球走向十二码点', need:{setpiece:.4,composure:.4,jumping:.2}},
+        {line:'body', kind:'header', txt:'任意球吊入禁区，你挤到后点', need:{jumping:.5,strength:.3,composure:.2}}
+      ],
+      tackle:[
+        {line:'body', txt:'对方前锋单刀杀入禁区，你从侧面追上', need:{strength:.4,pace:.35,decisions:.25}},
+        {line:'mind', txt:'高球落向禁区，你判断着落点', need:{jumping:.4,decisions:.3,strength:.3}},
+        {line:'body', txt:'对手在你面前起脚，你伸腿去封堵', need:{strength:.45,decisions:.3,composure:.25}}
+      ],
+      keypass:[
+        {line:'tech', txt:'你断下球，抬头寻找前场的空当', need:{passing:.5,technique:.3,offball:.2}},
+        {line:'tech', txt:'你在后场持球，队友开始向前跑', need:{passing:.45,decisions:.3,technique:.25}}
+      ],
+      duel:[
+        {line:'body', txt:'对方高中锋背身要球，你贴在他身后', need:{strength:.5,jumping:.3,composure:.2}},
+        {line:'body', txt:'长传过来，你和对方前锋同时起跳', need:{jumping:.45,strength:.35,decisions:.2}}
+      ]
+    }
+  },
+  门将:{
+    ordinary:{
+      pass:[
+        {line:'tech', txt:'后卫把球回做给你，对方前锋正在压上', need:{kicking:.6,decisions:.25,positioning:.15}},
+        {line:'tech', txt:'你抱着球走到禁区边缘，准备发动进攻', need:{kicking:.5,decisions:.3,positioning:.2}},
+        {line:'tech', txt:'你开出球门球，落点在前场边路', need:{kicking:.65,decisions:.35}}
+      ],
+      claim:[
+        {line:'body', txt:'对方传中，皮球飞向小禁区', need:{aerial:.45,strength:.3,handling:.25}},
+        {line:'mind', txt:'对方开出角球，人群密集', need:{positioning:.4,decisions:.35,aerial:.25}},
+        {line:'body', txt:'一个高球落到你和前锋之间', need:{aerial:.5,strength:.3,decisions:.2}}
+      ]
+    },
+    big:{
+      save:[
+        {line:'tech', txt:'对手在禁区外突然起脚', need:{reflexes:.45,positioning:.3,handling:.25}},
+        {line:'tech', txt:'对方近距离头球攻门', need:{reflexes:.5,handling:.3,composure:.2}},
+        {line:'body', txt:'对方前锋单刀杀入禁区', need:{aerial:.4,decisions:.3,strength:.3}},
+        {line:'mind', txt:'裁判指向十二码点，对手抱着球走过来', need:{reflexes:.35,positioning:.3,composure:.35}},
+        {line:'tech', txt:'对方在禁区里的补射直奔近角', need:{reflexes:.5,handling:.25,decisions:.25}}
+      ],
+      command:[
+        {line:'mind', txt:'对方角球攻势，禁区里一片混乱', need:{command:.45,positioning:.35,decisions:.2}},
+        {line:'mind', txt:'防线整体前压，你需要决定站位', need:{command:.4,positioning:.3,composure:.3}}
+      ]
+    }
+  }
 };
 
-/* ---------- 评分系统：按位置差异化的加减分（FM/真实足球逻辑） ----------
-   设计原则：
-   · 前锋：跑出机会（attack 成功）无论是否进球都涨分；错失队友创造的良机重罚；
-     普通射门未进轻罚；无射门/跑位隐身缓降；过人被断惩罚。
-   · 中场：关键传球成功大奖、失败不罚；简单传球失误才罚；防守失位惩罚。
-   · 后卫/门将：防守事件失败（含失球）惩罚重；关键防守/扑救奖励高。 */
+/* 防守综合能力（用于计算对手期望进球），按位置取可用属性 */
+const POS_DEF_NEED={
+  前锋:{strength:.4,pace:.35,offball:.25},
+  中场:{decisions:.4,strength:.3,stamina:.3},
+  后卫:{strength:.4,decisions:.3,jumping:.3},
+  门将:{reflexes:.4,positioning:.35,decisions:.25}
+};
+
+/* ---------- 评分系统：按位置差异化的加减分 ---------- */
 const RATING_RULES={
   前锋:{
     start:6.4, min:4.5,
-    attack:{goal:.50, created:.10, missBig:-.24, bad:-.08},
-    offball:{good:.07, bad:-.06},               /* 跑出空当 + / 隐身 − */
-    keypass:{assist:.36, created:.12, bad:0},   /* 关键传球失败不罚 */
-    dribble:{good:.10, bad:-.12},               /* 被断惩罚 */
-    pass:  {assist:.32, good:.08, bad:-.10},    /* 简单传球失误才罚 */
+    shot:{goal:.50, created:.10, missBig:-.24, bad:-.08},
+    offball:{good:.07, bad:-.06},
+    keypass:{assist:.36, created:.12, bad:0},
+    dribble:{good:.10, bad:-.12},
+    pass:{assist:.32, good:.08, bad:-.10},
+    duel:{good:.08, bad:-.10},
     missBigChance:.20
   },
   中场:{
     start:6.5, min:4.5,
-    attack:{goal:.50, created:.10, missBig:-.22, bad:-.10},
+    shot:{goal:.50, created:.10, missBig:-.22, bad:-.10},
     offball:{good:.06, bad:-.05},
     keypass:{assist:.35, created:.12, bad:0},
     dribble:{good:.09, bad:-.10},
-    pass:  {assist:.30, good:.06, bad:-.09},
+    pass:{assist:.30, good:.06, bad:-.09},
     defend:{block:.25, good:.08, bad:-.12, concede:-.25},
+    duel:{good:.07, bad:-.10},
     missBigChance:.20
   },
   后卫:{
     start:6.3, min:4.5,
-    attack:{goal:.55, created:.10, missBig:-.15, bad:-.08},
+    setpiece:{goal:.55, created:.10, missBig:-.15, bad:-.08},
     offball:{good:.05, bad:-.06},
-    keypass:{assist:.35, created:.10, bad:-.06},  /* 后卫出球要求更高 */
-    dribble:{good:.08, bad:-.14},                 /* 后卫被断更危险 */
-    pass:  {assist:.30, good:.05, bad:-.12},
+    keypass:{assist:.35, created:.10, bad:-.06},
+    pass:{assist:.30, good:.05, bad:-.12},
     defend:{block:.22, good:.06, bad:-.18, concede:-.30},
+    tackle:{block:.28, good:.08, bad:-.20, concede:-.30},
+    duel:{good:.09, bad:-.15},
     missBigChance:.15
   },
   门将:{
     start:6.3, min:4.5,
-    save:{save:.18, good:.05, bad:-.18, concede:-.30}   /* 评分压低：原 start6.7/save.24 致均评8+ */
+    save:{save:.18, good:.05, bad:-.18, concede:-.30},
+    claim:{save:.10, good:.06, bad:-.20, concede:-.25},
+    pass:{good:.04, bad:-.10},
+    command:{good:.06, bad:-.08}
   }
 };
 
@@ -294,170 +467,35 @@ function resultRatingAdj(my,opp){
   return d>0?mag:-mag;
 }
 
-/* 事件池按位置组织，need 只允许引用该位置属性表内的键。
-   offball=跑位/反越位  dribble=盘带过人  keypass=威胁球/最后一传
-   pass=普通串联传球    attack=射门      defend=防守动作  save=扑救 */
-const MATCH_EVENTS={
-  前锋:{
-    attack:[
-      {kind:'open', txt:'你反越位成功形成单刀', need:{finishing:.45,offball:.3,pace:.25}},
-      {kind:'open', txt:'你接到队友的传球，稍作调整起脚远射', need:{finishing:.5,technique:.3,composure:.2}},
-      {kind:'open', txt:'你在禁区边缘连续变向后小角度抽射', need:{finishing:.4,technique:.35,offball:.25}},
-      {kind:'open', txt:'队友倒三角回做，你迎球推射', need:{finishing:.55,composure:.25,offball:.2}}
-    ],
-    setpiece:[
-      {kind:'penalty', txt:'球队获得点球，你站在十二码前', need:{finishing:.5,composure:.5}},
-      {kind:'header', txt:'角球机会，你抢到前点甩头攻门', need:{heading:.4,offball:.35,physical:.25}}
-    ],
-    offball:[
-      {txt:'你灵动的前插撕开了对方防线的空当', need:{offball:.55,pace:.3,composure:.15}},
-      {txt:'你连续两次变向摆脱了盯防后卫', need:{offball:.4,pace:.35,technique:.25}},
-      {txt:'你在越位线边缘游走，后卫进退两难', need:{offball:.6,decisions:.2,composure:.2}},
-      {txt:'你回撤拿球又迅速前插，带动了进攻节奏', need:{offball:.35,vision:.3,stamina:.35}},
-      {txt:'你在禁区内不断游弋，吸引了对方两名防守球员', need:{offball:.5,physical:.3,composure:.2}},
-      {txt:'你迟迟没有摆脱盯防，在前场近乎隐身', need:{offball:.6,pace:.2,composure:.2}, hidden:true}
-    ],
-    keypass:[
-      {txt:'你在禁区前沿送出一脚穿透防线的直塞', need:{passing:.5,vision:.35,technique:.15}},
-      {txt:'你在边路送出精准传中，找到包抄队友', need:{passing:.45,technique:.25,vision:.2,pace:.1}},
-      {txt:'你背身拿球做墙，轻轻一蹭送到队友脚下', need:{passing:.45,physical:.3,technique:.25}},
-      {txt:'你在肋部分球后迅速前插，队友心领神会', need:{passing:.4,vision:.3,offball:.3}},
-      {txt:'你高高跃起头球摆渡，为队友创造绝佳机会', need:{heading:.45,passing:.3,offball:.25}}
-    ],
-    dribble:[
-      {txt:'你在边路持球推进，正面过掉防守球员', need:{technique:.45,pace:.35,composure:.2}},
-      {txt:'你禁区前沿连续盘带，晃开射门角度', need:{technique:.5,offball:.25,composure:.25}},
-      {txt:'你尝试强行突破，被防守球员干净断下', need:{technique:.5,pace:.3,decisions:.2}, fail:true}
-    ],
-    pass:[
-      {txt:'你回撤接应，与队友打出二过一配合', need:{passing:.4,technique:.3,offball:.3}},
-      {txt:'你简单转移球权，保持进攻流畅', need:{passing:.6,composure:.4}}
-    ]
-  },
-  中场:{
-    attack:[
-      {kind:'open', txt:'你后插上进入禁区，迎球推射', need:{attack:.45,pace:.3,composure:.25}},
-      {kind:'open', txt:'你在禁区前沿突施冷箭', need:{attack:.5,technique:.3,composure:.2}},
-      {kind:'open', txt:'你和队友撞墙配合后杀入禁区完成射门', need:{attack:.4,passing:.3,technique:.3}},
-      {kind:'open', txt:'你抢在后卫身前完成捅射', need:{attack:.45,decisions:.3,pace:.25}}
-    ],
-    setpiece:[
-      {kind:'penalty', txt:'球队获得点球，你主动走上十二码', need:{attack:.5,composure:.4,decisions:.1}},
-      {kind:'fk', txt:'你主罚禁区前沿的任意球，直接攻门', need:{attack:.45,technique:.35,composure:.2}}
-    ],
-    offball:[
-      {txt:'你敏锐地插上到禁区前沿的空当，接应传球', need:{offball:.5,decisions:.3,stamina:.2}},
-      {txt:'你横向移动接应，为持球队友拉开出球线路', need:{offball:.45,vision:.3,stamina:.25}},
-      {txt:'你在攻防转换中第一时间落到正确位置', need:{decisions:.45,offball:.35,positioning:.2}},
-      {txt:'你在对方逼抢下没有找到接应空间，推进受阻', need:{offball:.5,decisions:.3,composure:.2}, hidden:true}
-    ],
-    keypass:[
-      {txt:'你在中场拿球，观察队友跑位后送出直塞', need:{passing:.55,vision:.3,decisions:.15}},
-      {txt:'你在中场转身摆脱后长传转移，直接找到前插队友', need:{passing:.45,vision:.3,technique:.25}},
-      {txt:'你主罚前场任意球，把球精准吊入禁区', need:{passing:.5,vision:.3,technique:.2}},
-      {txt:'你在肋部倒三角回做，找到插上的队友', need:{passing:.45,vision:.35,composure:.2}},
-      {txt:'你外脚背送出贴地斩，撕开防线', need:{passing:.5,technique:.35,vision:.15}}
-    ],
-    dribble:[
-      {txt:'你中场持球推进，连续摆脱两名防守球员', need:{technique:.45,pace:.3,composure:.25}},
-      {txt:'你带球突入肋部，迫使对方防线收缩', need:{technique:.4,offball:.3,decisions:.3}},
-      {txt:'你试图带球推进，被对手抢先捅走球权', need:{technique:.45,decisions:.3,pace:.25}, fail:true}
-    ],
-    pass:[
-      {txt:'你在中后场简单串联，转移进攻方向', need:{passing:.6,decisions:.4}},
-      {txt:'你护球转身，把球交给位置更好的队友', need:{passing:.5,physical:.3,composure:.2}}
-    ],
-    defend:[
-      {txt:'对方中场直塞，你及时铲断拦截', need:{defense:.5,decisions:.3,physical:.2}},
-      {txt:'你回追完成一次关键抢断', need:{defense:.4,pace:.35,decisions:.25}},
-      {txt:'你贴身逼抢，破坏对方的组织节奏', need:{defense:.45,physical:.3,stamina:.25}},
-      {txt:'对方禁区前沿起脚，你飞身封堵', need:{defense:.5,physical:.25,composure:.25}},
-      {txt:'对方反击时你防守失位，进攻方获得良机', need:{defense:.5,positioning:.3,decisions:.2}, fail:true}
-    ]
-  },
-  后卫:{
-    defend:[
-      {txt:'对方边锋加速突破，你卡住身位进行一对一防守', need:{defense:.45,pace:.3,positioning:.25}},
-      {txt:'对手高球吊入禁区，你抢到第一点解围', need:{heading:.4,defense:.3,physical:.3}},
-      {txt:'对方中场直塞，你及时铲断拦截', need:{defense:.45,positioning:.3,decisions:.25}},
-      {txt:'对手快速反击，你回追破坏', need:{pace:.4,defense:.3,decisions:.3}},
-      {txt:'对方开出角球，你盯住后点的高中锋', need:{defense:.35,heading:.35,positioning:.3}},
-      {txt:'你防守失位，对方边锋轻松内切制造险情', need:{defense:.5,positioning:.3,decisions:.2}, fail:true}
-    ],
-    offball:[
-      {txt:'你在定位球进攻中前插到后点空当', need:{offball:.4,heading:.3,pace:.3}},
-      {txt:'你压上参与进攻，在边路提供了接应点', need:{offball:.4,stamina:.35,decisions:.25}},
-      {txt:'你造越位时机精准，让对手前锋无功而返', need:{decisions:.5,positioning:.4,composure:.1}},
-      {txt:'你站位过于靠前，身后留下了大片空当', need:{positioning:.5,decisions:.3,composure:.2}, hidden:true}
-    ],
-    keypass:[
-      {txt:'你从后场送出长传，直接找到前场队友', need:{passing:.5,technique:.3,decisions:.2}},
-      {txt:'你断球后一脚出球，直接发起快速反击', need:{passing:.45,vision:.3,decisions:.25}},
-      {txt:'你斜传找到边路空当的队友，进攻豁然开朗', need:{passing:.5,decisions:.3,technique:.2}}
-    ],
-    dribble:[
-      {txt:'你带球向前推进，撕开第一道防线', need:{technique:.4,pace:.3,decisions:.3}},
-      {txt:'你后场盘带被对手逼抢断球，险些酿成大祸', need:{technique:.45,decisions:.3,composure:.25}, fail:true}
-    ],
-    pass:[
-      {txt:'你顶住压迫，短传交给回撤的中场', need:{passing:.45,composure:.3,technique:.25}},
-      {txt:'你简单横传控制节奏，稳住球权', need:{passing:.6,composure:.4}}
-    ],
-    /* 后卫没有运动战 attack：进攻机会全部来自定位球专项池 */
-    setpiece:[
-      {kind:'penalty', txt:'球队获得点球，你作为第一点球手站上十二码', need:{finishing:.4,composure:.4,heading:.2}},
-      {kind:'header', txt:'角球机会，你高高跃起头球攻门', need:{heading:.55,physical:.3,composure:.15}},
-      {kind:'header', txt:'前场任意球吊入禁区，你抢到落点甩头攻门', need:{heading:.45,physical:.3,decisions:.25}}
-    ]
-  },
-  门将:{
-    save:[
-      {txt:'对手禁区外突施冷箭，你飞身扑救', need:{reflexes:.45,positioning:.3,handling:.25}},
-      {txt:'对方前锋单刀杀入禁区，你出击封堵', need:{aerial:.4,decisions:.3,positioning:.3}},
-      {txt:'对方近距离头球攻门，你反应极快', need:{reflexes:.5,handling:.3,composure:.2}},
-      {txt:'对手主罚点球，你判断方向飞身扑出', need:{reflexes:.4,positioning:.3,composure:.3}},
-      {txt:'对方禁区内的补射直奔死角，你侧身扑出', need:{reflexes:.5,handling:.3,decisions:.2}},
-      {txt:'对方传中，你在人群中稳稳将球摘下', need:{aerial:.45,physical:.3,handling:.25}}
-    ]
-  }
-};
-
-/* 防守综合能力（用于计算对手期望进球），按位置取可用属性 */
-const POS_DEF_NEED={
-  前锋:{physical:.4,pace:.35,offball:.25},
-  中场:{defense:.55,decisions:.25,physical:.2},
-  后卫:{defense:.5,positioning:.3,physical:.2},
-  门将:{reflexes:.4,positioning:.35,decisions:.25}
-};
-
+/* ---------- 非关键点文案 ---------- */
 const FILLER_TEXTS=[
   '双方在中场反复拉锯，球权不断易手。',
-  '你不断跑动寻找空间，队友在后场组织。',
+  '你不断跑动寻找空间，队友在后场倒脚。',
   '比赛节奏很快，攻防转换一波接一波。',
   '教练在场边大声提醒你注意站位。',
-  '球迷的助威声一浪高过一浪。',
-  '对手收缩防线，你在前场耐心倒脚。',
-  '你回撤到中场接应，帮助球队把球控住。',
-  '场上的对抗越来越激烈，每一次拼抢都不留余地。'
+  '看台上的助威声一浪高过一浪。',
+  '对手把防线收得很深，你在外围耐心传导。',
+  '你回撤到中场接应，帮球队把球控住。',
+  '场上的对抗越来越激烈，每一次拼抢都不留余地。',
+  '一次界外球，双方球员在边线附近挤成一团。',
+  '你在场上调整呼吸，草皮上已经满是鞋钉印。',
+  '边裁举旗，一次无关紧要的越位中断了攻势。',
+  '对方门将慢吞吞地摆好球，比赛短暂停顿。',
+  '你朝队友喊了句什么，他朝你点了点头。',
+  '雨点落在球场上，皮球的滚动速度快了一点。'
 ];
 
-/* ---------- 训练过场动画文案 ----------
-   训练日文案按训练类别区分；休息日通用。 */
+/* ---------- 训练过场文案 ---------- */
 const TRAIN_CINE_TEXTS={
-  create:['传接球与视野训练','直塞球线路打磨','组织调度专项演练'],
-  finish:['射门脚法打磨','门前抢点练习','终结冷静度训练'],
-  target:['背身拿球对抗训练','头球争顶专项','支点做墙配合演练'],
-  build:['中场调度演练','长短传精度训练','攻防转换决策训练'],
-  arrive:['后插上时机演练','远射与冲击训练','禁区攻坚专项'],
-  screen:['拦截站位训练','贴身逼抢演练','防守选位专项'],
-  buildout:['后场出球演练','由守转攻传球训练','控球推进专项'],
-  aerial:['高空球防守演练','头球解围专项','盯人争顶训练'],
-  duel:['一对一卡位对抗','身体对抗训练','贴身防守演练'],
-  reflex:['反应扑救训练','快速射门扑救演练','神经反应专项'],
-  claim:['高空球摘取训练','出击时机演练','制空对抗专项'],
-  distribute:['手抛球与开球训练','发动进攻传球演练','长传精度专项'],
-  physical:['力量房体能训练','折返跑与冲刺练习','耐力储备训练'],
-  general:['全项目综合训练','技术体能交替课','多项综合演练']
+  body_basic:['力量房基础训练','慢跑与拉伸储备','核心稳定练习'],
+  body_focus:['折返跑与冲刺练习','对抗与卡位训练','弹跳与争顶专项'],
+  body_intense:['极限体能冲刺','负重爆发力训练','高强度对抗模拟'],
+  tech_basic:['传接球基本功','射门脚法打磨','控球与处理球'],
+  tech_focus:['定位球专项演练','终结冷静度训练','长传与直塞精度'],
+  tech_intense:['极限射门演练','一对一技术突破','任意球反复打磨'],
+  mind_basic:['录像分析与阅读比赛','站位与跑动路线讲解','决策反应训练'],
+  mind_focus:['关键球处理模拟','高压情境决策','无球跑动时机'],
+  mind_intense:['点球心理抗压','最后时刻决策演练','全场比赛阅读']
 };
 const REST_CINE_TEXTS=['恢复性休息','按摩放松与理疗','自由活动调整','充分睡眠恢复'];
 
@@ -473,8 +511,8 @@ const ACHIEVEMENTS=[
   {id:'rating_9', name:'满分表现', desc:'单场评分 9.0+'},
   {id:'season_20', name:'赛季20球', desc:'单赛季打进20球'},
   {id:'season_30', name:'金靴级', desc:'单赛季打进30球'},
-  {id:'ca16', name:'队内核心', desc:'综合评级达到 4★'},
-  {id:'ca18', name:'家喻户晓', desc:'综合评级达到 5★ 且效力中超'},
+  {id:'star4', name:'队内核心', desc:'综合评级达到 4★'},
+  {id:'star5', name:'家喻户晓', desc:'综合评级达到 5★ 且效力中超'},
   {id:'big_club', name:'豪门之路', desc:'效力中超球队'},
   {id:'career_100', name:'百场先生', desc:'职业生涯出场100场'},
   {id:'career_50', name:'球王附体', desc:'职业生涯 100 球 + 100 助攻'},

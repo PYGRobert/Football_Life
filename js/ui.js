@@ -10,15 +10,34 @@ const $=s=>document.querySelector(s);
 const $$=s=>document.querySelectorAll(s);
 
 let toastTimer=null;
-let trainCat='finish';
+let trainLine='tech';     /* 训练方向：body / tech / mind */
+let trainNature='basic';  /* 练习性质：basic / focus / intense */
 let trainDays=3;          /* 本周训练天数选择 0~6 */
+let trainPicks=[];        /* 专项 / 专精 手动选中的子项 */
 let slotMode='load';      /* 存档槽面板模式：load=读取 / replace=替换或放弃 */
 
-/* 当前位置的训练模块列表；并确保选中的模块对该位置有效 */
-function posTrainCats(){
-  const list=(G&&TRAIN_CATS[G.position])||TRAIN_CATS['中场'];
-  if(!list.some(c=>c.id===trainCat)) trainCat=list[0].id;
-  return list;
+/* 当前训练模块 */
+function currentModule(){
+  return findTrainModule(trainLine,trainNature)||findTrainModule('tech','basic');
+}
+/* 把 picks 修正到合法状态：数量必须等于该性质的 picks 数 */
+function normalizePicks(){
+  const module=currentModule();
+  const keys=lineAttrs(module.line);
+  const need=Math.min(module.picks,keys.length);
+  trainPicks=trainPicks.filter(k=>keys.indexOf(k)>=0);
+  if(trainPicks.length>need) trainPicks=trainPicks.slice(0,need);
+  if(trainPicks.length<need){
+    const w=ATTR_WEIGHTS[G.position]||{};
+    const sorted=keys.slice().sort((a,b)=>(w[b]||0)-(w[a]||0));
+    sorted.forEach(k=>{ if(trainPicks.length<need && trainPicks.indexOf(k)<0) trainPicks.push(k); });
+  }
+  return trainPicks;
+}
+/* 该位置在这条线里有哪些属性（没有则该方向不可选） */
+function lineAttrs(lineId){
+  if(!G) return [];
+  return (ATTRS_BY_POS[G.position]||[]).filter(k=>ATTR_DOMAIN[k]===lineId);
 }
 
 /* 比赛播放状态 */
@@ -37,6 +56,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   bindPanels();
   bindActions();
   bindSlots();
+  bindCoachUI();
   $('#btn-match-close').onclick=()=>{
     if(matchState && matchState.playing) skipMatchPlayback();
     else closeMatchLayer();
@@ -123,8 +143,17 @@ function bindCreate(){
     /* 确认页点"进入游戏" → 真正开档 */
     try{
       const name=$('#inp-name').value.trim();
-      newGame(name,wiz.pos,wiz.origin,wiz.trait);
+      /* 用确认页展示的那一份属性正式开档：玩家看到什么，就是什么 */
+      if(wiz.preview){
+        G=wiz.preview;
+        wiz.preview=null;
+        G.saveSlot=null;
+      }else{
+        newGame(name,wiz.pos,wiz.origin,wiz.trait);
+      }
       trainDays=G.trainDays||3;
+      if(G.trainLine) trainLine=G.trainLine;
+      if(G.trainNature) trainNature=G.trainNature;
       startSeason();
       switchScreen('main');
       renderAll();
@@ -184,6 +213,7 @@ function renderConfirm(){
   /* 确认页先据当前选择预生成一次属性（每次进入重新随机，最终开档再生成一次） */
   const name=$('#inp-name').value.trim();
   const preview=newGame(name,wiz.pos,wiz.origin,wiz.trait);
+  wiz.preview=preview;          /* 确认页展示的这份属性就是最终开档的属性 */
   const groups=ATTR_GROUPS_BY_POS[preview.position]||ATTR_GROUPS_BY_POS['中场'];
   $('#confirm-card').innerHTML=`
     <div class="cf-head">
@@ -198,7 +228,7 @@ function renderConfirm(){
           <span class="cf-attr">${ATTR_LABEL[k]} <b>${preview.attr[k]}</b></span>`).join('')}
         </div>
       </div>`).join('')}
-    <p class="cf-note">属性已随机生成 · 点击「进入游戏」正式开始（将以本次属性为准）</p>`;
+    <p class="cf-note">属性已生成 · 点击「进入游戏」正式开始（以本页属性为准，不再重新随机）</p>`;
 }
 
 /* ---------- 存档槽 ---------- */
@@ -265,6 +295,8 @@ function onSlotPick(idx){
   if(slotMode==='load'){
     if(!loadGame(idx)){ toast('该栏位没有存档。'); return; }
     trainDays=G.trainDays||3;
+    if(G.trainLine) trainLine=G.trainLine;
+    if(G.trainNature) trainNature=G.trainNature;
     $('#slot-layer').classList.remove('show');   /* 读取成功 → 关闭存档窗口 */
     syncSeason();
     switchScreen('main');
@@ -318,9 +350,25 @@ function switchScreen(id){
 
 /* ---------- 主操作 ---------- */
 function bindActions(){
-  $('#train-cats').addEventListener('click',e=>{
+  $('#train-lines').addEventListener('click',e=>{
     const b=e.target.closest('.cat-btn'); if(!b) return;
-    trainCat=b.dataset.cat; renderTrainUI();
+    trainLine=b.dataset.line; trainPicks=[]; renderTrainUI();
+  });
+  $('#train-natures').addEventListener('click',e=>{
+    const b=e.target.closest('.cat-btn'); if(!b) return;
+    trainNature=b.dataset.nature; trainPicks=[]; renderTrainUI();
+  });
+  $('#train-picks').addEventListener('click',e=>{
+    const b=e.target.closest('.pick-btn'); if(!b) return;
+    const k=b.dataset.attr;
+    const need=Math.min(currentModule().picks,lineAttrs(currentModule().line).length);
+    const i=trainPicks.indexOf(k);
+    if(i>=0) trainPicks.splice(i,1);
+    else{
+      trainPicks.push(k);
+      if(trainPicks.length>need) trainPicks.shift();
+    }
+    renderTrainUI();
   });
   $('#day-row').addEventListener('click',e=>{
     const b=e.target.closest('.int-btn'); if(!b) return;
@@ -329,7 +377,7 @@ function bindActions(){
   });
 
   $('#btn-train').onclick=()=>{
-    const res=doTraining(trainCat,trainDays);
+    const res=doTraining(trainLine,trainNature,trainDays,normalizePicks());
     if(res.ok){
       trainDays=G.trainDays;
       renderAll(); saveGame();
@@ -343,8 +391,8 @@ function bindActions(){
     if(G && !G.retired && G.roundTrained!==viewRound && viewRound<fixtures.length){
       openConfirm('还未进行训练，是否进入比赛？',()=>playMatch(false),{
         sub:`第 ${viewRound+1} 轮 · ${fixtures[viewRound].home?'主场迎战':'客场挑战'} ${fixtures[viewRound].opp}`,
-        warn:`本周未安排训练 · 当前体能 ${Math.round(G.fitness)}% · 状态 ${Math.round(G.form*100)}%，
-未经训练直接出战，体能与状态都会拖累表现。`,
+        warn:`本周未安排训练 · 当前体能 ${fitPctOf(G)}%。
+直接出战会少一次成长机会，但体能更充裕。`,
         onNo:()=>openPanel('ov-train')
       });
       return;
@@ -358,11 +406,11 @@ function bindActions(){
     if(!G||G.retired) return;
     if(viewRound>=fixtures.length){ endSeason(); return; }
     let note='';
+    if(coachNeeded()){ openCoachTalk(); renderCoachUI(); return; }
     if(G.roundTrained!==viewRound){
-      const catId='general';
-      const cat=posTrainCats().find(c=>c.id===catId);
-      const r=doTraining(catId,3);
-      if(r.ok) note=`自动综合训练 · 3天`;
+      const line=trainLine, nature=trainNature;
+      const r=doTraining(line,nature,3,normalizePicks());
+      if(r.ok) note=`自动${currentModule().name} · 3天`;
     }
     playMatch(true,note);
   };
@@ -438,7 +486,7 @@ function endSeason(){
   if(!G||G.retired) return;
   while(viewRound<fixtures.length){
     const daysTrained=(G.roundTrained===viewRound)?(G.trainDays||0):0;
-    if(daysTrained<=0) doTraining('general',3);
+    if(daysTrained<=0) doTraining(trainLine,trainNature,3,normalizePicks());
     prepareMatchFitness();
     const fx=fixtures[viewRound];
     const m=simMatch(G,fx.opp,fx.home);
@@ -613,6 +661,7 @@ function showOffers(){
 
 /* ---------- 渲染 ---------- */
 function renderAll(){
+  if(G&&!G.retired&&typeof ensureCoach==='function'&&ensureCoach()) { /* 教练沟通优先 */ }
   if(!G) return;
   renderTop();
   renderTiles();
@@ -645,30 +694,19 @@ function renderTop(){
   $('#v-ca').textContent=starsText(caStars(calcCA(G)));
   $('#v-value').textContent='￥'+(G.marketValue>=10000?(G.marketValue/10000).toFixed(1)+'亿':G.marketValue+'万');
   $('#v-season').textContent=`第 ${G.season} 赛季 · 第 ${Math.min(viewRound+1,fixtures.length||1)} / ${fixtures.length||34} 轮`;
-  $('#v-fit').textContent=Math.round(G.fitness)+'%';
-  $('#v-form').textContent=Math.round(G.form*100)+'%';
-  $('#bar-fitness>i').style.width=G.fitness+'%';
-  $('#bar-form>i').style.width=(G.form*100)+'%';
-  /* 伤病风险条（0~200%，显示为百分比；色阶随风险升高） */
-  const risk=Math.round(G.injuryRisk||0);
-  $('#v-risk').textContent=risk+'%';
-  $('#v-risk').style.color=risk>=160?'var(--comic-red)':risk>=130?'var(--pop-d)':'#9fb2c0';
-  $('#bar-risk>i').style.width=clamp(risk/2,0,100)+'%';
-  $('#bar-risk>i').style.background=risk>=160?'var(--comic-red)':risk>=130?'var(--pop)':'var(--grass)';
-  /* 伤病状态显示 */
-  const injEl=$('#v-injury');
-  if(injEl){
-    if(G.injuredWeeks>0){
-      injEl.textContent=`伤病 ${G.injuredWeeks}周`;
-      injEl.style.color='var(--comic-red)';
-      injEl.style.display='inline';
-    }else{
-      injEl.style.display='none';
-    }
-  }
+  const fitPct=fitPctOf(G);
+  $('#v-fit').textContent=fitPct+'%';
+  $('#bar-fitness>i').style.width=fitPct+'%';
   $('#achv-badge').textContent=ACHIEVEMENTS.filter(a=>G.achievements&&G.achievements[a.id]).length;
-  $('#btn-match').disabled = G.retired || viewRound>=fixtures.length || G.injuredWeeks>0;
-  $('#btn-match').textContent = G.retired?'已退役':G.injuredWeeks>0?'伤病休战':viewRound>=fixtures.length?'联赛结束':`出战 · 第${viewRound+1}轮`;
+  const seasonOver = viewRound>=fixtures.length;
+  $('#btn-match').disabled = G.retired || seasonOver;
+  $('#btn-match').textContent = G.retired?'已退役':seasonOver?'联赛结束':`出战 · 第${viewRound+1}轮`;
+  /* 赛季已结束 / 已退役：模拟下一场同样不可用 */
+  const simBtn=$('#btn-simweek');
+  if(simBtn){
+    simBtn.disabled = G.retired || seasonOver;
+    simBtn.textContent = G.retired?'已退役':seasonOver?'联赛结束':'模拟下一场';
+  }
 }
 
 /* 主界面四宫格 */
@@ -676,7 +714,7 @@ function renderTiles(){
   if(!G) return;
   const ca=calcCA(G);
   $('#tile-ca').textContent=starsText(caStars(ca));
-  $('#tile-attr-sub').textContent=`潜力 ${starsText(caStars(G.potential))} · 体能 ${Math.round(G.fitness)}%`;
+  $('#tile-attr-sub').textContent=`潜力 ${starsText(caStars(G.potential))} · ${pctText(ca,G.clubTier)}`;
 
   const done=G.roundTrained===viewRound;
   const over=viewRound>=fixtures.length;
@@ -685,12 +723,12 @@ function renderTiles(){
   else if(done) trainMain='已训练';
   else if(over) trainMain='赛季结束';
   $('#tile-train-main').textContent=trainMain;
-  const cat=posTrainCats().find(c=>c.id===trainCat)||posTrainCats()[0];
-  $('#tile-train-sub').textContent=`${cat.name} · ${done?(G.trainDays||0):trainDays} 天`;
-  /* 伤病风险可视化：色阶随风险升高（绿→橙→红） */
-  const risk=Math.round(G.injuryRisk||0);
-  const riskColor=risk>=160?'var(--comic-red)':risk>=130?'var(--pop-d)':'var(--grass-d)';
-  $('#tile-train-foot').innerHTML=`体能 ${Math.round(G.fitness)}% · 状态 ${Math.round(G.form*100)}% · <span style="color:${riskColor}">伤病风险 ${risk}%</span>`;
+  const module=currentModule();
+  $('#tile-train-sub').textContent=`${module.name} · ${done?(G.trainDays||0):trainDays} 天`;
+  /* 体能色阶：低于 50 会被提前换下 */
+  const fitPctNow=fitPctOf(G);
+  const fitColor=fitPctNow<40?'var(--comic-red)':fitPctNow<60?'var(--pop-d)':'var(--grass-d)';
+  $('#tile-train-foot').innerHTML=`<span style="color:${fitColor}">体能 ${fitPctNow}%</span> · 定位 ${ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:'—'}`;
   $('#tile-train-foot').className='t-foot';
 
   /* 出场提示：下一场预期定位 + 预期上场时间 + 球队档位/排名 */
@@ -713,12 +751,15 @@ function renderTiles(){
 
   let hint='';
   if(G.retired){ hint='生涯已结束，可在生涯面板回顾荣誉。'; }
-  else if(G.injuredWeeks>0){
-    hint=`<b style="color:var(--comic-red)">伤病恢复中：${G.injuryName||'伤病'}（还剩 ${G.injuredWeeks} 周）</b> · 状态正在流失，休息可加速恢复`;
-  }
   else if(viewRound<fixtures.length){
     const fx=fixtures[viewRound];
-    hint=`下一场：${fx.home?'主场迎战':'客场挑战'} <b>${fx.opp}</b> · 伤病风险 ${Math.round(G.injuryRisk||0)}%`;
+    const module=currentModule();
+    const peek=weekFitnessPreview(module,trainDays);
+    const done=G.roundTrained===viewRound;
+    const fitTxt=done
+      ? `赛前体能 <b>${fitPctOf(G)}%</b>`
+      : `本周${trainDays}天${module.name} → 赛前体能 <b>${peek.afterPct}%</b>`;
+    hint=`下一场：${fx.home?'主场迎战':'客场挑战'} <b>${fx.opp}</b> · ${fitTxt}`;
   }
   else{
     hint='本赛季联赛已结束，点击“赛季收官”进行结算。';
@@ -756,39 +797,55 @@ function renderDataPanel(){
   log.appendChild(tbl);
 }
 
-/* ---------- 训练面板（天数制 0~6） ---------- */
+/* ---------- 训练面板：方向 × 性质 × 子项 × 天数 ---------- */
 function renderTrainUI(){
   if(!G) return;
-  const catsBox=$('#train-cats'); if(!catsBox) return;
-  const cats=posTrainCats();
-  catsBox.innerHTML=cats.map(c=>`
-    <button class="cat-btn${c.id===trainCat?' active':''}" data-cat="${c.id}">
-      <span class="cat-name">${c.name}</span>
+  const lineBox=$('#train-lines'); if(!lineBox) return;
+  const avail=TRAIN_LINES.filter(l=>lineAttrs(l.id).length>0);
+  if(!avail.some(l=>l.id===trainLine)) trainLine=avail[0].id;
+
+  lineBox.innerHTML=avail.map(l=>`
+    <button class="cat-btn${l.id===trainLine?' active':''}" data-line="${l.id}">
+      <span class="cat-name">${l.name}</span>
+      <span class="cat-sub">${lineAttrs(l.id).map(k=>ATTR_LABEL[k]).join('·')}</span>
     </button>`).join('');
 
+  const natBox=$('#train-natures');
+  natBox.innerHTML=TRAIN_NATURES.map(n=>`
+    <button class="cat-btn${n.id===trainNature?' active':''}" data-nature="${n.id}">
+      <span class="cat-name">${n.name}</span>
+      <span class="cat-sub">${n.plus===1?'全线':n.picks+' 项'}</span>
+    </button>`).join('');
+
+  const module=currentModule();
+  const need=Math.min(module.picks,lineAttrs(module.line).length);
+  normalizePicks();
+
+  /* 专项 / 专精：手动选子项；均衡则整条线全练，不需要选 */
+  const pickBox=$('#train-picks');
+  if(need<lineAttrs(module.line).length){
+    pickBox.innerHTML=`<div class="pick-label">选择 ${need} 项</div>`+
+      lineAttrs(module.line).map(k=>`
+        <button class="pick-btn${trainPicks.indexOf(k)>=0?' on':''}" data-attr="${k}">${ATTR_LABEL[k]}</button>`).join('');
+    pickBox.style.display='';
+  }else{
+    pickBox.innerHTML='';
+    pickBox.style.display='none';
+  }
+
+  /* 天数：只显示 0~6 */
   const dayRow=$('#day-row');
   dayRow.innerHTML=Array.from({length:WEEK_DAYS+1},(_,d)=>`
-    <button class="int-btn${d===trainDays?' active':''}" data-days="${d}">
-      ${d}<span class="im">${d===0?'全休':'练'+d+'休'+(WEEK_DAYS-d)}</span>
-    </button>`).join('');
+    <button class="int-btn${d===trainDays?' active':''}" data-days="${d}">${d}</button>`).join('');
 
-  const cat=cats.find(c=>c.id===trainCat)||cats[0];
-  const days=trainDays;
-  const restDays=WEEK_DAYS-days;
-  const after=clamp(G.fitness+FIT_RECOVER_TRAIN_DAY*days+FIT_RECOVER_REST_DAY*restDays,0,100);
-  /* 预期伤病风险：训练日 +8 / 休息日 −12（当前风险 0~200 基础上计算） */
-  const riskBefore=Math.round(G.injuryRisk||0);
-  const riskAfter=clamp(Math.round((G.injuryRisk||0)+days*8-restDays*12),0,200);
-  const riskColor=riskAfter>=160?'var(--comic-red)':riskAfter>=130?'var(--pop-d)':'var(--grass-d)';
-  const riskDelta=riskAfter-riskBefore;
-  const riskDeltaTxt=(riskDelta>=0?'+':'')+riskDelta+'%';
-  const keys=ATTRS_BY_POS[G.position]||[];
-  const focus=(TRAIN_FOCUS[cat.id]||[]).filter(k=>keys.indexOf(k)>=0);
-  const focusTxt=focus.length?focus.map(k=>ATTR_LABEL[k]+'++').join('  '):'全属性+';
-  const box=$('#train-preview');
-  box.innerHTML=`<div class="tp-focus">${focusTxt}</div>
-    <div class="tp-fit"><span class="tp-label">预期体能</span><b>${Math.round(G.fitness)}% → ${Math.round(after)}%</b>${after<30?'<span class="warn"> · 赛后体能偏低</span>':''}</div>
-    <div class="tp-fit"><span class="tp-label">预期伤病风险</span><b style="color:${riskColor}">${riskBefore}% → ${riskAfter}%</b><span style="font-size:11px;color:${riskDelta>0?'var(--comic-red-d)':'var(--grass-d)'}">（${riskDeltaTxt}）${riskAfter>=160?' · 极高，强烈建议全休':riskAfter>=130?' · 偏高':''}</span></div>`;
+  const peek=weekFitnessPreview(module,trainDays);
+  const targets=moduleAttrs(module,G,trainPicks);
+  const plusStr='+'.repeat(module.plus);
+  const attrTxt=targets.map(k=>ATTR_LABEL[k]+plusStr).join('  ');
+  const fitColor=peek.afterPct<40?'var(--comic-red)':peek.afterPct<60?'var(--pop-d)':'var(--ink)';
+  $('#train-preview').innerHTML=
+    `<div class="tp-focus">${attrTxt}</div>
+     <div class="tp-fit"><span class="tp-label">预计体能</span><b style="color:${fitColor}">${peek.afterPct}%</b></div>`;
 
   const done=G.roundTrained===viewRound;
   const over=viewRound>=fixtures.length;
@@ -798,40 +855,109 @@ function renderTrainUI(){
   $('#train-week').textContent=`第 ${Math.min(viewRound+1,fixtures.length||1)} 轮赛前 · ${done?'本周已安排':'本周可安排一次'}`;
 }
 
+/* ---------- 教练沟通面板 ---------- */
+let coachPick=null;
+function renderCoachUI(){
+  if(!G||!G.coach) return;
+  const c=G.coach;
+  coachPick=c.recommend;
+  $('#coach-title').textContent=`教练沟通 · ${c.name}`;
+  $('#coach-say').innerHTML=
+    `当前实力：<b>${c.caStars}★</b>，推荐定位：<b>${c.recommendName}</b>`;
+  $('#coach-roles').innerHTML=c.options.map(o=>`
+    <button class="coach-role${o.id===c.recommend?' recommended':''}${o.locked?' locked':''}" data-role="${o.id}">
+      <span class="cr-name">${o.name}<em class="cr-tag">${o.tag}</em></span>
+      <span class="cr-note">${o.brief}</span>
+    </button>`).join('');
+  $('#coach-note').textContent=`本周期 ${c.rounds} 轮 · 可协商一档（精神越强越好谈）`;
+  $('#coach-layer').classList.add('show');
+}
+/* 进入主界面/每次渲染时检查是否需要教练沟通 */
+function ensureCoach(){
+  if(!G||G.retired) return false;
+  if($('#coach-layer').classList.contains('show')) return true;
+  if(coachNeeded()){ openCoachTalk(); renderCoachUI(); return true; }
+  return false;
+}
+function bindCoachUI(){
+  $('#coach-roles').addEventListener('click',e=>{
+    const b=e.target.closest('.coach-role'); if(!b) return;
+    const c=G&&G.coach; if(!c) return;
+    const opt=c.options.find(o=>o.id===b.dataset.role);
+    if(!opt||opt.locked){ toast('教练不接受这个定位。'); return; }
+    coachPick=opt.id;
+    $$('#coach-roles .coach-role').forEach(el=>el.classList.toggle('picked',el.dataset.role===coachPick));
+  });
+  $('#coach-confirm').onclick=()=>{
+    const r=chooseRole(coachPick);
+    $('#coach-layer').classList.remove('show');
+    toast(r.msg);
+    renderAll(); saveGame();
+  };
+}
+
 /* ---------- 属性页：综合评价用星级，具体属性用 FM 的 1~20 ---------- */
 function renderData(){
   const ca=calcCA(G);
   $('#data-ca').textContent=starsText(caStars(ca));
   $('#data-pot').textContent=starsText(caStars(G.potential));
-  $('#data-fit').textContent=Math.round(G.fitness)+'%';
-  $('#data-form').textContent=Math.round(G.form*100)+'%';
-  /* 伤病风险（色阶）与伤病状态 */
-  const risk=Math.round(G.injuryRisk||0);
-  const riskEl=$('#data-risk');
-  riskEl.textContent=risk+'%';
-  riskEl.style.color=risk>=160?'#ff4757':risk>=130?'#f07300':'#4ade80';
-  const injEl=$('#data-inj');
-  if(G.injuredWeeks>0){
-    injEl.textContent=G.injuryName||'伤病中';
-    injEl.style.color='#ff4757';
-  }else{
-    injEl.textContent='健康';
-    injEl.style.color='';
+  $('#data-fit').textContent=fitPctOf(G)+'%';
+  /* 体能评级：只给一个词，不报百分比（具体数值在顶栏和训练面板） */
+  const fitEl=$('#data-cond');
+  const fitPctNow=fitPctOf(G);
+  if(fitEl){
+    const txt=fitPctNow>=75?'充沛':fitPctNow>=50?'够用':fitPctNow>=30?'偏紧':'见底';
+    fitEl.textContent=txt;
+    fitEl.style.color=fitPctNow<50?'#ff4757':fitPctNow<70?'#f07300':'#0e7a3e';
+  }
+  /* 优势属性：三条线里明显更强的那条，否则算均衡 */
+  const edgeEl=$('#data-edge');
+  if(edgeEl){
+    const e=dominantLine(G);
+    edgeEl.textContent=e.name;
+    edgeEl.style.color=e.color;
+  }
+  const roleEl=$('#data-role');
+  if(roleEl){
+    const plan=appearancePlan(G);
+    roleEl.textContent=plan.role;
   }
   renderStatusPanel();
 
   const box=$('#attr-groups'); if(!box) return;
   const groups=ATTR_GROUPS_BY_POS[G.position]||ATTR_GROUPS_BY_POS['中场'];
-  box.innerHTML=groups.map(g=>`
-    <div class="attr-group">
-      <h4>${g.name}</h4>
+  box.innerHTML=groups.map(g=>{
+    const avg=g.keys.reduce((a,k)=>a+(G.attr[k]||0),0)/Math.max(1,g.keys.length);
+    return `
+    <div class="attr-group line-${g.line||'tech'}">
+      <h4><i class="lg-dot"></i>${g.name}<span class="lg-avg">${ATTR_KEYS_CN(g.keys)}</span></h4>
       <div class="attr-list">${g.keys.map(k=>`
         <div class="attr-line">
           <span class="attr-label">${ATTR_LABEL[k]}</span>
           <b class="attr-num ${attrClass(G.attr[k])}">${G.attr[k]}</b>
         </div>`).join('')}
       </div>
-    </div>`).join('');
+    </div>`;}).join('');
+}
+/* 优势属性：某条线的平均属性比第二高的那条高出 EDGE_GAP 才叫「有优势」 */
+const EDGE_GAP=1.2;
+function dominantLine(g){
+  const groups=ATTR_GROUPS_BY_POS[g.position]||ATTR_GROUPS_BY_POS['中场'];
+  const color={tech:'#0091a1', mind:'#f07300', body:'#0e7a3e'};
+  const rows=groups.map(gr=>{
+    const ks=gr.keys.filter(k=>(ATTRS_BY_POS[g.position]||[]).indexOf(k)>=0);
+    const avg=ks.length?ks.reduce((a,k)=>a+(g.attr[k]||0),0)/ks.length:0;
+    return {line:gr.line||'tech', name:gr.name.replace('属性',''), avg, color:color[gr.line]||'#6b7280'};
+  }).sort((a,b)=>b.avg-a.avg);
+  if(rows.length && rows[0].avg-rows[1].avg>=EDGE_GAP) return rows[0];
+  return {name:'均衡', color:'#6b7280'};
+}
+
+/* 该线平均等级，四舍五入到 .1，用于分组标题右侧 */
+function ATTR_KEYS_CN(keys){
+  if(!G) return '';
+  const a=keys.reduce((s2,k)=>s2+(G.attr[k]||0),0)/Math.max(1,keys.length);
+  return '均 '+(Math.round(a*10)/10);
 }
 /* 1~20 数值的 FM 色阶 */
 function attrClass(v){
@@ -853,20 +979,14 @@ function renderStatusPanel(){
   const rEl=$('#st-recent');
   rEl.textContent=recentAvg==null?'—':recentAvg.toFixed(1);
   rEl.style.color=recentAvg==null?'':recentAvg>=7?'var(--grass-d)':recentAvg<5.9?'var(--comic-red-d)':'var(--pop-d)';
-  /* 教练态度：一句话精简版 */
-  const baseCoach={key:'战术核心',starter:'稳定首发',rotate:'重要轮换',squad:'考察对象'}[G.roleId]||'';
+  /* 教练态度：只留一句态度本身，不再复述定位 */
   let coach;
-  if(recentAvg==null){
-    coach={key:'全队围绕你展开',starter:'教练信任你',rotate:'会给你机会',squad:'证明自己'}[G.roleId]||'—';
-  }else{
-    let mood;
-    if(recentAvg>=7.5) mood='状态火热，位置稳固';
-    else if(recentAvg>=6.8) mood='表现满意，信任持续';
-    else if(recentAvg>=6.2) mood='表现合格，需更稳定';
-    else if(recentAvg>=5.6) mood='状态下滑，竞争加剧';
-    else mood='表现低迷，可能失去位置';
-    coach=`作为${baseCoach}：${mood}`;
-  }
+  if(recentAvg==null) coach='还在观察你';
+  else if(recentAvg>=7.5) coach='位置稳固';
+  else if(recentAvg>=6.8) coach='信任持续';
+  else if(recentAvg>=6.2) coach='需要更稳定';
+  else if(recentAvg>=5.6) coach='竞争加剧';
+  else coach='可能失去位置';
   $('#st-coach').innerHTML=coach;
   /* 球迷态度：一句话精简版 */
   const bandDef=TEAM_BANDS.find(b=>b.id===TIER_BAND_MAP[G.clubTier][G.clubIdx]);
@@ -950,15 +1070,31 @@ function startMatchPlayback(m,fx,roundNo,ups,unl){
 }
 
 function setHud(minute,score,rating){
-  if(typeof minute==='number') $('#mh-minute').textContent=minute>=90?'FT':minute+"'";
-  if(score) $('#mh-score').textContent=`${score[0]} : ${score[1]}`;
-  if(typeof rating==='number') $('#mh-rating').textContent=rating.toFixed(1);
+  const mn=$('#mh-minute'), sc=$('#mh-score'), rt=$('#mh-rating');
+  if(mn && typeof minute==='number') mn.textContent=minute>=90?'FT':minute+"'";
+  if(sc && score){
+    sc.textContent=`${score[0]} : ${score[1]}`;
+    /* 比分牌按局面着色：领先绿 / 平局黄 / 落后红 */
+    sc.classList.remove('gain','draw','lost');
+    sc.classList.add(score[0]>score[1]?'gain':score[0]<score[1]?'lost':'draw');
+  }
+  if(rt && typeof rating==='number' && isFinite(rating)) rt.textContent=rating.toFixed(1);
 }
 
 function wait(ms){ return new Promise(res=>setTimeout(res,ms)); }
 
+
+/* 逐字错峰延迟，配合 CSS 的 waveText 动画形成「文字波浪」 */
+function waveText(txt){
+  return Array.from(String(txt||'')).map((ch,i)=>{
+    const c=ch===' '?'&nbsp;':(ch==='<'?'&lt;':ch);
+    return `<span style="animation-delay:${(i*0.045).toFixed(2)}s">${c}</span>`;
+  }).join('');
+}
+
 function stage(html){
   const body=$('#match-lines');
+  if(!body) return;
   body.innerHTML=html;
   body.scrollTop=0;
 }
@@ -980,7 +1116,13 @@ async function runMatchBeats(token){
   for(const b of m.beats){
     if(token!==matchToken) return;
     if(b.type==='fulltime') continue;
-    await renderBeat(b,token);
+    try{
+      await renderBeat(b,token);
+    }catch(err){
+      /* 单个节拍渲染失败不该让整场播放卡死：记一条日志，继续往下播 */
+      console.warn('beat render failed',b,err);
+      toast('比赛播放出现异常，已跳过该节拍');
+    }
     if(token!==matchToken) return;
   }
   renderFinal(m);
@@ -998,31 +1140,29 @@ async function renderBeat(b,token){
   } else if(b.type==='benchOn'){
     setHud(b.minute,[0,0],matchState.m.startRating||6.4);
     stage(`<div class="stage center">
-      <div class="minute-tag">${b.minute}'</div>
+      <div class="km-minute ev-minute">${b.minute}'</div>
       <div class="scene-text">${b.text}</div>
       <div class="waiting"><i></i><i></i><i></i></div>
     </div>`);
     await wait(1100);
   } else if(b.type==='scene'){
-    setHud(b.minute,null,null);
-    stage(`<div class="stage center">
-      <div class="minute-tag">${b.minute}'</div>
-      <div class="scene-text">${b.text}</div>
-      <div class="waiting"><i></i><i></i><i></i></div>
+    /* 非关键时刻不报时间：文字逐字错峰波动，代替一块静止的文本 */
+    setHud(null,null,null);
+    stage(`<div class="stage center scene-stage">
+      <div class="scene-text wave">${waveText(b.text)}</div>
     </div>`);
-    await wait(1000);
+    await wait(1700);
   } else if(b.type==='halftime'){
     setHud(45,b.score,b.rating);
     stage(`<div class="stage center">
       <div class="half-badge">半场</div>
       <div class="scene-text">${b.text}</div>
-      ${b.injury?`<div class="scene-text warn-text">伤病！${b.injury.name}（预计缺阵 ${b.injury.weeks} 周）</div>`:''}
       <div class="mini-stats">实时评分 <b>${b.rating.toFixed(1)}</b> · 体能 <b>${Math.round(b.fit)}%</b></div>
     </div>`);
-    await wait(b.injury?1800:1200);
+    await wait(1200);
   } else if(b.type==='sub'){
     stage(`<div class="stage center">
-      <div class="minute-tag">${b.minute}'</div>
+      <div class="km-minute ev-minute">${b.minute}'</div>
       <div class="scene-text warn-text">${b.text}</div>
     </div>`);
     await wait(1500);
@@ -1030,9 +1170,9 @@ async function renderBeat(b,token){
     /* 用实时评分（b.rating），不能取 m.rating（全场最终值含赛果加成，会先显示终点分） */
     setHud(b.minute,b.score,(typeof b.rating==='number')?b.rating:null);
     stage(`<div class="stage center">
-      <div class="minute-tag">${b.minute}'</div>
+      <div class="km-minute ev-minute">${b.minute}'</div>
       <div class="scene-text">${b.text}</div>
-      <div class="score-chip">${b.score[0]} - ${b.score[1]}</div>
+      <div class="score-chip ${b.side===1?'lost':'gain'}">${b.score[0]} - ${b.score[1]}</div>
       <div class="waiting"><i></i><i></i><i></i></div>
     </div>`);
     await wait(1100);
@@ -1089,8 +1229,8 @@ function renderFinal(m){
   const defensive=G.position==='门将'?`<div class="fg-item"><b>${m.saves}</b><span>扑救</span></div>`
     :`<div class="fg-item"><b>${m.tackles}</b><span>关键防守</span></div>`;
   const extra=[
-    ...(matchState.ups||[]).map(u=>`通用成长：${ATTR_LABEL[u.k]}升至 ${u.level} 级`),
-    ...(matchState.unl||[]).map(u=>`成就解锁：${u.name}`)
+    ...(matchState.ups||[]).filter(u=>u&&u.k).map(u=>`通用成长：${ATTR_LABEL[u.k]}升至 ${u.level} 级`),
+    ...(matchState.unl||[]).filter(u=>u&&u.name).map(u=>`成就解锁：${u.name}`)
   ];
   /* 全场结束：顶部 HUD（时间/比分/评分）向上收起，只展示下方数据汇总 */
   $('#match-hud').classList.add('hud-hidden');
@@ -1108,8 +1248,7 @@ function renderFinal(m){
         <div class="fg-item"><b>${m.keyPasses}</b><span>关键传球</span></div>
         ${defensive}
       </div>
-      <div class="final-note">${m.subbed?`第 ${m.subMinute} 分钟被换下`:(m.starter?'打满全场':`第 ${m.onMinute} 分钟替补登场`)} · 赛后体能 ${Math.round(m.fitAfter)}% · 状态 ${Math.round(G.form*100)}%</div>
-      ${m.beats&&m.beats.length&&m.beats[m.beats.length-1].injury?`<div class="final-extra" style="border-color:var(--comic-red-d);color:var(--comic-red-d)">伤病：${m.beats[m.beats.length-1].injury.name}（缺阵 ${m.beats[m.beats.length-1].injury.weeks} 周）${m.beats[m.beats.length-1].injury.dropped?'<br>属性受损：'+m.beats[m.beats.length-1].injury.dropped.join('/'):''}</div>`:''}
+      <div class="final-note">${m.subbed?`第 ${m.subMinute} 分钟被换下`:(m.starter?'打满全场':`第 ${m.onMinute} 分钟替补登场`)} · 赛后体能 ${Math.round(m.fitAfter/fitMax(G)*100)}%</div>
       ${extra.length?`<div class="final-extra">${extra.join('<br>')}</div>`:''}
     </div>
   </div>`);
@@ -1184,8 +1323,8 @@ async function playTrainingCinematic(days,ups){
 
   const sched=buildWeekSchedule(days);
   const dayNames=['周一','周二','周三','周四','周五','周六'];
-  const cat=(posTrainCats().find(c=>c.id===trainCat)||posTrainCats()[0]);
-  const trainTexts=TRAIN_CINE_TEXTS[cat.id]||TRAIN_CINE_TEXTS.general;
+  const cat=currentModule();
+  const trainTexts=TRAIN_CINE_TEXTS[cat.id]||TRAIN_CINE_TEXTS.tech_basic;
   const items=[];
   let ti=0;
   sched.forEach((kind,i)=>{
@@ -1196,10 +1335,9 @@ async function playTrainingCinematic(days,ups){
   });
   items.push({kind:'match',day:'比赛日',text:'比赛日即将到来'});
 
-  const fit0=Math.round(G.fitness);
-  const fitAfter=fit0+Math.round(FIT_RECOVER_TRAIN_DAY*days)+FIT_RECOVER_REST_DAY*(WEEK_DAYS-days);
+  const fitPeek=weekFitnessPreview(cat,days);
   $('#tc-title').textContent=`第 ${viewRound+1} 轮 · ${days>0?cat.name:'全周休整'}`;
-  $('#tc-fit').innerHTML=`体能 <b>${fit0}%</b> → <b>${clamp(fitAfter,0,100)}%</b>`;
+  $('#tc-fit').innerHTML=`体能 <b>${fitPeek.beforePct}%</b> → <b>${fitPeek.afterPct}%</b>`;
 
   for(let i=0;i<items.length;i++){
     if(token!==trainCineToken.n) return;

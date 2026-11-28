@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css">
+<link rel="stylesheet" href="assets/style.css?v=1795889769">
 </head>
 <body>
 
@@ -90,12 +90,9 @@
     <div class="tb-row2">
       <span>综合 <b id="v-ca">—</b></span>
       <span>身价 <b id="v-value">—</b></span>
-      <span id="v-injury" style="display:none"></span>
     </div>
     <div class="meters">
       <div>体能 <b id="v-fit">—</b><div class="meter" id="bar-fitness"><i></i></div></div>
-      <div>状态 <b id="v-form">—</b><div class="meter" id="bar-form"><i></i></div></div>
-      <div>伤病风险 <b id="v-risk">—</b><div class="meter" id="bar-risk"><i></i></div></div>
     </div>
     <div id="v-season">—</div>
   </header>
@@ -151,11 +148,10 @@
         <div><span>综合</span><b id="data-ca">—</b></div>
         <div><span>潜力</span><b id="data-pot">—</b></div>
         <div><span>体能</span><b id="data-fit">—</b></div>
-        <div><span>状态</span><b id="data-form">—</b></div>
-        <div><span>伤病风险</span><b id="data-risk">—</b></div>
-        <div><span>伤病状态</span><b id="data-inj">健康</b></div>
+        <div><span>体能评级</span><b id="data-cond">—</b></div>
+        <div><span>优势属性</span><b id="data-edge">—</b></div>
+        <div><span>定位</span><b id="data-role">—</b></div>
       </div>
-      <div class="attr-note">★ 综合评级：3★ = 联赛平均（50% 分位），每 10% 分位 ±0.5★ · 属性数值 1–20（FM 色阶）</div>
       <div id="attr-groups"></div>
     </div>
   </div>
@@ -167,10 +163,28 @@
     <div class="panel-head"><span>训练安排</span><button class="panel-close" data-close="ov-train">×</button></div>
     <div class="panel-body">
       <h3 id="train-week">—</h3>
-      <div class="cat-grid" id="train-cats"></div>
+      <div class="train-group-label">发展方向</div>
+      <div class="cat-grid" id="train-lines"></div>
+      <div class="train-group-label">练习性质</div>
+      <div class="cat-grid" id="train-natures"></div>
+      <div id="train-picks" class="pick-row" style="display:none"></div>
+      <div class="train-group-label">训练天数</div>
       <div class="int-row" id="day-row"></div>
       <div class="train-preview" id="train-preview">—</div>
       <button id="btn-train" class="btn primary" style="background:var(--grass);color:#fff">开始训练</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 教练沟通层（每个周期开始前） ===== -->
+<div class="overlay" id="coach-layer">
+  <div class="panel coach-panel">
+    <div class="panel-head"><span id="coach-title">教练沟通</span></div>
+    <div class="panel-body">
+      <div class="coach-say" id="coach-say">—</div>
+      <div class="coach-role-list" id="coach-roles"></div>
+      <div class="coach-note" id="coach-note">—</div>
+      <button id="coach-confirm" class="btn primary" style="background:var(--grass);color:#fff;width:100%">确认定位</button>
     </div>
   </div>
 </div>
@@ -326,8 +340,8 @@
 
 
 <!-- 依赖顺序：配置数据 → 仿真引擎 → 界面交互 -->
-<script src="js/data.js"></script>
-<script src="js/engine.js"></script>
-<script src="js/ui.js"></script>
+<script src="js/data.js?v=1795889769"></script>
+<script src="js/engine.js?v=1795889769"></script>
+<script src="js/ui.js?v=1795889769"></script>
 </body>
 </html>
