@@ -895,13 +895,20 @@ function renderData(){
   $('#data-ca').textContent=starsText(caStars(ca));
   $('#data-pot').textContent=starsText(caStars(G.potential));
   $('#data-fit').textContent=fitPctOf(G)+'%';
-  /* 体能评级：只关心「还能踢多久」（低于 50% 会被提前换下） */
+  /* 体能评级：只给一个词，不报百分比（具体数值在顶栏和训练面板） */
   const fitEl=$('#data-cond');
   const fitPctNow=fitPctOf(G);
   if(fitEl){
     const txt=fitPctNow>=75?'充沛':fitPctNow>=50?'够用':fitPctNow>=30?'偏紧':'见底';
-    fitEl.textContent=`${txt}（${fitPctNow}%）`;
-    fitEl.style.color=fitPctNow<50?'#ff4757':fitPctNow<70?'#f07300':'#4ade80';
+    fitEl.textContent=txt;
+    fitEl.style.color=fitPctNow<50?'#ff4757':fitPctNow<70?'#f07300':'#0e7a3e';
+  }
+  /* 优势属性：三条线里明显更强的那条，否则算均衡 */
+  const edgeEl=$('#data-edge');
+  if(edgeEl){
+    const e=dominantLine(G);
+    edgeEl.textContent=e.name;
+    edgeEl.style.color=e.color;
   }
   const roleEl=$('#data-role');
   if(roleEl){
@@ -925,6 +932,20 @@ function renderData(){
       </div>
     </div>`;}).join('');
 }
+/* 优势属性：某条线的平均属性比第二高的那条高出 EDGE_GAP 才叫「有优势」 */
+const EDGE_GAP=1.2;
+function dominantLine(g){
+  const groups=ATTR_GROUPS_BY_POS[g.position]||ATTR_GROUPS_BY_POS['中场'];
+  const color={tech:'#0091a1', mind:'#f07300', body:'#0e7a3e'};
+  const rows=groups.map(gr=>{
+    const ks=gr.keys.filter(k=>(ATTRS_BY_POS[g.position]||[]).indexOf(k)>=0);
+    const avg=ks.length?ks.reduce((a,k)=>a+(g.attr[k]||0),0)/ks.length:0;
+    return {line:gr.line||'tech', name:gr.name.replace('属性',''), avg, color:color[gr.line]||'#6b7280'};
+  }).sort((a,b)=>b.avg-a.avg);
+  if(rows.length && rows[0].avg-rows[1].avg>=EDGE_GAP) return rows[0];
+  return {name:'均衡', color:'#6b7280'};
+}
+
 /* 该线平均等级，四舍五入到 .1，用于分组标题右侧 */
 function ATTR_KEYS_CN(keys){
   if(!G) return '';
