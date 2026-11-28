@@ -217,7 +217,7 @@ body{
   transition:transform .1s}
 .cat-btn.active{background:var(--sun);transform:rotate(-1deg)}
 .cat-btn:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--ink)}
-#train-cats .cat-btn:last-child{grid-column:span 2}
+#train-lines .cat-btn,#train-natures .cat-btn{grid-column:span 1}
 .cat-name{font-size:13px;font-weight:800;color:var(--ink)}
 .int-row{display:flex;gap:6px;margin-bottom:9px}
 .int-btn{flex:1;padding:8px 2px;border:2px solid var(--ink);border-radius:10px;background:#fff;
@@ -534,3 +534,27 @@ body{
 #bottombar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;
   background:#fff;border-top:3px solid var(--ink);padding:10px 14px;display:flex;gap:8px;z-index:30}
 #bottombar .btn{flex:1;font-size:14px;padding:12px 0}
+
+/* ---------- 训练面板：方向 / 性质 分组 ---------- */
+.train-group-label{font-size:11px;font-weight:900;letter-spacing:.06em;color:var(--ink-2);
+  margin:6px 0 4px;text-transform:uppercase}
+#train-lines{grid-template-columns:1fr 1fr 1fr}
+#train-natures{grid-template-columns:1fr 1fr 1fr}
+.cat-sub{font-size:10px;color:var(--ink-2);line-height:1.2}
+
+/* ---------- 教练沟通 ---------- */
+.coach-panel{max-width:420px}
+.coach-say{font-size:13px;line-height:1.7;background:var(--bg);border:2px solid var(--ink);
+  border-radius:10px;padding:10px 12px;margin-bottom:10px;box-shadow:3px 3px 0 var(--ink)}
+.coach-say b{color:var(--grass-d)}
+.coach-say .muted{font-size:11px;color:var(--ink-2)}
+.coach-role-list{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
+.coach-role{display:flex;flex-direction:column;align-items:flex-start;gap:2px;
+  padding:9px 12px;border:2px solid var(--ink);border-radius:10px;background:#fff;
+  box-shadow:3px 3px 0 var(--ink);cursor:pointer;text-align:left;transition:transform .06s}
+.coach-role .cr-name{font-size:14px;font-weight:900;color:var(--ink)}
+.coach-role .cr-note{font-size:11px;color:var(--ink-2)}
+.coach-role.recommended{border-color:var(--grass);box-shadow:3px 3px 0 var(--grass-d)}
+.coach-role.picked{background:var(--sun);transform:translate(1px,1px);box-shadow:2px 2px 0 var(--ink)}
+.coach-role.locked{opacity:.45;cursor:not-allowed}
+.coach-note{font-size:11px;color:var(--ink-2);margin-bottom:10px}
