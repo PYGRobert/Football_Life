@@ -739,8 +739,9 @@ body{
 .report-hero{display:flex;align-items:baseline;justify-content:center;gap:6px;
   background:linear-gradient(150deg,#f2fdff,#dff6fb);border:3px solid var(--ink);border-radius:16px;
   padding:14px 10px 12px;box-shadow:4px 4px 0 var(--ink);margin-bottom:10px}
+/* 竖排小标签：vertical-rl 本身已是「从上到下」，再转 180° 就会倒过来 */
 .rh-label{font-size:11px;font-weight:900;letter-spacing:2px;color:rgba(27,27,47,.55);
-  writing-mode:vertical-rl;transform:rotate(180deg)}
+  writing-mode:vertical-rl;text-orientation:upright}
 .rh-days{font-size:52px;font-weight:900;line-height:1;color:var(--ink);
   text-shadow:3px 3px 0 var(--sun);animation:numPop .45s cubic-bezier(.2,1.6,.4,1) both}
 .rh-unit{font-size:14px;font-weight:900;color:rgba(27,27,47,.55)}
