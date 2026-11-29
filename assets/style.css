@@ -800,3 +800,7 @@ body{
 .lg-result span:last-child{text-align:right}
 .lg-result b{color:var(--ink);font-weight:900}
 .lg-result.me{background:#fff6d6;border-radius:6px}
+
+/* 综合格里的绝对档位小字 */
+.ca-tier{display:block;font-style:normal;font-size:9px;font-weight:800;
+  color:var(--muted);letter-spacing:.5px;margin-top:1px}

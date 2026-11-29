@@ -995,7 +995,10 @@ function bindCoachUI(){
 /* ---------- 属性页：综合评价用星级，具体属性用 FM 的 1~20 ---------- */
 function renderData(){
   const ca=calcCA(G);
-  $('#data-ca').textContent=starsText(caStars(ca));
+  const caev=$('#data-ca');
+  if(caev){
+    caev.innerHTML=`${starsText(caStars(ca))}<i class="ca-tier">${absTierWord(ca)}</i>`;
+  }
   $('#data-pot').textContent=starsText(caStars(G.potential));
   $('#data-fit').textContent=fitPctOf(G)+'%';
   /* 体能评级：只给一个词，不报百分比（具体数值在顶栏和训练面板） */
@@ -1056,6 +1059,15 @@ function ATTR_KEYS_CN(keys){
   return '均 '+(Math.round(a*10)/10);
 }
 /* 1~20 数值的 FM 色阶 */
+/* 绝对档位：星级是相对联赛的，容易让人误判，这里给一个绝对参照 */
+function absTierWord(ca){
+  if(ca>=200) return '世界级';
+  if(ca>=180) return '顶级';
+  if(ca>=155) return '职业';
+  if(ca>=130) return '半职业';
+  return '业余';
+}
+
 function attrClass(v){
   if(v<=5) return 'lv-poor';
   if(v<=10) return 'lv-normal';

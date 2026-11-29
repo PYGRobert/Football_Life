@@ -349,23 +349,17 @@ function genAttrByCA(skel){
   const special=trait?trait.line
     :(ATTR_DOMAIN[keys.slice().sort((a,b)=>(w[b]||0)-(w[a]||0))[0]]||'tech');
 
-  /* 三条线的倍率：special 必须最高，且与其他线拉开 ≥0.15 */
+  /* 三条线的倍率：spread 决定「特点有多突出」
+     · 家乡：spread 大 —— 即战力，长板已经成型（14 级左右）
+     · 青训：spread 小 —— 均衡底子，靠后天练
+     · 天才：spread 大，但均值低 —— 长板只是"比同龄人强"，绝对值仍低于家乡 */
+  const spread = origin==='genius'?0.58 : origin==='hometown'?0.46 : 0.22;
   const mult={tech:1,mind:1,body:1};
   const others=['tech','mind','body'].filter(d=>d!==special);
-  if(origin==='genius'){
-    mult[special]=1.45;
-    const a=rnd();
-    mult[others[0]]=1.05-a*0.12;      /* 0.93~1.05 */
-    mult[others[1]]=0.88+a*0.06;      /* 0.88~0.94 */
-  }else if(origin==='hometown'){
-    mult[special]=1.32;
-    mult[others[0]]=0.94+rnd()*0.12;  /* 0.94~1.06 */
-    mult[others[1]]=0.94+rnd()*0.12;
-  }else{
-    mult[special]=1.22;
-    mult[others[0]]=1.0;
-    mult[others[1]]=1.0;
-  }
+  mult[special]=1+spread;
+  /* 弱线不要压太狠：主场球员/天才也要能踢满一场比赛 */
+  mult[others[0]]=1-spread*(0.28+rnd()*0.10);
+  mult[others[1]]=1-spread*(0.40+rnd()*0.10);
 
   const vAvg=targetCA/15;
   const attr={};
@@ -387,6 +381,24 @@ function genAttrByCA(skel){
     const f=targetCA/ca1;
     keys.forEach(k=>{ attr[k]=clamp(attr[k]*f,VMIN,VMAX); });
   }
+  /* 个体差异：一个「天赋位」高一截，一个「短板位」低一截，
+     让人物一眼有辨识度；但短板有下限——18 岁的职业球员不会弱到没法踢球 */
+  const floor=Math.max(3,Math.round(vAvg*0.55));
+  keys.forEach(k=>{
+    const line=ATTR_DOMAIN[k]||'tech';
+    if(line!==special) attr[k]=Math.max(attr[k],floor);
+  });
+  const byLine=keys.filter(k=>(ATTR_DOMAIN[k]||'tech')===special);
+  if(byLine.length){
+    const spike=byLine[ri(0,byLine.length-1)];
+    attr[spike]=clamp(attr[spike]+2,VMIN,VMAX);
+    const weakPool=keys.filter(k=>k!==spike && (ATTR_DOMAIN[k]||'tech')!==special);
+    if(weakPool.length){
+      const dip=weakPool[ri(0,weakPool.length-1)];
+      attr[dip]=clamp(attr[dip]-1,floor,VMAX);
+    }
+  }
+
   /* 取整 + 微调，让 CA 尽量贴近目标（差值 ≤1） */
   keys.forEach(k=>{ attr[k]=Math.round(attr[k]); });
   let diff=targetCA-caOf();
