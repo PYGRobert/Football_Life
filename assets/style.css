@@ -763,3 +763,12 @@ body{
   border:2px solid var(--ink);border-radius:7px;padding:0 5px}
 .report-empty{font-size:12px;color:var(--muted);line-height:1.6;font-weight:600;
   background:#fff;border:2px dashed rgba(27,27,47,.25);border-radius:11px;padding:12px;text-align:center}
+
+/* 创建向导：选项上的「特点标签」 */
+.opt-box{position:relative}
+.opt-tag{font-style:normal;font-size:9px;font-weight:900;letter-spacing:1px;
+  margin-left:6px;padding:1px 5px;border-radius:6px;
+  background:rgba(27,27,47,.18);color:inherit;vertical-align:1.5px}
+.opt-box.active .opt-tag{background:var(--ink);color:var(--sun)}
+.origin-desc p{font-size:12.5px;line-height:1.65;font-weight:600}
+.origin-desc p b{color:var(--pop-d);font-weight:900}   /* 白底上不能用亮黄，对比度不够 */

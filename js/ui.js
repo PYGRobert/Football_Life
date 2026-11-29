@@ -193,7 +193,7 @@ function renderWizard(){
 function renderOriginList(){
   const list=$('#origin-list');
   list.innerHTML=ORIGIN_OPTIONS.map(o=>
-    `<button class="opt-box${o.id===wiz.origin?' active':''}" data-id="${o.id}">${o.name}</button>`).join('');
+    `<button class="opt-box${o.id===wiz.origin?' active':''}" data-id="${o.id}">${o.name}${o.tag?`<em class="opt-tag">${o.tag}</em>`:''}</button>`).join('');
   const sel=ORIGIN_OPTIONS.find(o=>o.id===wiz.origin);
   $('#origin-desc').innerHTML=sel
     ?`<b class="od-name">${sel.name}</b><p>${sel.desc}</p>`
@@ -203,7 +203,7 @@ function renderOriginList(){
 function renderTraitList(){
   const list=$('#trait-list');
   list.innerHTML=TRAIT_OPTIONS.map(t=>
-    `<button class="opt-box${t.id===wiz.trait?' active':''}" data-id="${t.id}">${t.name}</button>`).join('');
+    `<button class="opt-box${t.id===wiz.trait?' active':''}" data-id="${t.id}">${t.name}${t.tag?`<em class="opt-tag">${t.tag}</em>`:''}</button>`).join('');
   const sel=TRAIT_OPTIONS.find(t=>t.id===wiz.trait);
   $('#trait-desc').innerHTML=sel
     ?`<b class="od-name">${sel.name}</b><p>${sel.desc}</p>`
