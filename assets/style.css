@@ -838,3 +838,15 @@ body{
   font-size:12.5px;line-height:1.6;font-weight:800;color:var(--ink);
   animation:newsPop .45s cubic-bezier(.2,1.6,.4,1) both}
 @keyframes newsPop{0%{opacity:0;transform:scale(.86)}100%{opacity:1;transform:scale(1)}}
+
+/* 转会新闻卡：官方 / 主教练 / 球迷 / 球员四段口吻 */
+.osc-news{text-align:left}
+.on-kicker{font-size:9px;font-weight:900;letter-spacing:3px;color:rgba(27,27,47,.55);margin-bottom:3px}
+.on-title{font-size:15px;font-weight:900;line-height:1.3;margin-bottom:2px}
+.on-sub{font-size:10.5px;font-weight:700;color:rgba(27,27,47,.6);margin-bottom:8px}
+.on-body{display:flex;flex-direction:column;gap:6px}
+.on-line{font-size:11.5px;line-height:1.55;font-weight:600;color:var(--ink);
+  padding-left:8px;border-left:2px solid rgba(27,27,47,.25)}
+.on-line b{display:block;font-size:9.5px;font-weight:900;letter-spacing:1px;
+  color:rgba(27,27,47,.6);margin-bottom:1px}
+.on-line span{display:block}

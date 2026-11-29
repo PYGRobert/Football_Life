@@ -1576,6 +1576,61 @@ function genSellOffers(G_){
   }
 }
 
+/* ============================================================
+   转会新闻：官方通告 + 主教练 + 球迷 + 球员本人
+   ------------------------------------------------------------
+   同一条转会，说法取决于「你是升是降」：
+   往上走 → 教练夸、球迷期待；平级/下放 → 教练留余地、球迷质疑。
+   ============================================================ */
+const NEWS_LINES={
+  up:{
+    coach:['他的能力和态度我们都考察过，正是这套阵容缺的一环。','我们等了很久才等到他，接下来的比赛会看到原因。','竞争会更激烈，这对球队是好事。'],
+    fans:['终于签了个能踢球的！','这笔签约值，至少比上赛季那些强。','看过他的比赛，期待值拉满。','别又是水货就好……不过这次感觉靠谱。']
+  },
+  flat:{
+    coach:['他会得到机会，但位置得靠自己抢。','我们需要更多选择，他带来了其中一种。','先融入，再谈其他。'],
+    fans:['不认识，先看看再说。','补个深度而已吧。','希望别是来养老的。','训练里先拿出点东西来。']
+  },
+  down:{
+    coach:['他的经验能帮到更衣室里的年轻人。','我们需要有人立刻做出贡献。','先站稳脚跟，别急着证明什么。'],
+    fans:['怎么来了这么个？','是不是没别的地方去了。','能踢就行，别拖后腿。','给他十场时间看看。']
+  }
+};
+
+function buildTransferNews(o, mode){
+  const club=o.club, tier=tierName(o.tier);
+  const oldTier=G.clubTier;
+  const dir = o.kind==='loan' ? 'flat'
+    : o.kind==='return' ? 'flat'
+    : o.tier<oldTier ? 'up' : o.tier>oldTier ? 'down' : 'flat';
+  const pool=NEWS_LINES[dir];
+  const who=G.name;
+  const lines=[];
+
+  if(o.kind==='loan'){
+    lines.push({who:'俱乐部官方', text:`${who}以租借形式加盟${club}，租期至赛季结束。`});
+    lines.push({who:'主教练', text:pick(['他需要稳定的出场时间，这里能给他。','我们先看他能不能适应这个级别。','租借对三方都好，剩下的看他。'])});
+    lines.push({who:'球迷', text:pick(['租来的，能有多大心思？','先踢出来再说吧。','希望他别只是来镀金。'])});
+    lines.push({who:who, text:pick(['我想踢球，这就够了。','谢谢信任，我会用表现说话。'])});
+  }else if(o.kind==='return'){
+    lines.push({who:'俱乐部官方', text:`${who}结束租借，回归${club}。`});
+    lines.push({who:'主教练', text:pick(['他在外面证明了自己，现在轮到我们看看。','回来就得按这里的标准来。','我们会给他机会，但要自己抓住。'])});
+    lines.push({who:'球迷', text:pick(['自家孩子回来了。','希望这次别再被租出去。','先看看训练状态。'])});
+    lines.push({who:who, text:pick(['回家的感觉很好。','我准备好了。'])});
+  }else{
+    lines.push({who:'俱乐部官方', text:`${club}正式宣布签下${who}，合同 ${o.years} 年，周薪 ￥${o.salary} 万。`});
+    lines.push({who:'主教练', text:pick(pool.coach)});
+    lines.push({who:'球迷', text:pick(pool.fans)});
+    lines.push({who:who, text:pick(['很高兴来到这里，我迫不及待想上场。','这是一家有大志向的俱乐部，我想成为其中一部分。','我会用进球/助攻回报这份信任。'])});
+  }
+  return {
+    kicker:o.kind==='loan'?'租借快讯':o.kind==='return'?'归队快讯':'转会快讯',
+    title:`${who}${o.kind==='loan'?'租借加盟':o.kind==='return'?'回归':'加盟'}${club}`,
+    sub:`${tier} · 定位 ${o.role||'—'}${o.fee?` · 转会费 ￥${o.fee} 万`:''}`,
+    lines
+  };
+}
+
 function acceptOffer(idx){
   const o=G.offers[idx]; if(!o) return;
   const oldTier=G.clubTier;

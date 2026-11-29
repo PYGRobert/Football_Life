@@ -747,7 +747,16 @@ async function playOffseasonCine(){
   /* 生成新闻：有转会就写转会，否则写留队 */
   const moved=G.lastTransferNews||null;
   news.style.display='block';
-  news.textContent=moved||`${G.name} 与 ${clubName(G.clubTier,G.clubIdx)} 完成续约，继续留在${tierName(G.clubTier)}。`;
+  if(moved && typeof moved==='object'){
+    news.innerHTML=`
+      <div class="on-kicker">${moved.kicker}</div>
+      <div class="on-title">${moved.title}</div>
+      <div class="on-sub">${moved.sub}</div>
+      <div class="on-body">${moved.lines.map(l=>
+        `<div class="on-line"><b>${l.who}</b><span>${l.text}</span></div>`).join('')}</div>`;
+  }else{
+    news.textContent=moved||`${G.name} 与 ${clubName(G.clubTier,G.clubIdx)} 完成续约，继续留在${tierName(G.clubTier)}。`;
+  }
   await wait(1500);
   if(token!==trainCineToken.n) return;
   layer.classList.remove('show');
@@ -788,11 +797,7 @@ function showOffers(opts){
     b.onclick=()=>{
       acceptOffer(i);
       $('#offer-layer').classList.remove('show');
-      G.lastTransferNews = o.kind==='loan'
-        ? `【转会快讯】${G.name} 以租借形式加盟 ${o.club}，征战${tierName(o.tier)}。`
-        : o.kind==='return'
-          ? `【转会快讯】${G.name} 结束租借，回归母队 ${o.club}。`
-          : `【转会快讯】${G.name} 转会加盟 ${o.club}，合同 ${o.years} 年，定位 ${o.role}。`;
+      G.lastTransferNews = buildTransferNews(o);
       if($('#offseason') && $('#offseason').classList.contains('active')) renderOffseason();
       toast(o.kind==='loan'?`你租借加盟 ${o.club}！`:`你转会至 ${o.club}！`);
       syncSeason();               /* 更换俱乐部 → 按新联赛重排赛程 */
