@@ -1206,8 +1206,39 @@ function simMatch(G_, opp, isHome){
   if(!isFinite(rating)) rating=startRating;
   const win=score[0]>score[1], draw=score[0]===score[1];
   rating+=resultRatingAdj(score[0],score[1]);
+
+  /* ------------------------------------------------------------
+     决定性表现加成
+     普通发挥的细碎加减不再拉开差距，真正让评分跳起来的应该是
+     「你改变了比赛」：帽子戏法、制胜球、连续助攻、关键防守。
+     ------------------------------------------------------------ */
+  const bonus=[];
+  const addBonus=(v,label)=>{ if(v){ rating+=v; bonus.push({v,label}); } };
+
+  /* 进球：第 2 球开始加速，帽子戏法额外奖励 */
+  if(goals>=3) addBonus(0.55,'帽子戏法');
+  else if(goals===2) addBonus(0.22,'梅开二度');
+
+  /* 制胜球：赢球且只赢一个，且进球参与了比分 */
+  if(win && score[0]-score[1]===1 && goals>0){
+    addBonus(score[0]===1?0.55:0.32, score[0]===1?'一球定胜负':'打进制胜球');
+  }
+  /* 落后时扳平/反超（用进球数粗判：球队进球里有你的份且最终没输） */
+  if(!win && draw && goals>0) addBonus(0.18,'扳平比分');
+
+  /* 助攻：多助攻是组织核心的标志 */
+  if(assists>=2) addBonus(0.28,'两次助攻');
+  else if(assists===1 && (goals===0)) addBonus(0.10,'送出助攻');
+
+  /* 关键防守：后卫/后腰的价值不在数据栏里 */
+  if(tackles>=5) addBonus(0.26,'多次关键防守');
+  else if(tackles>=3) addBonus(0.12,'关键防守');
+
+  /* 普通发挥略微压一点：避免「什么都做了一点」也能到 7 分 */
+  rating -= 0.18;
+
   rating=clamp(Math.round(rating*10)/10,RR.min||4.5,10);
-  const motm=rating>=8.2 && rnd()<0.6;
+  const motm=rating>=8.4 && rnd()<0.65;
 
   beats.push({
     type:'fulltime',minute:90,score:[score[0],score[1]],rating,motm,
@@ -1218,7 +1249,7 @@ function simMatch(G_, opp, isHome){
     played:true,starter,benchOn,onMinute:startMin,goals,assists,keyPasses,saves,tackles,
     rating,motm,startRating,score,win,draw,opp,isHome,
     rawCA,effCA,fitBefore,fitAfter:fit,fitCost:Math.max(0,Math.round(fitBefore-fit)),
-    minutes,subbed,subMinute,roleId:plan.roleId,beats
+    minutes,subbed,subMinute,roleId:plan.roleId,beats,bonus
   };
 }
 function onMinuteText(m){ return m; }

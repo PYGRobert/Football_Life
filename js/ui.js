@@ -1483,7 +1483,11 @@ async function renderBeat(b,token){
       <div class="scene-text">${b.text}</div>
       <div class="waiting"><i></i><i></i><i></i></div>
     </div>`);
-    await wait(1100);
+    /* 进球要有「回神」的时间：比分变化先落地，再继续下一分钟 */
+    await wait(700);
+    if(token!==matchToken) return;
+    setHud(b.minute,b.score,(typeof b.rating==='number')?b.rating:null);
+    await wait(900);
   } else if(b.type==='scene'){
     /* 非关键时刻不报时间：文字逐字错峰波动，代替一块静止的文本 */
     setHud(null,null,null);
@@ -1525,7 +1529,7 @@ async function renderBeat(b,token){
         <div class="km-outcome-slot"></div>
       </div>
     </div>`);
-    await wait(1250);            /* 先让玩家看清发生了什么 */
+    await wait(900);             /* 铺垫不用太长，够读完一句就够 */
     if(token!==matchToken) return;
 
     const km=$('#km');
@@ -1542,7 +1546,7 @@ async function renderBeat(b,token){
     }
     setHud(b.minute,b.score,b.rating);
     /* 结果至少停留 1.8 秒，进球 2.3 秒，读得完 */
-    await wait(b.highlight==='goal'||b.highlight==='assist'?2300:1800);
+    await wait(b.highlight==='goal'||b.highlight==='assist'?1900:1500);
   }
 }
 
