@@ -765,7 +765,7 @@ function conversionProb(keys_, weights){
     sum += wt;
   });
   const mean = sum ? v/sum : 10;
-  return clamp(0.12+(mean-8)*0.030,0.07,0.48);
+  return clamp(0.19+(mean-8)*0.022,0.09,0.50);
 }
 
 /* ---------- 单场仿真 ----------
@@ -963,7 +963,7 @@ function simMatch(G_, opp, isHome){
          · 射门：按位置加权（前锋 ×4 / 中场 ×2 / 后卫 ×1），否则前锋一场只有 0.3 次射门
          · 定位球：中等权重
          · 点球：极低权重（真实比赛约 1/20 场一次，不该成为常规戏码） */
-      const shotBias={前锋:9,中场:2,后卫:1}[G_.position]||1;
+      const shotBias={前锋:9,中场:3.5,后卫:1}[G_.position]||1;
       const passBias={前锋:2.4,中场:3.0,后卫:1.6}[G_.position]||1;
       const evWeight=(t,e)=>{
         if(t==='shot') return shotBias;
@@ -1438,8 +1438,17 @@ function advanceSeason(){
       G_.clubTier++; seasonSummary.relegated=true;
     }
   }
-  /* 换级别后要重新选一支同级别的球队（取中下游，避免凭空变成豪门） */
-  if(G_.clubIdx>19 || G_.clubIdx<0) G_.clubIdx=0;
+  /* 升降级后：换成新级别里一支定位相近的球队
+     （升班马落在下游、降级队落在上游，符合真实处境） */
+  if(seasonSummary.promoted){
+    G_.clubIdx=ri(14,19);
+  }else if(seasonSummary.relegated){
+    G_.clubIdx=ri(0,5);
+  }
+  G_.clubIdx=clamp(G_.clubIdx,0,19);
+  /* 新赛季重建联赛：不重建的话积分榜会一直停在上赛季 */
+  G_.league=createLeague(G_.clubTier, G_.clubIdx);
+  seasonSummary.newClub=clubName(G_.clubTier,G_.clubIdx);
 
   G_.age++; G_.season++;
   /* 新赛季联赛平均水平 ±20% 随机波动 */

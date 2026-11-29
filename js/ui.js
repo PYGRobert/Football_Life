@@ -530,6 +530,7 @@ function endSeason(){
   startSeason();
   G.offers=pendingOffers;
   saveGame();
+  offseasonPending=true;
   showSeasonReport(s,unl,pendingOffers);
   renderAll();
 }
@@ -747,6 +748,11 @@ async function playOffseasonCine(){
   /* 生成新闻：有转会就写转会，否则写留队 */
   const moved=G.lastTransferNews||null;
   news.style.display='block';
+  const goBtn=document.createElement('button');
+  goBtn.className='btn primary';
+  goBtn.id='btn-newseason';
+  goBtn.style.cssText='margin-top:12px;width:100%';
+  goBtn.textContent='进入新赛季';
   if(moved && typeof moved==='object'){
     news.innerHTML=`
       <div class="on-kicker">${moved.kicker}</div>
@@ -757,11 +763,19 @@ async function playOffseasonCine(){
   }else{
     news.textContent=moved||`${G.name} 与 ${clubName(G.clubTier,G.clubIdx)} 完成续约，继续留在${tierName(G.clubTier)}。`;
   }
-  await wait(1500);
-  if(token!==trainCineToken.n) return;
-  layer.classList.remove('show');
-  switchScreen('main');
-  renderAll(); saveGame();
+  /* 不再自动跳转：把「进入新赛季」交给玩家点，节奏由他控制 */
+  news.appendChild(goBtn);
+  goBtn.onclick=()=>{
+    if(token!==trainCineToken.n) return;
+    layer.classList.remove('show');
+    offseasonPending=false;
+    switchScreen('main');
+    renderAll();
+    /* 新赛季开始，这时才允许教练沟通 */
+    setTimeout(()=>{ ensureCoach(); },260);
+    saveGame();
+  };
+  news.scrollIntoView && news.scrollIntoView({block:'nearest'});
 }
 
 /* ---------- 转会 / 求购 / 出售·租借 报价 ---------- */
@@ -1111,8 +1125,13 @@ function renderCoachUI(){
   $('#coach-layer').classList.add('show');
 }
 /* 进入主界面/每次渲染时检查是否需要教练沟通 */
+let offseasonPending=false;   /* 赛季结算 → 休赛期 → 进入新赛季 期间为 true */
 function ensureCoach(){
   if(!G||G.retired) return false;
+  /* 结算与休赛期期间不弹教练：沟通要等新赛季真正开始 */
+  if(offseasonPending) return false;
+  const os=$('#offseason');
+  if(os && os.classList.contains('active')) return false;
   if($('#coach-layer').classList.contains('show')) return true;
   if(coachNeeded()){ openCoachTalk(); renderCoachUI(); return true; }
   return false;
