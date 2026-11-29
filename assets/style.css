@@ -850,3 +850,28 @@ body{
 .on-line b{display:block;font-size:9.5px;font-weight:900;letter-spacing:1px;
   color:rgba(27,27,47,.6);margin-bottom:1px}
 .on-line span{display:block}
+
+/* ---------- 向导：三条线教学 ---------- */
+.wiz-split{display:flex;gap:10px;align-items:flex-start}
+.wiz-split .origin-list{flex:0 0 34%}
+.wiz-sub{font-size:11px;color:rgba(255,255,255,.7);text-align:center;margin:-4px 0 10px;font-weight:600}
+
+/* 确认页标题行 + 重新生成 */
+.wiz-title-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.wiz-title-row .wiz-title{margin:0}
+#btn-reroll{background:var(--sun);color:var(--ink);font-size:11px;padding:5px 10px;white-space:nowrap}
+
+/* ---------- 赛季开始 · 处境介绍 ---------- */
+.intro-panel{max-width:380px}
+.intro-body{padding:20px 18px}
+.it-kicker{font-size:10px;letter-spacing:3px;font-weight:900;color:var(--muted);text-align:center}
+.it-club{font-size:24px;font-weight:900;letter-spacing:2px;text-align:center;margin:6px 0 2px}
+.it-tier{font-size:11px;font-weight:800;letter-spacing:2px;color:var(--pop-d);text-align:center;margin-bottom:14px}
+.it-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.it-cell{background:#fff;border:2.5px solid var(--ink);border-radius:12px;
+  padding:10px 8px;text-align:center;box-shadow:3px 3px 0 var(--ink)}
+.it-cell span{display:block;font-size:10px;font-weight:800;color:var(--muted);letter-spacing:1px}
+.it-cell b{display:block;font-size:15px;font-weight:900;margin-top:3px}
+.it-note{font-size:11.5px;line-height:1.6;font-weight:600;color:var(--ink);
+  background:var(--bg);border:2px dashed rgba(27,27,47,.2);border-radius:11px;
+  padding:10px;margin:12px 0 0}

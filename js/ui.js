@@ -75,6 +75,8 @@ function bindPanels(){
   $$('.panel-close').forEach(b=>{ b.onclick=()=>closePanel(b.dataset.close); });
   $('#btn-achv').onclick=()=>openPanel('ov-achv');
   const rpOk=$('#rp-ok'); if(rpOk) rpOk.onclick=()=>closeMonthReport();
+  const reroll=$('#btn-reroll');
+  if(reroll) reroll.onclick=()=>{ renderConfirm(); toast('已重新生成属性'); };
   const lgBtn=$('#btn-league-full'); if(lgBtn) lgBtn.onclick=()=>openPanel('ov-league');
   $$('.overlay').forEach(ov=>{
     ov.addEventListener('click',e=>{
@@ -101,8 +103,18 @@ function closePanel(id){ const el=$('#'+id); if(el) el.classList.remove('show');
    角色创建向导：封面（姓名）→ 位置 → 出身 → 特点 → 确认生成
    ============================================================ */
 const wiz={step:0,pos:null,origin:null,trait:null};
-const WIZ_PAGES=['wp-pos','wp-origin','wp-trait','wp-confirm'];
-const STEP_LABELS=['选择位置','选择出身','选择特点','确认生成'];
+const WIZ_PAGES=['wp-pos','wp-origin','wp-lines','wp-trait','wp-confirm'];
+const STEP_LABELS=['选择位置','选择出身','认识三条线','选择特点','确认生成'];
+
+/* 三条线的教学文案：说清「这条线在场上管什么」 */
+const LINE_GUIDE=[
+  {id:'tech', name:'技术', tag:'脚下',
+   desc:'管<b>处理球的质量</b>：传球能不能到位、射门准不准、任意球有没有威胁。<br>技术高的人失误少，但它不能替你跑、也不能替你抢。'},
+  {id:'body', name:'身体', tag:'跑动',
+   desc:'管<b>能不能撑住比赛</b>：速度决定摆脱，耐力决定能踢多久，力量和弹跳决定对抗。<br>体能不足的人，70 分钟后就从场上消失。'},
+  {id:'mind', name:'精神', tag:'判断',
+   desc:'管<b>关键时刻的选择</b>：跑位、决断、冷静、视野。<br>数值低的人机会来了会犹豫，点球和单刀最容易砸在这上面。'}
+];
 
 /* 读取玩家输入的名字（留空则由 newGame 随机生成） */
 function readName(){
@@ -172,6 +184,7 @@ function bindCreate(){
       startSeason();
       switchScreen('main');
       renderAll();
+      setTimeout(()=>showSeasonIntro(),220);
       const slot=emptySlot();
       if(slot!=null){
         G.saveSlot=slot; saveGame(slot);
@@ -200,7 +213,8 @@ function renderWizard(){
   $('#wiz-back').textContent=wiz.step===0?'返回封面':'上一步';
 
   if(wiz.step===1) renderOriginList();
-  if(wiz.step===2) renderTraitList();
+  if(wiz.step===2) renderLineGuide();
+  if(wiz.step===3) renderTraitList();
   if(wiz.step===3) renderConfirm();
 }
 
@@ -212,6 +226,18 @@ function renderOriginList(){
   $('#origin-desc').innerHTML=sel
     ?`<b class="od-name">${sel.name}${sel.tag?`<em class="od-tag">${sel.tag}</em>`:''}</b><p>${sel.desc}</p>`
     :'<p class="muted-light">在左侧选择一个出身，这里会显示详细说明。</p>';
+}
+
+function renderLineGuide(){
+  const list=$('#line-list'); if(!list) return;
+  if(!wiz.guide) wiz.guide='tech';
+  list.innerHTML=LINE_GUIDE.map(g=>
+    `<button class="opt-box${g.id===wiz.guide?' active':''}" data-line="${g.id}">${g.name}</button>`).join('');
+  list.querySelectorAll('[data-line]').forEach(b=>{
+    b.onclick=()=>{ wiz.guide=b.dataset.line; renderLineGuide(); };
+  });
+  const sel=LINE_GUIDE.find(g=>g.id===wiz.guide);
+  $('#line-desc').innerHTML=`<b class="od-name">${sel.name}<em class="od-tag">${sel.tag}</em></b><p>${sel.desc}</p>`;
 }
 
 function renderTraitList(){
@@ -243,7 +269,7 @@ function renderConfirm(){
           <span class="cf-attr">${ATTR_LABEL[k]} <b>${preview.attr[k]}</b></span>`).join('')}
         </div>
       </div>`).join('')}
-    <p class="cf-note">属性已生成 · 点击「进入游戏」正式开始（以本页属性为准，不再重新随机）</p>`;
+`;
 }
 
 /* ---------- 存档槽 ---------- */
@@ -627,6 +653,29 @@ function showRetire(baseLines){
   $('#btn-again').style.display='block';
 }
 
+/* ---------- 赛季开始：处境介绍 ---------- */
+function showSeasonIntro(){
+  if(!G) return;
+  if(G.introSeason===G.season) return;   /* 本赛季已经看过 */
+  G.introSeason=G.season;
+  const band={title:'争冠',upper:'中上游',safe:'中游',releg:'保级'}[bandOf(G.clubTier,G.clubIdx)]||'中游';
+  const bandNote={
+    title:'俱乐部目标是冠军，容错率很低——踢不好就会被换掉。',
+    upper:'球队想往上冲，你的表现会被拿来和竞争对手比。',
+    safe:'中游球队，稳定发挥就能保住位置。',
+    releg:'保级压力大，教练更需要能立刻上场的人。'
+  }[band]||'';
+  $('#it-kicker').textContent=`第 ${G.season} 赛季 · ${G.age} 岁`;
+  $('#it-club').textContent=clubName(G.clubTier,G.clubIdx);
+  $('#it-tier').textContent=tierName(G.clubTier);
+  $('#it-band').textContent=band;
+  $('#it-role').textContent=ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:'—';
+  $('#it-note').textContent=bandNote;
+  $('#ov-intro').classList.add('show');
+  const ok=$('#btn-intro-ok');
+  if(ok) ok.onclick=()=>{ $('#ov-intro').classList.remove('show'); saveGame(); };
+}
+
 /* ============================================================
    休赛期：当前合同 / 购买报价 / 租借意愿 / 退役
    ============================================================ */
@@ -771,8 +820,9 @@ async function playOffseasonCine(){
     offseasonPending=false;
     switchScreen('main');
     renderAll();
-    /* 新赛季开始，这时才允许教练沟通 */
-    setTimeout(()=>{ ensureCoach(); },260);
+    /* 先介绍处境，再谈定位 */
+    setTimeout(()=>{ showSeasonIntro(); },220);
+    setTimeout(()=>{ ensureCoach(); },520);
     saveGame();
   };
   news.scrollIntoView && news.scrollIntoView({block:'nearest'});
