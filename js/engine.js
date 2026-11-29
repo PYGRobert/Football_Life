@@ -754,11 +754,13 @@ function simMatch(G_, opp, isHome){
      · 首发：全部参与
      · 有用一员：下半场第一个关键节点登场（不是固定分钟）
      这样「替补登场」和「换人」用的是同一套时间轴，不会出现 40 分钟上场这种矛盾 */
-  const setA=new Set(); while(setA.size<5) setA.add(ri(4,44));
+  /* 关键点数量按联赛级别递减：顶级联赛节奏紧、戏份多，低级别比赛零碎、关键时刻少 */
+  const nodesPerHalf=KEY_NODES_BY_TIER[tier]||5;
+  const setA=new Set(); while(setA.size<nodesPerHalf) setA.add(ri(4,44));
   /* 下半场的第一个关键点固定在 47~52 分钟：替补登场不能拖到 60 分钟之后，
      否则「下半场第一个关键节点」这个承诺就变得没意义 */
   const setB=new Set(); setB.add(ri(47,52));
-  while(setB.size<5) setB.add(ri(53,89));
+  while(setB.size<nodesPerHalf) setB.add(ri(53,89));
   const allKeyTimes=[...Array.from(setA),...Array.from(setB)].sort((a,b)=>a-b);
   let startMin=0, keyTimes=allKeyTimes;
   if(benchOn){

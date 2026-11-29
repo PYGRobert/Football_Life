@@ -595,15 +595,9 @@ body{
 /* ---------- 非关键时刻：呼吸感动画 ---------- */
 .scene-stage{animation:sceneFade .5s ease-out both}
 @keyframes sceneFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-/* 逐字波动：每个字有自己的延迟，合起来是一条从前往后的波浪 */
-.scene-text.wave{max-width:340px;display:block}
-.scene-text.wave span{display:inline-block;animation:waveText 2.1s ease-in-out infinite;
-  will-change:transform}
-@keyframes waveText{
-  0%,100%{transform:translateY(0) rotate(0);opacity:.82}
-  35%{transform:translateY(-5px) rotate(-1deg);opacity:1}
-  65%{transform:translateY(2px) rotate(.5deg);opacity:.9}
-}
+/* 非关键时刻：整体淡入后静止，不逐字跳动（波动会干扰阅读） */
+.scene-text{max-width:340px;animation:sceneIn .45s ease-out both}
+@keyframes sceneIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 
 /* 进球 / 换人 / 替补登场：与关键时刻同一套时间样式，只是尺寸略收，
    让「事件」和「关键点」在视觉上属于同一族。 */

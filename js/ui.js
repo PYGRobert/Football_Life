@@ -1186,9 +1186,9 @@ async function renderBeat(b,token){
     /* 非关键时刻不报时间：文字逐字错峰波动，代替一块静止的文本 */
     setHud(null,null,null);
     stage(`<div class="stage center scene-stage">
-      <div class="scene-text wave">${waveText(b.text)}</div>
+      <div class="scene-text">${b.text}</div>
     </div>`);
-    await wait(1700);
+    await wait(1500);
   } else if(b.type==='halftime'){
     setHud(45,b.score,b.rating);
     stage(`<div class="stage center">
@@ -1223,7 +1223,7 @@ async function renderBeat(b,token){
         <div class="km-outcome-slot"></div>
       </div>
     </div>`);
-    await wait(750);
+    await wait(1250);            /* 先让玩家看清发生了什么 */
     if(token!==matchToken) return;
 
     const km=$('#km');
@@ -1239,7 +1239,8 @@ async function renderBeat(b,token){
       km.classList.add('flash-'+b.highlight);
     }
     setHud(b.minute,b.score,b.rating);
-    await wait(b.highlight==='goal'||b.highlight==='assist'?1200:900);
+    /* 结果至少停留 1.8 秒，进球 2.3 秒，读得完 */
+    await wait(b.highlight==='goal'||b.highlight==='assist'?2300:1800);
   }
 }
 
