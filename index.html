@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=1795968662">
+<link rel="stylesheet" href="assets/style.css?v=1795969272">
 </head>
 <body>
 
@@ -123,6 +123,12 @@
         <div class="t-main small" id="m-data-main">—</div>
         <div class="t-sub" id="m-data-sub">—</div>
         <div class="t-foot" id="m-data-foot">—</div>
+      </button>
+      <button class="tile t-impact" data-panel="ov-impact">
+        <div class="t-head"><span class="t-name">个人影响</span><span class="t-more">详情 ›</span></div>
+        <div class="t-main" id="tile-impact-main">—</div>
+        <div class="t-sub" id="tile-impact-sub">—</div>
+        <div class="t-foot" id="tile-impact-foot">积分贡献</div>
       </button>
     </div>
   </div>
@@ -250,6 +256,26 @@
       <button class="btn small" id="btn-league-full" style="width:100%;margin:8px 0 4px">查看完整积分榜</button>
       <h3>最近比赛</h3>
       <div id="season-log"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 个人影响 ===== -->
+<div class="overlay" id="ov-impact">
+  <div class="panel">
+    <div class="panel-head"><span>个人影响</span><button class="panel-close" data-close="ov-impact">×</button></div>
+    <div class="panel-body">
+      <div class="impact-hero">
+        <div class="ih-num" id="ih-num">—</div>
+        <div class="ih-lab">本赛季为球队带来的积分</div>
+      </div>
+      <div class="impact-bar">
+        <div class="ib-track"><div class="ib-fill" id="ib-fill"></div></div>
+        <div class="ib-cap"><span id="ib-mine">—</span><span id="ib-total">—</span></div>
+      </div>
+      <p class="impact-note" id="impact-note">—</p>
+      <h3>最近 5 场</h3>
+      <div id="impact-log"></div>
     </div>
   </div>
 </div>
@@ -473,10 +499,10 @@
 
 
 <!-- 依赖顺序：配置数据 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=1795968662"></script>
-<script src="js/data.js?v=1795968662"></script>
-<script src="js/league.js?v=1795968662"></script>
-<script src="js/engine.js?v=1795968662"></script>
-<script src="js/ui.js?v=1795968662"></script>
+<script src="js/leagues.js?v=1795969272"></script>
+<script src="js/data.js?v=1795969272"></script>
+<script src="js/league.js?v=1795969272"></script>
+<script src="js/engine.js?v=1795969272"></script>
+<script src="js/ui.js?v=1795969272"></script>
 </body>
 </html>

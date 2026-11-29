@@ -94,6 +94,7 @@ function openPanel(id){
   else if(id==='ov-data') renderDataPanel();
   else if(id==='ov-career') renderCareer();
   else if(id==='ov-league') renderLeaguePanel();
+  else if(id==='ov-impact') renderImpactPanel();
   else if(id==='ov-achv') renderAchv();
   else if(id==='ov-status') renderStatusPanel();
 }
@@ -514,7 +515,7 @@ function playMatch(auto,note){
     round:roundNo, opp:fx.opp, home:fx.home,
     score:[m.score[0],m.score[1]], rating:m.rating,
     goals:m.goals, assists:m.assists, minutes:m.minutes,
-    subbed:m.subbed, motm:m.motm, played:m.played
+    subbed:m.subbed, motm:m.motm, played:m.played, impact:m.impact
   });
   if(G.matchLog.length>12) G.matchLog.shift();
   updateValue(G);
@@ -580,6 +581,8 @@ const REPORT_ROWS=[
   s=>({k:'助攻',     v:s.assists+' 次'}),
   s=>({k:'场均评分', v:s.avgRating?s.avgRating.toFixed(1):'—'}),
   s=>({k:'联赛排名', v:s.standing===1?'冠军！':(s.standing+' 名')}),
+  s=>({k:'个人影响', v:(s.impact>0?'+':'')+(s.impact||0).toFixed(1)+' 分'+
+      (s.teamPts?`（占全队 ${Math.round((s.impact||0)/s.teamPts*100)}%）`:'')}),
   s=>({k:'球队动向', v:s.loanReturn?'租借期满，回归 '+s.parentClub:
       s.loanExpired?'租借期满，待你决定去向（归队 / 续租 / 转会）':
         s.promoted?'升级成功！':s.relegated?'不幸降级…':'原地踏步'})
@@ -1006,6 +1009,17 @@ function renderTiles(){
   }else{
     $('#m-data-foot').textContent=`场均评分 ${avg?avg.toFixed(1):'—'}`;
   }
+
+  /* 个人影响方格 */
+  const iv=impactTotal(), tp=teamPts();
+  const im=$('#tile-impact-main'), isb=$('#tile-impact-sub'), iff=$('#tile-impact-foot');
+  if(im){
+    im.textContent=(iv>0?'+':'')+iv.toFixed(1);
+    im.className='t-main '+(iv>0.5?'up-txt':iv<-0.5?'down-txt':'');
+    const sh=tp>0?Math.round(iv/tp*100):0;
+    if(isb) isb.textContent=`占全队 ${sh>=0?'+':''}${sh}%`;
+    if(iff) iff.textContent=iv>4?'关键贡献 ›':iv>0?'稳定加分 ›':iv>-2?'影响有限 ›':'拖了后腿 ›';
+  }
 }
 
 /* 数据面板 */
@@ -1102,6 +1116,37 @@ function renderTrainUI(){
   btn.disabled=over||G.retired;
   btn.textContent=G.retired?'已退役':over?'本赛季已结束':(confirmed?'更新训练安排':'确认训练安排');
   $('#train-week').textContent=`第 ${Math.min(viewRound+1,fixtures.length||1)} 轮赛前 · ${confirmed?'已确认，可修改':'确认后点底部「继续」开练'}`;
+}
+
+/* ---------- 个人影响 ---------- */
+function impactTotal(){ return (G&&G.seasonStats&&G.seasonStats.impact)||0; }
+function teamPts(){ return G&&G.league?G.league.teams[G.clubIdx].pts:0; }
+
+function renderImpactPanel(){
+  const v=impactTotal(), tp=teamPts();
+  const share=tp>0?Math.max(-60,Math.min(100,Math.round(v/tp*100))):0;
+  $('#ih-num').textContent=(v>0?'+':'')+v.toFixed(1);
+  $('#ih-num').className='ih-num '+(v>0.5?'up':v<-0.5?'down':'flat');
+  $('#ib-mine').textContent=`你 ${share>=0?'+':''}${share}%`;
+  $('#ib-total').textContent=`全队 ${tp} 分`;
+  const w=Math.max(0,Math.min(100,Math.abs(share)));
+  const fill=$('#ib-fill');
+  fill.style.width=w+'%';
+  fill.className='ib-fill '+(v>=0?'up':'down');
+  const note = v>6?'球队的分数里有你很大一份，这个赛季你是关键人物。'
+    : v>2?'你在稳定地为球队加分，属于主力级别的贡献。'
+    : v>-2?'你的表现基本和球队持平，没有明显拉高也没有拖累。'
+    : '这个赛季你没能帮上球队，甚至拖了后腿。';
+  $('#impact-note').textContent=note;
+
+  const arr=(G.matchLog||[]).slice().reverse().slice(0,5);
+  $('#impact-log').innerHTML=arr.length?arr.map(h=>{
+    const imp=typeof h.impact==='number'?h.impact:(h.played===false?null:0);
+    if(imp===null) return `<div class="il-row"><span>第 ${h.round} 轮 · ${h.opp}</span><b class="muted">未登场</b></div>`;
+    const cls=imp>0.15?'up':imp<-0.15?'down':'flat';
+    return `<div class="il-row"><span>第 ${h.round} 轮 · ${h.home?'主':'客'} ${h.opp}</span>
+      <b class="${cls}">${imp>0?'+':''}${imp.toFixed(1)}</b></div>`;
+  }).join(''):'<div class="muted">本赛季还没有比赛记录</div>';
 }
 
 /* ---------- 积分榜 ---------- */

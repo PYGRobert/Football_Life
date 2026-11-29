@@ -1316,6 +1316,16 @@ function applyWeekResult(m, daysTrained){
   G.roundTrained=-1;
 
   /* 月度累计：训练天数与比赛数据，满 4 轮结算一次 */
+  /* 个人影响（积分贡献）：把「我到底帮球队多拿了多少分」量化。
+     · 评分部分：(评分 − 6.5) × 0.35 —— 踢得好正向，拖后腿负向
+     · 直接参与：每球 0.7 分、每助 0.4 分
+     量级与球队总积分（60~90 分）对齐，这样「占全队 X%」才有意义。 */
+  if(m && m.played){
+    const impact=(m.rating-6.5)*0.35 + (m.goals||0)*0.7 + (m.assists||0)*0.4;
+    G.seasonStats.impact=Math.round(((G.seasonStats.impact||0)+impact)*10)/10;
+    m.impact=Math.round(impact*10)/10;
+  }
+
   /* 联赛：玩家这场用真实比分，其余 9 场由模型模拟，积分榜随之更新 */
   if(G.league && m && typeof viewRound==='number'){
     const roundIdx=viewRound-1;
@@ -1469,6 +1479,8 @@ function advanceSeason(){
     seasonRating:G_.seasonStats.ratings.length?
       Math.round(G_.seasonStats.ratings.reduce((a,b)=>a+b,0)/G_.seasonStats.ratings.length*10)/10 : 0
   };
+  seasonSummary.impact=Math.round((G_.seasonStats.impact||0)*10)/10;
+  seasonSummary.teamPts=G_.league?G_.league.teams[G_.clubIdx].pts:0;
   G_.history.push(seasonSummary);
   /* 生涯数据已在每场比赛后同步（recordMatch），此处不再重复累加 */
   G_.careerStats.seasons=G_.history.length;
@@ -1527,7 +1539,7 @@ function advanceSeason(){
   G_.age++; G_.season++;
   /* 新赛季联赛平均水平 ±20% 随机波动 */
   G_.seasonMeanMul=0.97+rnd()*0.06;   /* 联赛水平小幅波动 ±3%（大幅波动会让星级乱跳） */
-  G_.seasonStats={apps:0,goals:0,assists:0,ratings:[],motm:0};
+  G_.seasonStats={apps:0,goals:0,assists:0,ratings:[],motm:0,impact:0};
   G_.fitness=fitMax(G_); G_.month=1; G_.roundTrained=-1;
   /* 新赛季：教练沟通重置，首个周期开始前会再次触发 */
   G_.coach=null; G_.coachCycle=-1;
@@ -2008,7 +2020,7 @@ function migrateSave(S){
     S.potential=clamp(Math.round(Math.max.apply(null,keys.map(k=>S.attr[k]))+2)*15,150,CA_CEIL);
   if(typeof S.roundTrained!=='number') S.roundTrained=-1;
   if(!Array.isArray(S.matchLog)) S.matchLog=[];
-  if(!S.seasonStats) S.seasonStats={apps:0,goals:0,assists:0,ratings:[],motm:0};
+  if(!S.seasonStats) S.seasonStats={apps:0,goals:0,assists:0,ratings:[],motm:0,impact:0};
   if(!S.careerStats) S.careerStats={apps:0,goals:0,assists:0,cleanSheets:0,motm:0,ratings:[],seasons:0};
   if(!Array.isArray(S.careerStats.ratings)) S.careerStats.ratings=[];
 

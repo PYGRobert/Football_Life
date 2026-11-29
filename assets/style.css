@@ -895,3 +895,25 @@ body{
 .lp-lead{font-size:17px;font-weight:900;letter-spacing:1px;color:var(--ink);margin:0 0 8px;line-height:1.4}
 
 .lp-desc{font-size:12.5px;line-height:1.85;font-weight:600;color:rgba(27,27,47,.78);margin:0}
+
+/* ---------- 个人影响 ---------- */
+.tile.t-impact{--tc:#7c5cff;--tct:#fff}
+.ih-num{font-size:38px;font-weight:900;line-height:1;letter-spacing:-1px;text-align:center}
+.ih-num.up{color:var(--grass-d)} .ih-num.down{color:var(--comic-red-d)} .ih-num.flat{color:var(--ink)}
+.ih-lab{font-size:10.5px;font-weight:800;letter-spacing:2px;color:var(--muted);text-align:center;margin-top:4px}
+.impact-bar{margin:14px 0 6px}
+.ib-track{height:14px;border:2.5px solid var(--ink);border-radius:8px;background:#fff;overflow:hidden}
+.ib-fill{height:100%;width:0;transition:width .5s cubic-bezier(.2,1.4,.4,1)}
+.ib-fill.up{background:var(--grass)} .ib-fill.down{background:var(--comic-red)}
+.ib-cap{display:flex;justify-content:space-between;font-size:10px;font-weight:800;color:var(--muted);margin-top:4px}
+.impact-note{font-size:12px;line-height:1.7;font-weight:700;background:var(--bg);
+  border:2px dashed rgba(27,27,47,.2);border-radius:11px;padding:10px;margin:8px 0 4px}
+.il-row{display:flex;justify-content:space-between;align-items:center;gap:8px;
+  padding:6px 2px;border-bottom:1px dashed rgba(27,27,47,.12);font-size:11.5px;font-weight:700}
+.il-row b{font-weight:900}
+.il-row b.up{color:var(--grass-d)} .il-row b.down{color:var(--comic-red-d)} .il-row b.flat{color:var(--muted)}
+.up-txt{color:var(--grass-d)} .down-txt{color:var(--comic-red-d)}
+
+/* 个人影响方格独占一行，避免 5 个格子错位 */
+.tiles .t-impact{grid-column:1 / -1}
+.tiles .t-impact .t-main{font-size:30px}
