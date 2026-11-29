@@ -789,6 +789,15 @@ function simMatch(G_, opp, isHome){
 
   const rawCA=calcCA(G_);
   const homeF=isHome?1.18:0.94;
+  /* 对手防守强度：来自真实联赛表（def 越小防守越好）。
+     没有联赛数据时退回 1.0（联赛平均），保证老存档不炸。 */
+  let oppDef=1.0, oppAtk=1.0;
+  if(G_ && G_.league && G_.league.teams){
+    const t=G_.league.teams.find(x=>x.name===opp);
+    if(t){ oppDef=t.def||1; oppAtk=t.atk||1; }
+  }
+  /* 难度系数：对强防守，处理球的成功率下降；对弱防守上升 */
+  const oppFactor=clamp(1-(1-oppDef)*0.55,0.70,1.22);
   const oppBase=0.55+(4-tier)*0.26;
   const lmCA=leagueCAMean(tier);
   const relCA=effCA-lmCA;
@@ -985,7 +994,8 @@ function simMatch(G_, opp, isHome){
       const chosen=lineKey?pickW(byLine[lineKey]):pickW(flat);
       const type=chosen.type;
       const ev=chosen.ev;
-      const p=eventSuccessProb(ev.need,isBig);
+      /* 面对强防守，处理球更难；面对漏勺防线，机会更多 */
+      const p=clamp(eventSuccessProb(ev.need,isBig)*oppFactor,0.05,0.97);
       const good=rnd()<p;
       let delta=0, outcome='', highlight='';
       const ruleKey=(G_.position==='前锋'&&isBig&&type==='shot')?'shot':type;
