@@ -670,17 +670,19 @@ function showSeasonIntro(){
   if(!G) return;
   if(G.introSeason===G.season) return;   /* 本赛季已经看过 */
   G.introSeason=G.season;
-  const band={title:'争冠',upper:'中上游',safe:'中游',releg:'保级'}[bandOf(G.clubTier,G.clubIdx)]||'中游';
+  /* 先拿英文档位 id，再分别取中文名和说明；不要先转中文再去查表 */
+  const bandId=bandOf(G.clubTier,G.clubIdx)||'safe';
+  const bandName={title:'争冠',upper:'中上游',safe:'中游',releg:'保级'}[bandId]||'中游';
   const bandNote={
     title:'俱乐部目标是冠军，容错率很低——踢不好就会被换掉。',
     upper:'球队想往上冲，你的表现会被拿来和竞争对手比。',
     safe:'中游球队，稳定发挥就能保住位置。',
     releg:'保级压力大，教练更需要能立刻上场的人。'
-  }[band]||'';
+  }[bandId]||'稳定发挥就有机会。';
   $('#it-kicker').textContent=`第 ${G.season} 赛季 · ${G.age} 岁`;
   $('#it-club').textContent=clubName(G.clubTier,G.clubIdx);
   $('#it-tier').textContent=tierName(G.clubTier);
-  $('#it-band').textContent=band;
+  $('#it-band').textContent=bandName;
   $('#it-role').textContent=ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:'—';
   $('#it-note').textContent=bandNote;
   $('#ov-intro').classList.add('show');
