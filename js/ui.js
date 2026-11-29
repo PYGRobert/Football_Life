@@ -101,16 +101,27 @@ const wiz={step:0,pos:null,origin:null,trait:null};
 const WIZ_PAGES=['wp-pos','wp-origin','wp-trait','wp-confirm'];
 const STEP_LABELS=['选择位置','选择出身','选择特点','确认生成'];
 
+/* 读取玩家输入的名字（留空则由 newGame 随机生成） */
+function readName(){
+  const el=$('#inp-name');
+  if(!el) return '';
+  return String(el.value||'').replace(/\s+/g,'').slice(0,8);
+}
+
 function bindCreate(){
   $('#btn-randname').onclick=()=>{
     $('#inp-name').value=pick(FIRST_NAMES)+pick(GIVEN_NAMES);
   };
   $('#btn-start').onclick=()=>{
-    $('#inp-name').value='';
-    wiz.step=0; wiz.pos=null; wiz.origin=null; wiz.trait=null;
+    /* 不要清空名字：玩家在封面上输入的名字要一路带到开档 */
+    wiz.step=0; wiz.pos=null; wiz.origin=null; wiz.trait=null; wiz.preview=null;
     switchScreen('create-wizard');
     renderWizard();
   };
+  /* 输入框回车直接进入向导 */
+  $('#inp-name').addEventListener('keydown',e=>{
+    if(e.key==='Enter'){ e.preventDefault(); $('#btn-start').click(); }
+  });
   $('#btn-load').onclick=()=>openSlotLayer('load');
   $('#btn-menu').onclick=returnToMenu;
 
@@ -143,7 +154,7 @@ function bindCreate(){
     if(wiz.step<WIZ_PAGES.length-1){ wiz.step++; renderWizard(); return; }
     /* 确认页点"进入游戏" → 真正开档 */
     try{
-      const name=$('#inp-name').value.trim();
+      const name=readName();
       /* 用确认页展示的那一份属性正式开档：玩家看到什么，就是什么 */
       if(wiz.preview){
         G=wiz.preview;
@@ -212,7 +223,7 @@ function renderTraitList(){
 
 function renderConfirm(){
   /* 确认页先据当前选择预生成一次属性（每次进入重新随机，最终开档再生成一次） */
-  const name=$('#inp-name').value.trim();
+  const name=readName();
   const preview=newGame(name,wiz.pos,wiz.origin,wiz.trait);
   wiz.preview=preview;          /* 确认页展示的这份属性就是最终开档的属性 */
   const groups=ATTR_GROUPS_BY_POS[preview.position]||ATTR_GROUPS_BY_POS['中场'];
