@@ -595,15 +595,9 @@ body{
 /* ---------- 非关键时刻：呼吸感动画 ---------- */
 .scene-stage{animation:sceneFade .5s ease-out both}
 @keyframes sceneFade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-/* 逐字波动：每个字有自己的延迟，合起来是一条从前往后的波浪 */
-.scene-text.wave{max-width:340px;display:block}
-.scene-text.wave span{display:inline-block;animation:waveText 2.1s ease-in-out infinite;
-  will-change:transform}
-@keyframes waveText{
-  0%,100%{transform:translateY(0) rotate(0);opacity:.82}
-  35%{transform:translateY(-5px) rotate(-1deg);opacity:1}
-  65%{transform:translateY(2px) rotate(.5deg);opacity:.9}
-}
+/* 非关键时刻：整体淡入后静止，不逐字跳动（波动会干扰阅读） */
+.scene-text{max-width:340px;animation:sceneIn .45s ease-out both}
+@keyframes sceneIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 
 /* 进球 / 换人 / 替补登场：与关键时刻同一套时间样式，只是尺寸略收，
    让「事件」和「关键点」在视觉上属于同一族。 */
@@ -771,3 +765,155 @@ body{
   background:var(--ink);color:var(--sun);vertical-align:2px}
 .origin-desc p{font-size:12.5px;line-height:1.65;font-weight:600}
 .origin-desc p b{color:var(--pop-d);font-weight:900}   /* 白底上不能用亮黄，对比度不够 */
+
+/* ---------- 积分榜 ---------- */
+.lg-table-wrap{overflow-x:auto;border:2.5px solid var(--ink);border-radius:14px;
+  box-shadow:3px 3px 0 var(--ink);background:#fff}
+.lg-table{width:100%;border-collapse:collapse;font-size:11.5px}
+.lg-table th{background:var(--ink);color:#fff;font-weight:800;padding:6px 4px;
+  text-align:center;letter-spacing:.5px;font-size:10px}
+.lg-table th.lg-club{text-align:left;padding-left:8px}
+.lg-table td{padding:5px 4px;text-align:center;border-bottom:1px solid rgba(27,27,47,.08);
+  font-weight:700;color:var(--ink)}
+.lg-table td.lg-club{text-align:left;padding-left:8px;font-weight:800;
+  max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lg-table td.lg-pos{font-weight:900;color:var(--muted);width:22px}
+.lg-table td.lg-pts{font-weight:900;font-size:12.5px}
+.lg-row.up td{border-left:3px solid var(--grass)}
+.lg-row.down td{border-left:3px solid var(--comic-red)}
+.lg-row.play td{border-left:3px solid transparent}
+.lg-row.up td.lg-pos{color:var(--grass-d)}
+.lg-row.down td.lg-pos{color:var(--comic-red-d)}
+.lg-row.me{background:var(--sun)}
+.lg-row.me td{font-weight:900}
+.lg-sep td{text-align:center;color:var(--muted);letter-spacing:4px;padding:2px}
+.lg-legend{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:10px;font-weight:800}
+.lg-key{display:inline-flex;align-items:center;gap:4px;color:var(--muted)}
+.lg-key::before{content:'';width:8px;height:8px;border-radius:2px;border:1.5px solid var(--ink)}
+.lg-key.up::before{background:var(--grass)}
+.lg-key.play::before{background:var(--paper)}
+.lg-key.down::before{background:var(--comic-red)}
+.lg-note{margin-left:auto;color:var(--muted);font-weight:700}
+.lg-result{display:flex;justify-content:space-between;align-items:center;gap:6px;
+  padding:5px 8px;border-bottom:1px dashed rgba(27,27,47,.12);font-size:11px;font-weight:700}
+.lg-result span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lg-result span:last-child{text-align:right}
+.lg-result b{color:var(--ink);font-weight:900}
+.lg-result.me{background:#fff6d6;border-radius:6px}
+
+/* 综合格里的绝对档位小字 */
+.ca-tier{display:block;font-style:normal;font-size:9px;font-weight:800;
+  color:var(--muted);letter-spacing:.5px;margin-top:1px}
+
+/* ---------- 休赛期 ---------- */
+#offseason{min-height:100vh;min-height:100dvh;display:none;flex-direction:column;
+  background:linear-gradient(180deg,#0d2338 0%,#123a2a 60%,#0d2338 100%);color:#fff}
+#offseason.active{display:flex}
+.os-head{padding:22px 20px 10px;text-align:center}
+.os-kicker{font-size:10px;letter-spacing:4px;font-weight:900;color:var(--sun);opacity:.8}
+.os-head h2{font-size:26px;font-weight:900;letter-spacing:3px;margin:4px 0 2px}
+.os-head p{font-size:12px;opacity:.7;font-weight:700}
+.os-body{flex:1;padding:10px 14px 90px}
+.os-body .tile{background:#fff}
+#os-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:480px;
+  display:flex;gap:10px;padding:12px 14px;background:rgba(10,20,30,.9);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:3px solid var(--ink)}
+#os-bar .btn{flex:1;background:var(--comic-red);color:#fff;font-size:17px;letter-spacing:2px;
+  box-shadow:4px 4px 0 rgba(0,0,0,.45);border-color:#000}
+
+/* 合同行 */
+.ct-row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;
+  border-bottom:1.5px dashed rgba(27,27,47,.15);font-size:13px;font-weight:700}
+.ct-row:last-child{border-bottom:none}
+.ct-row b{font-weight:900}
+
+/* 推进动画 */
+.os-cine-panel{max-width:380px}
+.osc-title{font-size:11px;letter-spacing:3px;color:var(--muted);font-weight:900;text-align:center;margin-bottom:10px}
+.osc-line{font-size:13px;font-weight:700;line-height:1.9;text-align:center;color:var(--ink);
+  animation:oscIn .35s ease-out both}
+@keyframes oscIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.osc-news{margin-top:14px;padding:12px;border-radius:12px;background:var(--sun);
+  border:2.5px solid var(--ink);box-shadow:3px 3px 0 var(--ink);
+  font-size:12.5px;line-height:1.6;font-weight:800;color:var(--ink);
+  animation:newsPop .45s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes newsPop{0%{opacity:0;transform:scale(.86)}100%{opacity:1;transform:scale(1)}}
+
+/* 转会新闻卡：官方 / 主教练 / 球迷 / 球员四段口吻 */
+.osc-news{text-align:left}
+.on-kicker{font-size:9px;font-weight:900;letter-spacing:3px;color:rgba(27,27,47,.55);margin-bottom:3px}
+.on-title{font-size:15px;font-weight:900;line-height:1.3;margin-bottom:2px}
+.on-sub{font-size:10.5px;font-weight:700;color:rgba(27,27,47,.6);margin-bottom:8px}
+.on-body{display:flex;flex-direction:column;gap:6px}
+.on-line{font-size:11.5px;line-height:1.55;font-weight:600;color:var(--ink);
+  padding-left:8px;border-left:2px solid rgba(27,27,47,.25)}
+.on-line b{display:block;font-size:9.5px;font-weight:900;letter-spacing:1px;
+  color:rgba(27,27,47,.6);margin-bottom:1px}
+.on-line span{display:block}
+
+/* ---------- 向导：三条线教学 ---------- */
+.wiz-split{display:flex;gap:10px;align-items:stretch}
+.wiz-split .origin-list{flex:0 0 34%}
+.wiz-sub{font-size:11px;color:rgba(255,255,255,.7);text-align:center;margin:-4px 0 10px;font-weight:600}
+
+/* 确认页标题行 + 重新生成 */
+.wiz-title-row{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin-bottom:18px}   /* 与下方白卡保持和普通标题一致的间距 */
+.wiz-title-row .wiz-title{margin:0}
+/* 重新生成：圆形刷新图标，和标题右对齐 */
+#btn-reroll{width:36px;height:36px;padding:0;border-radius:50%;flex:0 0 auto;
+  display:grid;place-items:center;background:var(--sun);color:var(--ink);
+  border:2.5px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+#btn-reroll:active{transform:translate(2px,2px);box-shadow:0 0 0 var(--ink)}
+#btn-reroll svg{display:block}
+
+/* ---------- 赛季开始 · 处境介绍 ---------- */
+.intro-panel{max-width:380px}
+.intro-body{padding:20px 18px}
+.it-kicker{font-size:10px;letter-spacing:3px;font-weight:900;color:var(--muted);text-align:center}
+.it-club{font-size:24px;font-weight:900;letter-spacing:2px;text-align:center;margin:6px 0 2px}
+.it-tier{font-size:11px;font-weight:800;letter-spacing:2px;color:var(--pop-d);text-align:center;margin-bottom:14px}
+.it-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.it-cell{background:#fff;border:2.5px solid var(--ink);border-radius:12px;
+  padding:10px 8px;text-align:center;box-shadow:3px 3px 0 var(--ink)}
+.it-cell span{display:block;font-size:10px;font-weight:800;color:var(--muted);letter-spacing:1px}
+.it-cell b{display:block;font-size:15px;font-weight:900;margin-top:3px}
+.it-note{font-size:11.5px;line-height:1.6;font-weight:600;color:var(--ink);
+  background:var(--bg);border:2px dashed rgba(27,27,47,.2);border-radius:11px;
+  padding:10px;margin:12px 0 0}
+
+/* 三条线弹窗 */
+.lines-panel{max-width:400px}
+.lp-sub{font-size:11.5px;font-weight:700;color:var(--muted);margin:0 0 10px;text-align:center}
+
+/* 三条线弹窗：右侧只放正文，居中显示 */
+#ov-lines .wiz-split{align-items:stretch}
+#ov-lines .origin-list{display:flex;flex-direction:column;gap:8px}
+#ov-lines .opt-box{flex:1}
+#line-desc{display:flex;flex-direction:column;justify-content:flex-start;max-height:none}
+#ov-lines .origin-list{gap:8px}
+.lp-lead{font-size:17px;font-weight:900;letter-spacing:1px;color:var(--ink);margin:0 0 8px;line-height:1.4}
+
+.lp-desc{font-size:12.5px;line-height:1.85;font-weight:600;color:rgba(27,27,47,.78);margin:0}
+
+/* ---------- 个人影响 ---------- */
+.tile.t-impact{--tc:#7c5cff;--tct:#fff}
+.ih-num{font-size:38px;font-weight:900;line-height:1;letter-spacing:-1px;text-align:center}
+.ih-num.up{color:var(--grass-d)} .ih-num.down{color:var(--comic-red-d)} .ih-num.flat{color:var(--ink)}
+.ih-lab{font-size:10.5px;font-weight:800;letter-spacing:2px;color:var(--muted);text-align:center;margin-top:4px}
+.impact-bar{margin:14px 0 6px}
+.ib-track{height:14px;border:2.5px solid var(--ink);border-radius:8px;background:#fff;overflow:hidden}
+.ib-fill{height:100%;width:0;transition:width .5s cubic-bezier(.2,1.4,.4,1)}
+.ib-fill.up{background:var(--grass)} .ib-fill.down{background:var(--comic-red)}
+.ib-cap{display:flex;justify-content:space-between;font-size:10px;font-weight:800;color:var(--muted);margin-top:4px}
+.impact-note{font-size:12px;line-height:1.7;font-weight:700;background:var(--bg);
+  border:2px dashed rgba(27,27,47,.2);border-radius:11px;padding:10px;margin:8px 0 4px}
+.il-row{display:flex;justify-content:space-between;align-items:center;gap:8px;
+  padding:6px 2px;border-bottom:1px dashed rgba(27,27,47,.12);font-size:11.5px;font-weight:700}
+.il-row b{font-weight:900}
+.il-row b.up{color:var(--grass-d)} .il-row b.down{color:var(--comic-red-d)} .il-row b.flat{color:var(--muted)}
+.up-txt{color:var(--grass-d)} .down-txt{color:var(--comic-red-d)}
+
+/* 个人影响方格独占一行，避免 5 个格子错位 */
+.tiles .t-impact{grid-column:1 / -1}
+.tiles .t-impact .t-main{font-size:30px}

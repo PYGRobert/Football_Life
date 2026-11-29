@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=1795922303">
+<link rel="stylesheet" href="assets/style.css?v=1795969272">
 </head>
 <body>
 
@@ -40,7 +40,6 @@
         <button class="pos-node" data-pos="前锋"><span>FW</span><small>前锋</small></button>
         <button class="pos-node" data-pos="中场"><span>MF</span><small>中场</small></button>
         <button class="pos-node" data-pos="后卫"><span>DF</span><small>后卫</small></button>
-        <button class="pos-node" data-pos="门将"><span>GK</span><small>门将</small></button>
       </div>
     </div>
 
@@ -64,7 +63,16 @@
 
     <!-- 确认页：生成球员 -->
     <div class="wiz-page" id="wp-confirm">
-      <h2 class="wiz-title">确认你的球员</h2>
+      <div class="wiz-title-row">
+        <h2 class="wiz-title">确认你的球员</h2>
+        <button id="btn-reroll" class="btn" type="button" title="重新生成" aria-label="重新生成">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+               stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/>
+            <polyline points="20.5 3.8 20.5 9.8 14.5 9.8"/>
+          </svg>
+        </button>
+      </div>
       <div class="confirm-card" id="confirm-card"></div>
     </div>
 
@@ -115,6 +123,12 @@
         <div class="t-main small" id="m-data-main">—</div>
         <div class="t-sub" id="m-data-sub">—</div>
         <div class="t-foot" id="m-data-foot">—</div>
+      </button>
+      <button class="tile t-impact" data-panel="ov-impact">
+        <div class="t-head"><span class="t-name">个人影响</span><span class="t-more">详情 ›</span></div>
+        <div class="t-main" id="tile-impact-main">—</div>
+        <div class="t-sub" id="tile-impact-sub">—</div>
+        <div class="t-foot" id="tile-impact-foot">积分贡献</div>
       </button>
     </div>
   </div>
@@ -237,8 +251,49 @@
         <div class="stat-card"><div class="num" id="v-seasonrating">—</div><div class="lab">场均评分</div></div>
         <div class="stat-card"><div class="num" id="v-seasonmotm">0</div><div class="lab">全场最佳</div></div>
       </div>
+      <h3>联赛 · <span id="lv-name">—</span><span class="h3-sub" id="lv-round">—</span></h3>
+      <div id="lv-summary"></div>
+      <button class="btn small" id="btn-league-full" style="width:100%;margin:8px 0 4px">查看完整积分榜</button>
       <h3>最近比赛</h3>
       <div id="season-log"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 个人影响 ===== -->
+<div class="overlay" id="ov-impact">
+  <div class="panel">
+    <div class="panel-head"><span>个人影响</span><button class="panel-close" data-close="ov-impact">×</button></div>
+    <div class="panel-body">
+      <div class="impact-hero">
+        <div class="ih-num" id="ih-num">—</div>
+        <div class="ih-lab">本赛季为球队带来的积分</div>
+      </div>
+      <div class="impact-bar">
+        <div class="ib-track"><div class="ib-fill" id="ib-fill"></div></div>
+        <div class="ib-cap"><span id="ib-mine">—</span><span id="ib-total">—</span></div>
+      </div>
+      <p class="impact-note" id="impact-note">—</p>
+      <h3>最近 5 场</h3>
+      <div id="impact-log"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 完整积分榜 ===== -->
+<div class="overlay" id="ov-league">
+  <div class="panel">
+    <div class="panel-head"><span id="lg-title">积分榜</span><button class="panel-close" data-close="ov-league">×</button></div>
+    <div class="panel-body">
+      <div class="lg-legend">
+        <span class="lg-key up">升级</span>
+        <span class="lg-key play">中游</span>
+        <span class="lg-key down">降级</span>
+        <span class="lg-note">前 3 升 / 后 3 降</span>
+      </div>
+      <div id="lg-table"></div>
+      <h3>最近一轮</h3>
+      <div id="lg-results"></div>
     </div>
   </div>
 </div>
@@ -327,6 +382,101 @@
 </div>
 
 <!-- ===== 转会层 ===== -->
+
+<!-- ===== 休赛期 ===== -->
+<section id="offseason" class="screen">
+  <header class="os-head">
+    <div class="os-kicker">OFF-SEASON</div>
+    <h2 id="os-title">休赛期</h2>
+    <p id="os-sub">合同、报价与去向都在这里处理</p>
+  </header>
+  <div class="os-body">
+    <div class="tiles">
+      <button class="tile t-data" id="os-contract">
+        <div class="t-head"><span class="t-name">当前合同</span></div>
+        <div class="t-main small" id="os-contract-main">—</div>
+        <div class="t-sub" id="os-contract-sub">—</div>
+        <div class="t-foot">查看合同详情 ›</div>
+      </button>
+      <button class="tile t-train" id="os-offers">
+        <div class="t-head"><span class="t-name">购买报价</span></div>
+        <div class="t-main" id="os-offers-count">0</div>
+        <div class="t-sub" id="os-offers-sub">—</div>
+        <div class="t-foot">查看全部报价 ›</div>
+      </button>
+      <button class="tile t-attr" id="os-loans">
+        <div class="t-head"><span class="t-name">租借意愿</span></div>
+        <div class="t-main" id="os-loans-count">0</div>
+        <div class="t-sub" id="os-loans-sub">—</div>
+        <div class="t-foot">查看租借请求 ›</div>
+      </button>
+      <button class="tile t-career" id="os-retire">
+        <div class="t-head"><span class="t-name">退役</span></div>
+        <div class="t-main small" id="os-retire-main">—</div>
+        <div class="t-sub" id="os-retire-sub">—</div>
+        <div class="t-foot">结束职业生涯 ›</div>
+      </button>
+    </div>
+  </div>
+  <div id="os-bar">
+    <button id="btn-os-continue" class="btn continue">继续</button>
+  </div>
+</section>
+
+<!-- ===== 休赛期推进动画 ===== -->
+<div class="overlay" id="os-cine">
+  <div class="panel os-cine-panel">
+    <div class="panel-body">
+      <div class="osc-title" id="osc-title">休赛期</div>
+      <div id="osc-lines"></div>
+      <div class="osc-news" id="osc-news" style="display:none"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 认识三条线（弹窗） ===== -->
+<div class="overlay" id="ov-lines">
+  <div class="panel lines-panel">
+    <div class="panel-head"><span>了解属性</span></div>
+    <div class="panel-body">
+      <div class="wiz-split">
+        <div class="origin-list" id="line-list"></div>
+        <div class="origin-desc" id="line-desc"></div>
+      </div>
+      <button id="btn-lines-ok" class="btn primary" style="width:100%;margin-top:14px">Got It！</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 赛季开始 · 处境介绍 ===== -->
+<div class="overlay" id="ov-intro">
+  <div class="panel intro-panel">
+    <div class="panel-body intro-body">
+      <div class="it-kicker" id="it-kicker">第 1 赛季</div>
+      <h2 class="it-club" id="it-club">—</h2>
+      <div class="it-tier" id="it-tier">—</div>
+      <div class="it-grid">
+        <div class="it-cell">
+          <span>球队目标</span><b id="it-band">—</b>
+        </div>
+        <div class="it-cell">
+          <span>你的定位</span><b id="it-role">—</b>
+        </div>
+      </div>
+      <p class="it-note" id="it-note">—</p>
+      <button id="btn-intro-ok" class="btn primary" style="width:100%;margin-top:14px">Got It！</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 当前合同 ===== -->
+<div class="overlay" id="ov-contract">
+  <div class="panel">
+    <div class="panel-head"><span>当前合同</span><button class="panel-close" data-close="ov-contract">×</button></div>
+    <div class="panel-body" id="contract-body"></div>
+  </div>
+</div>
+
 <div class="overlay" id="offer-layer">
   <div class="panel">
     <div class="panel-head">报价与邀请</div>
@@ -349,8 +499,10 @@
 
 
 <!-- 依赖顺序：配置数据 → 仿真引擎 → 界面交互 -->
-<script src="js/data.js?v=1795922303"></script>
-<script src="js/engine.js?v=1795922303"></script>
-<script src="js/ui.js?v=1795922303"></script>
+<script src="js/leagues.js?v=1795969272"></script>
+<script src="js/data.js?v=1795969272"></script>
+<script src="js/league.js?v=1795969272"></script>
+<script src="js/engine.js?v=1795969272"></script>
+<script src="js/ui.js?v=1795969272"></script>
 </body>
 </html>

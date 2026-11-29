@@ -55,6 +55,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   bindCreate();
   bindPanels();
   bindActions();
+  bindOffseason();
   bindSlots();
   bindCoachUI();
   $('#btn-match-close').onclick=()=>{
@@ -74,6 +75,9 @@ function bindPanels(){
   $$('.panel-close').forEach(b=>{ b.onclick=()=>closePanel(b.dataset.close); });
   $('#btn-achv').onclick=()=>openPanel('ov-achv');
   const rpOk=$('#rp-ok'); if(rpOk) rpOk.onclick=()=>closeMonthReport();
+  const reroll=$('#btn-reroll');
+  if(reroll) reroll.onclick=()=>{ renderConfirm(); toast('已重新生成属性'); };
+  const lgBtn=$('#btn-league-full'); if(lgBtn) lgBtn.onclick=()=>openPanel('ov-league');
   $$('.overlay').forEach(ov=>{
     ov.addEventListener('click',e=>{
       if(e.target!==ov) return;
@@ -89,6 +93,8 @@ function openPanel(id){
   else if(id==='ov-train') renderTrainUI();
   else if(id==='ov-data') renderDataPanel();
   else if(id==='ov-career') renderCareer();
+  else if(id==='ov-league') renderLeaguePanel();
+  else if(id==='ov-impact') renderImpactPanel();
   else if(id==='ov-achv') renderAchv();
   else if(id==='ov-status') renderStatusPanel();
 }
@@ -101,16 +107,37 @@ const wiz={step:0,pos:null,origin:null,trait:null};
 const WIZ_PAGES=['wp-pos','wp-origin','wp-trait','wp-confirm'];
 const STEP_LABELS=['选择位置','选择出身','选择特点','确认生成'];
 
+/* 三条线的教学文案：说清「这条线在场上管什么」 */
+const LINE_GUIDE=[
+  {id:'tech', name:'技术', lead:'拿球之后能做什么',
+   desc:'传球到不到位、机会能不能把握、任意球有没有威胁——都取决于这一行。'},
+  {id:'body', name:'身体', lead:'撑不撑得住整场',
+   desc:'跑得动多久、对抗吃不吃亏、争顶抢不抢得到——都取决于这一行。'},
+  {id:'mind', name:'精神', lead:'关键时刻怎么选',
+   desc:'能不能出现在对的位置、机会来了敢不敢要、罚球时手抖不抖——都取决于这一行。'}
+];
+
+/* 读取玩家输入的名字（留空则由 newGame 随机生成） */
+function readName(){
+  const el=$('#inp-name');
+  if(!el) return '';
+  return String(el.value||'').replace(/\s+/g,'').slice(0,8);
+}
+
 function bindCreate(){
   $('#btn-randname').onclick=()=>{
     $('#inp-name').value=pick(FIRST_NAMES)+pick(GIVEN_NAMES);
   };
   $('#btn-start').onclick=()=>{
-    $('#inp-name').value='';
-    wiz.step=0; wiz.pos=null; wiz.origin=null; wiz.trait=null;
+    /* 不要清空名字：玩家在封面上输入的名字要一路带到开档 */
+    wiz.step=0; wiz.pos=null; wiz.origin=null; wiz.trait=null; wiz.preview=null;
     switchScreen('create-wizard');
     renderWizard();
   };
+  /* 输入框回车直接进入向导 */
+  $('#inp-name').addEventListener('keydown',e=>{
+    if(e.key==='Enter'){ e.preventDefault(); $('#btn-start').click(); }
+  });
   $('#btn-load').onclick=()=>openSlotLayer('load');
   $('#btn-menu').onclick=returnToMenu;
 
@@ -143,7 +170,7 @@ function bindCreate(){
     if(wiz.step<WIZ_PAGES.length-1){ wiz.step++; renderWizard(); return; }
     /* 确认页点"进入游戏" → 真正开档 */
     try{
-      const name=$('#inp-name').value.trim();
+      const name=readName();
       /* 用确认页展示的那一份属性正式开档：玩家看到什么，就是什么 */
       if(wiz.preview){
         G=wiz.preview;
@@ -158,6 +185,7 @@ function bindCreate(){
       startSeason();
       switchScreen('main');
       renderAll();
+      setTimeout(()=>showSeasonIntro(),220);
       const slot=emptySlot();
       if(slot!=null){
         G.saveSlot=slot; saveGame(slot);
@@ -186,7 +214,10 @@ function renderWizard(){
   $('#wiz-back').textContent=wiz.step===0?'返回封面':'上一步';
 
   if(wiz.step===1) renderOriginList();
-  if(wiz.step===2) renderTraitList();
+  if(wiz.step===2){
+    renderTraitList();
+    if(!wiz.linesSeen){ wiz.linesSeen=true; setTimeout(()=>showLineGuide(),160); }
+  }
   if(wiz.step===3) renderConfirm();
 }
 
@@ -198,6 +229,28 @@ function renderOriginList(){
   $('#origin-desc').innerHTML=sel
     ?`<b class="od-name">${sel.name}${sel.tag?`<em class="od-tag">${sel.tag}</em>`:''}</b><p>${sel.desc}</p>`
     :'<p class="muted-light">在左侧选择一个出身，这里会显示详细说明。</p>';
+}
+
+function showLineGuide(){
+  renderLineGuide();
+  const ov=$('#ov-lines');
+  if(ov) ov.classList.add('show');
+  const ok=$('#btn-lines-ok');
+  if(ok) ok.onclick=()=>{ if(ov) ov.classList.remove('show'); };
+}
+
+function renderLineGuide(){
+  const list=$('#line-list'); if(!list) return;
+  if(!wiz.guide) wiz.guide='tech';
+  list.innerHTML=LINE_GUIDE.map(g=>
+    `<button class="opt-box${g.id===wiz.guide?' active':''}" data-line="${g.id}">${g.name}</button>`).join('');
+  list.querySelectorAll('[data-line]').forEach(b=>{
+    b.onclick=()=>{ wiz.guide=b.dataset.line; renderLineGuide(); };
+  });
+  const sel=LINE_GUIDE.find(g=>g.id===wiz.guide);
+  $('#line-desc').innerHTML=`
+    <p class="lp-lead">${sel.lead}</p>
+    <p class="lp-desc">${sel.desc}</p>`;
 }
 
 function renderTraitList(){
@@ -212,7 +265,7 @@ function renderTraitList(){
 
 function renderConfirm(){
   /* 确认页先据当前选择预生成一次属性（每次进入重新随机，最终开档再生成一次） */
-  const name=$('#inp-name').value.trim();
+  const name=readName();
   const preview=newGame(name,wiz.pos,wiz.origin,wiz.trait);
   wiz.preview=preview;          /* 确认页展示的这份属性就是最终开档的属性 */
   const groups=ATTR_GROUPS_BY_POS[preview.position]||ATTR_GROUPS_BY_POS['中场'];
@@ -229,7 +282,7 @@ function renderConfirm(){
           <span class="cf-attr">${ATTR_LABEL[k]} <b>${preview.attr[k]}</b></span>`).join('')}
         </div>
       </div>`).join('')}
-    <p class="cf-note">属性已生成 · 点击「进入游戏」正式开始（以本页属性为准，不再重新随机）</p>`;
+`;
 }
 
 /* ---------- 存档槽 ---------- */
@@ -303,7 +356,7 @@ function onSlotPick(idx){
     switchScreen('main');
     renderAll();
     /* 存档里若留有未处理的赛季命运/合同报价，读档后补显 */
-    if(Array.isArray(G.offers)&&G.offers.length) setTimeout(()=>showOffers(),300);
+    if(Array.isArray(G.offers)&&G.offers.length) setTimeout(()=>showOffseason(),300);
     toast(`已读取栏位 ${idx}：${G.name}，第 ${G.season} 赛季。`);
   }else{
     /* 替换：把当前进度写入该栏位 */
@@ -462,7 +515,7 @@ function playMatch(auto,note){
     round:roundNo, opp:fx.opp, home:fx.home,
     score:[m.score[0],m.score[1]], rating:m.rating,
     goals:m.goals, assists:m.assists, minutes:m.minutes,
-    subbed:m.subbed, motm:m.motm, played:m.played
+    subbed:m.subbed, motm:m.motm, played:m.played, impact:m.impact
   });
   if(G.matchLog.length>12) G.matchLog.shift();
   updateValue(G);
@@ -516,6 +569,7 @@ function endSeason(){
   startSeason();
   G.offers=pendingOffers;
   saveGame();
+  offseasonPending=true;
   showSeasonReport(s,unl,pendingOffers);
   renderAll();
 }
@@ -527,7 +581,10 @@ const REPORT_ROWS=[
   s=>({k:'助攻',     v:s.assists+' 次'}),
   s=>({k:'场均评分', v:s.avgRating?s.avgRating.toFixed(1):'—'}),
   s=>({k:'联赛排名', v:s.standing===1?'冠军！':(s.standing+' 名')}),
+  s=>({k:'个人影响', v:(s.impact>0?'+':'')+(s.impact||0).toFixed(1)+' 分'+
+      (s.teamPts?`（占全队 ${Math.round((s.impact||0)/s.teamPts*100)}%）`:'')}),
   s=>({k:'球队动向', v:s.loanReturn?'租借期满，回归 '+s.parentClub:
+      s.loanExpired?'租借期满，待你决定去向（归队 / 续租 / 转会）':
         s.promoted?'升级成功！':s.relegated?'不幸降级…':'原地踏步'})
 ];
 function seasonGrade(s){
@@ -590,12 +647,8 @@ function showSeasonReport(s,unl,pendingOffers){
   $('#rp-confirm').onclick=()=>{
     if(token!==trainCineToken.n) return;
     $('#report-layer').classList.remove('show');
-    const lines=[
-      G.offers.length?`你收到了 ${G.offers.length} 份新报价，点击下方查看。`:'暂无转会动向，专注新赛季吧。'
-    ];
-    if(G.offers.length){ showOffers(); }
-    else{ toast('开启 '+G.season+' 赛季！'); }
-    renderAll(); saveGame();
+    /* 进入休赛期界面：合同 / 报价 / 租借 / 退役 都在这儿处理 */
+    showOffseason();
   };
 }
 
@@ -615,24 +668,225 @@ function showRetire(baseLines){
   $('#btn-again').style.display='block';
 }
 
+/* ---------- 赛季开始：处境介绍 ---------- */
+function showSeasonIntro(){
+  if(!G) return;
+  if(G.introSeason===G.season) return;   /* 本赛季已经看过 */
+  G.introSeason=G.season;
+  /* 先拿英文档位 id，再分别取中文名和说明；不要先转中文再去查表 */
+  const bandId=bandOf(G.clubTier,G.clubIdx)||'safe';
+  const bandName={title:'争冠',upper:'中上游',safe:'中游',releg:'保级'}[bandId]||'中游';
+  const bandNote={
+    title:'俱乐部目标是冠军，容错率很低——踢不好就会被换掉。',
+    upper:'球队想往上冲，你的表现会被拿来和竞争对手比。',
+    safe:'中游球队，稳定发挥就能保住位置。',
+    releg:'保级压力大，教练更需要能立刻上场的人。'
+  }[bandId]||'稳定发挥就有机会。';
+  $('#it-kicker').textContent=`第 ${G.season} 赛季 · ${G.age} 岁`;
+  $('#it-club').textContent=G.clubName||clubName(G.clubTier,G.clubIdx);
+  $('#it-tier').textContent=tierName(G.clubTier);
+  $('#it-band').textContent=bandName;
+  $('#it-role').textContent=ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:'—';
+  $('#it-note').textContent=bandNote;
+  $('#ov-intro').classList.add('show');
+  const ok=$('#btn-intro-ok');
+  if(ok) ok.onclick=()=>{ $('#ov-intro').classList.remove('show'); saveGame(); };
+}
+
+/* ============================================================
+   休赛期：当前合同 / 购买报价 / 租借意愿 / 退役
+   ============================================================ */
+function offerKind(o){ return o.kind||'contract'; }
+function buyOffers(){ return (G&&G.offers||[]).filter(o=>['contract','upgrade','sell','renew'].includes(offerKind(o))); }
+function loanOffers(){ return (G&&G.offers||[]).filter(o=>offerKind(o)==='loan'); }
+
+function showOffseason(){
+  switchScreen('offseason');
+  renderOffseason();
+  saveGame();
+}
+
+function renderOffseason(){
+  if(!G) return;
+  const os=G.offseasonInfo||{};
+  $('#os-title').textContent=`第 ${G.season} 赛季 · 休赛期`;
+  const club=G.clubName||clubName(G.clubTier,G.clubIdx);
+  $('#os-sub').textContent=`${club} · ${tierName(G.clubTier)}`;
+
+  /* 合同 */
+  $('#os-contract-main').textContent=`${G.contractYears>0?G.contractYears+' 年':'即将到期'}`;
+  $('#os-contract-sub').textContent=`周薪 ${moneyWk(G.salary)} · 定位 ${ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:'—'}`;
+
+  /* 报价 */
+  const buys=buyOffers(), loans=loanOffers();
+  $('#os-offers-count').textContent=buys.length;
+  $('#os-offers-sub').textContent=buys.length?`来自 ${[...new Set(buys.map(o=>tierName(o.tier)))].join(' / ')}`:'暂时没人问价';
+  $('#os-loans-count').textContent=loans.length;
+  $('#os-loans-sub').textContent=loans.length?'球队想把你租出去练级':'没有租借动向';
+
+  /* 退役 */
+  const canRetire=G.age>=30;
+  $('#os-retire-main').textContent=canRetire?'可以退役':'还不能退役';
+  $('#os-retire-sub').textContent=canRetire?`${G.age} 岁 · 已踢 ${G.careerStats.apps} 场`:`${G.age} 岁，30 岁后才考虑挂靴`;
+}
+
+function filterOffers(kinds){
+  return (G.offers||[]).filter(o=>kinds.includes(offerKind(o)));
+}
+
+function bindOffseason(){
+  const c=$('#os-contract'); if(c) c.onclick=()=>{ renderContract(); openPanel('ov-contract'); };
+  const o=$('#os-offers');
+  if(o) o.onclick=()=>{
+    const list=filterOffers(['contract','upgrade','sell','renew']);
+    if(!list.length){ toast('本赛季没有球队报价'); return; }
+    showOffers({kinds:['contract','upgrade','sell','renew']});
+  };
+  const l=$('#os-loans');
+  if(l) l.onclick=()=>{
+    const list=filterOffers(['loan']);
+    if(!list.length){ toast('没有租借请求'); return; }
+    showOffers({kinds:['loan']});
+  };
+  const r=$('#os-retire');
+  if(r) r.onclick=()=>{
+    if(G.age<30){ toast('30 岁之后才考虑退役'); return; }
+    openConfirm('确定要结束职业生涯吗？',()=>{ closePanel('ov-contract'); retireFlow(); },{
+      sub:`${G.name} · ${G.age} 岁 · 出场 ${G.careerStats.apps} 场`,
+      warn:'退役后本存档的生涯将结束，只能回看荣誉墙。'
+    });
+  };
+  const go=$('#btn-os-continue');
+  if(go) go.onclick=()=>{ ensureContract(); playOffseasonCine(); };
+}
+
+function retireFlow(){
+  const res=retire(G);
+  const avg=G.careerStats.ratings.length?
+    (G.careerStats.ratings.reduce((a,b)=>a+b,0)/G.careerStats.ratings.length).toFixed(2):'—';
+  switchScreen('main');
+  showMatchLayer([
+    `${G.name} 宣布退役`,
+    '',
+    `出场 ${G.careerStats.apps} · 进球 ${G.careerStats.goals} · 助攻 ${G.careerStats.assists}`,
+    `冠军 ${G.trophies.length} 个 · 生涯场均 ${avg}`,
+    `最终评价：${G.legacy?G.legacy.grade:'—'}`
+  ],'退役');
+  const again=$('#btn-again'); if(again) again.style.display='block';
+  saveGame();
+}
+
+/* 合同到期又没做选择 → 默认续约（不会出现「无合同球员」） */
+function ensureContract(){
+  if(!G || G.contractYears>0) return;
+  const idx=(G.offers||[]).findIndex(o=>offerKind(o)==='renew');
+  if(idx>=0){ acceptOffer(idx); return; }
+  /* 极端情况：连续约报价都没有，直接按当前条件续一年 */
+  G.contractYears=1;
+  G.lastTransferNews={
+    kicker:'续约快讯',
+    title:`${G.name}与${G.clubName||clubName(G.clubTier,G.clubIdx)}完成续约`,
+    sub:`${tierName(G.clubTier)} · 周薪 ${moneyWk(G.salary)}`,
+    lines:[{who:'俱乐部官方',text:'双方就一年短约达成一致。'}]
+  };
+}
+
+function renderContract(){
+  const body=$('#contract-body'); if(!body) return;
+  const band={title:'争冠',upper:'中上游',safe:'中游',releg:'保级'}[bandOf(G.clubTier,G.clubIdx)]||'中游';
+  const rows=[
+    ['俱乐部', `${clubName(G.clubTier,G.clubIdx)}（${tierName(G.clubTier)}）`],
+    ['球队目标', band],
+    ['承诺定位', ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:'—'],
+    ['周薪', moneyWk(G.salary)+' / 周'],
+    ['合同剩余', `${Math.max(0,G.contractYears)} 年`],
+    ['身价', moneyW(G.marketValue)]
+  ];
+  body.innerHTML=rows.map(([k,v])=>`<div class="ct-row"><span>${k}</span><b>${v}</b></div>`).join('');
+}
+
+/* 休赛期推进：几行字幕 + 一条转会新闻，然后回到比赛界面 */
+async function playOffseasonCine(){
+  const layer=$('#os-cine'), lines=$('#osc-lines'), news=$('#osc-news');
+  const token=trainCineToken();
+  layer.classList.add('show');
+  $('#osc-title').textContent=`休赛期 · 第 ${G.season} 赛季`;
+  lines.innerHTML=''; news.style.display='none'; news.textContent='';
+  const beats=[
+    `赛季结束，${clubName(G.clubTier,G.clubIdx)}进入休整`,
+    G.promotedThisSeason?'升级的喜悦还没散去':'球队开始规划下赛季',
+    '转会窗口开启……',
+    '体检、谈判、签字，一切尘埃落定'
+  ];
+  for(const b of beats){
+    if(token!==trainCineToken.n) return;
+    const d=document.createElement('div');
+    d.className='osc-line'; d.textContent=b;
+    lines.appendChild(d);
+    await wait(520);
+  }
+  if(token!==trainCineToken.n) return;
+  /* 生成新闻：有转会就写转会，否则写留队 */
+  const moved=G.lastTransferNews||null;
+  news.style.display='block';
+  const goBtn=document.createElement('button');
+  goBtn.className='btn primary';
+  goBtn.id='btn-newseason';
+  goBtn.style.cssText='margin-top:12px;width:100%';
+  goBtn.textContent='进入新赛季';
+  if(moved && typeof moved==='object'){
+    news.innerHTML=`
+      <div class="on-kicker">${moved.kicker}</div>
+      <div class="on-title">${moved.title}</div>
+      <div class="on-sub">${moved.sub}</div>
+      <div class="on-body">${moved.lines.map(l=>
+        `<div class="on-line"><b>${l.who}</b><span>${l.text}</span></div>`).join('')}</div>`;
+  }else{
+    news.textContent=moved||`${G.name} 与 ${clubName(G.clubTier,G.clubIdx)} 完成续约，继续留在${tierName(G.clubTier)}。`;
+  }
+  /* 不再自动跳转：把「进入新赛季」交给玩家点，节奏由他控制 */
+  news.appendChild(goBtn);
+  goBtn.onclick=()=>{
+    if(token!==trainCineToken.n) return;
+    layer.classList.remove('show');
+    offseasonPending=false;
+    switchScreen('main');
+    renderAll();
+    /* 先介绍处境，再谈定位 */
+    setTimeout(()=>{ showSeasonIntro(); },220);
+    setTimeout(()=>{ ensureCoach(); },520);
+    saveGame();
+  };
+  news.scrollIntoView && news.scrollIntoView({block:'nearest'});
+}
+
 /* ---------- 转会 / 求购 / 出售·租借 报价 ---------- */
 const OFFER_INFO={
   contract:{kicker:'合同到期 · 转会邀请', accept:'接受报价', stay:'留队'},
   upgrade :{kicker:'高一级俱乐部求购',     accept:'转会加盟', stay:'拒绝 · 留队'},
   sell    :{kicker:'球队挂牌出售',         accept:'同意转会', stay:'拒绝 · 留队'},
-  loan    :{kicker:'球队安排租借',         accept:'同意租借', stay:'拒绝 · 留队'}
+  loan    :{kicker:'球队安排租借',         accept:'同意租借', stay:'拒绝 · 留队'},
+  return  :{kicker:'母队召回',             accept:'归队',     stay:'暂不归队'},
+  renew   :{kicker:'合同到期 · 续约',      accept:'续约',     stay:'不续约'}
 };
-function showOffers(){
+function showOffers(opts){
+  opts=opts||{};
   const box=$('#offers-box'); box.innerHTML='';
-  G.offers.forEach((o,i)=>{
+  const src=(G.offers||[]).map((o,i)=>({o,i}))
+    .filter(x=>!opts.kinds || opts.kinds.includes(offerKind(x.o)));
+  if(!src.length){ box.innerHTML='<div class="muted">没有符合条件的报价</div>'; }
+  $('#offer-layer').classList.add('show');
+  src.forEach(({o,i})=>{
     const info=OFFER_INFO[o.kind||'contract']||OFFER_INFO.contract;
     const d=document.createElement('div');
     d.className='offer-card';
     const row=o.kind==='loan'
-      ? `<div class="offer-row">租借 ${o.years} 年 · 周薪 ￥${o.salary}万</div>`
-      : `<div class="offer-row">${o.fee>0?`转会费 ￥${o.fee}万 · `:''}周薪 ￥${o.salary}万 · ${o.years} 年合同</div>`;
+      ? `<div class="offer-row">租借 ${o.years} 年 · 周薪 ${moneyWk(o.salary)}</div>`
+      : `<div class="offer-row">${o.fee>0?`转会费 ${moneyW(o.fee)} · `:''}周薪 ${moneyWk(o.salary)} · ${o.years} 年合同</div>`;
+    const bandTxt={title:'争冠',upper:'中上游',safe:'中游',releg:'保级'}[o.band]||'';
     d.innerHTML=`<div class="offer-kicker">${info.kicker}</div>
       <div class="offer-club">${o.club} <span class="tag t${o.tier}">${tierName(o.tier)}</span></div>
+      <div class="offer-row">定位 ${o.role}${bandTxt?` · 球队目标 ${bandTxt}`:''}</div>
       ${row}`;
     const b=document.createElement('button');
     b.className='btn small'; b.style.cssText='background:var(--grass);color:#fff';
@@ -640,6 +894,8 @@ function showOffers(){
     b.onclick=()=>{
       acceptOffer(i);
       $('#offer-layer').classList.remove('show');
+      G.lastTransferNews = buildTransferNews(o);
+      if($('#offseason') && $('#offseason').classList.contains('active')) renderOffseason();
       toast(o.kind==='loan'?`你租借加盟 ${o.club}！`:`你转会至 ${o.club}！`);
       syncSeason();               /* 更换俱乐部 → 按新联赛重排赛程 */
       renderAll(); saveGame();
@@ -740,7 +996,30 @@ function renderTiles(){
   const avg=s.ratings.length?Math.round(s.ratings.reduce((a,b)=>a+b,0)/s.ratings.length*10)/10:0;
   $('#m-data-main').textContent=`${s.apps} 场`;
   $('#m-data-sub').textContent=`${s.goals} 球 · ${s.assists} 助攻`;
-  $('#m-data-foot').textContent=`场均评分 ${avg?avg.toFixed(1):'—'}`;
+  /* 数据格底部优先显示联赛位置，让「排名」始终可见 */
+  if(G.league){
+    const pos=leaguePos(G.league,G.clubIdx);
+    const sorted=leagueSort(G.league.teams);
+    const me=sorted[pos-1], first=sorted[2]||sorted[0];
+    const gap=me&&first?first.pts-me.pts:0;
+    const txt=pos<=3?`升级区 · 领先第 4 ${Math.max(0,(me.pts-(sorted[3]?sorted[3].pts:me.pts)))} 分`
+      :pos>=18?`降级区 · 落后安全线 ${Math.max(0,(sorted[16].pts-(me?me.pts:0)))} 分`
+      :`距升级区 ${gap} 分`;
+    $('#m-data-foot').textContent=`联赛第 ${pos} 名 · ${txt}`;
+  }else{
+    $('#m-data-foot').textContent=`场均评分 ${avg?avg.toFixed(1):'—'}`;
+  }
+
+  /* 个人影响方格 */
+  const iv=impactTotal(), tp=teamPts();
+  const im=$('#tile-impact-main'), isb=$('#tile-impact-sub'), iff=$('#tile-impact-foot');
+  if(im){
+    im.textContent=(iv>0?'+':'')+iv.toFixed(1);
+    im.className='t-main '+(iv>0.5?'up-txt':iv<-0.5?'down-txt':'');
+    const sh=tp>0?Math.round(iv/tp*100):0;
+    if(isb) isb.textContent=`占全队 ${sh>=0?'+':''}${sh}%`;
+    if(iff) iff.textContent=iv>4?'关键贡献 ›':iv>0?'稳定加分 ›':iv>-2?'影响有限 ›':'拖了后腿 ›';
+  }
 }
 
 /* 数据面板 */
@@ -754,9 +1033,17 @@ function renderDataPanel(){
   const avg=s.ratings.length?Math.round(s.ratings.reduce((a,b)=>a+b,0)/s.ratings.length*10)/10:0;
   $('#v-seasonrating').textContent=avg?avg.toFixed(1):'—';
 
+  /* 联赛摘要 */
+  if(G.league){
+    const nm=$('#lv-name'), rd=$('#lv-round');
+    if(nm) nm.textContent=tierName(G.clubTier);
+    if(rd) rd.textContent=`第 ${Math.min(G.league.round+1,fixtures.length||38)} / ${fixtures.length||38} 轮`;
+    renderLeagueInto($('#lv-summary'),6);
+  }
+
   const log=$('#season-log');
   if(!log) return;
-  const arr=(G.matchLog||[]).slice().reverse();
+  const arr=(G.matchLog||[]).slice().reverse().slice(0,5);
   if(!arr.length){ log.innerHTML='<p class="muted">本赛季还没有比赛记录。</p>'; return; }
   const tbl=document.createElement('table');
   tbl.className='season-table';
@@ -831,6 +1118,76 @@ function renderTrainUI(){
   $('#train-week').textContent=`第 ${Math.min(viewRound+1,fixtures.length||1)} 轮赛前 · ${confirmed?'已确认，可修改':'确认后点底部「继续」开练'}`;
 }
 
+/* ---------- 个人影响 ---------- */
+function impactTotal(){ return (G&&G.seasonStats&&G.seasonStats.impact)||0; }
+function teamPts(){ return G&&G.league?G.league.teams[G.clubIdx].pts:0; }
+
+function renderImpactPanel(){
+  const v=impactTotal(), tp=teamPts();
+  const share=tp>0?Math.max(-60,Math.min(100,Math.round(v/tp*100))):0;
+  $('#ih-num').textContent=(v>0?'+':'')+v.toFixed(1);
+  $('#ih-num').className='ih-num '+(v>0.5?'up':v<-0.5?'down':'flat');
+  $('#ib-mine').textContent=`你 ${share>=0?'+':''}${share}%`;
+  $('#ib-total').textContent=`全队 ${tp} 分`;
+  const w=Math.max(0,Math.min(100,Math.abs(share)));
+  const fill=$('#ib-fill');
+  fill.style.width=w+'%';
+  fill.className='ib-fill '+(v>=0?'up':'down');
+  const note = v>6?'球队的分数里有你很大一份，这个赛季你是关键人物。'
+    : v>2?'你在稳定地为球队加分，属于主力级别的贡献。'
+    : v>-2?'你的表现基本和球队持平，没有明显拉高也没有拖累。'
+    : '这个赛季你没能帮上球队，甚至拖了后腿。';
+  $('#impact-note').textContent=note;
+
+  const arr=(G.matchLog||[]).slice().reverse().slice(0,5);
+  $('#impact-log').innerHTML=arr.length?arr.map(h=>{
+    const imp=typeof h.impact==='number'?h.impact:(h.played===false?null:0);
+    if(imp===null) return `<div class="il-row"><span>第 ${h.round} 轮 · ${h.opp}</span><b class="muted">未登场</b></div>`;
+    const cls=imp>0.15?'up':imp<-0.15?'down':'flat';
+    return `<div class="il-row"><span>第 ${h.round} 轮 · ${h.home?'主':'客'} ${h.opp}</span>
+      <b class="${cls}">${imp>0?'+':''}${imp.toFixed(1)}</b></div>`;
+  }).join(''):'<div class="muted">本赛季还没有比赛记录</div>';
+}
+
+/* ---------- 积分榜 ---------- */
+function leagueTableHtml(limit){
+  if(!G||!G.league) return '<div class="muted">本赛季暂无联赛数据</div>';
+  const L=G.league;
+  const rows=leagueSort(L.teams).map((t,i)=>({t,pos:i+1}));
+  const my=rows.find(r=>r.t.idx===L.clubIdx);
+  let show=rows;
+  if(limit){
+    const top=rows.slice(0,limit);
+    show=(my&&my.pos>limit)?top.concat([{sep:true}],my?[my]:[]):top;
+  }
+  return `<div class="lg-table-wrap"><table class="lg-table">
+    <thead><tr><th>#</th><th class="lg-club">球队</th><th>场</th><th>胜</th><th>平</th><th>负</th><th>净</th><th>分</th></tr></thead>
+    <tbody>${show.map(r=>{
+      if(r.sep) return '<tr class="lg-sep"><td colspan="8">⋯</td></tr>';
+      const t=r.t, gd=t.gf-t.ga;
+      const zone=r.pos<=3?'up':(r.pos>=18?'down':'play');
+      return `<tr class="lg-row ${zone}${t.idx===L.clubIdx?' me':''}">
+        <td class="lg-pos">${r.pos}</td><td class="lg-club">${t.name}</td>
+        <td>${t.pl}</td><td>${t.w}</td><td>${t.d}</td><td>${t.l}</td>
+        <td>${gd>0?'+':''}${gd}</td><td class="lg-pts">${t.pts}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+}
+function renderLeagueInto(el,limit){ if(el) el.innerHTML=leagueTableHtml(limit||6); }
+
+function renderLeaguePanel(){
+  if(!G||!G.league) return;
+  const L=G.league;
+  $('#lg-title').textContent=`${tierName(G.clubTier)} · 积分榜`;
+  $('#lg-table').innerHTML=leagueTableHtml(0);
+  const rd=L.schedule[L.round-1]||[];
+  const out=rd.slice(0,6).map(m=>{
+    const h=L.teams[m.h], a=L.teams[m.a];
+    const me=(m.h===L.clubIdx||m.a===L.clubIdx);
+    return `<div class="lg-result${me?' me':''}"><span>${h.name}</span><b>${m.gh!=null?m.gh:'-'} : ${m.ga!=null?m.ga:'-'}</b><span>${a.name}</span></div>`;
+  });
+  $('#lg-results').innerHTML=out.length?out.join(''):'<div class="muted">还没有比赛</div>';
+}
+
 /* ---------- 月度成长报告 ---------- */
 let reportTimer=null;
 function showMonthReport(rep){
@@ -893,8 +1250,13 @@ function renderCoachUI(){
   $('#coach-layer').classList.add('show');
 }
 /* 进入主界面/每次渲染时检查是否需要教练沟通 */
+let offseasonPending=false;   /* 赛季结算 → 休赛期 → 进入新赛季 期间为 true */
 function ensureCoach(){
   if(!G||G.retired) return false;
+  /* 结算与休赛期期间不弹教练：沟通要等新赛季真正开始 */
+  if(offseasonPending) return false;
+  const os=$('#offseason');
+  if(os && os.classList.contains('active')) return false;
   if($('#coach-layer').classList.contains('show')) return true;
   if(coachNeeded()){ openCoachTalk(); renderCoachUI(); return true; }
   return false;
@@ -919,7 +1281,10 @@ function bindCoachUI(){
 /* ---------- 属性页：综合评价用星级，具体属性用 FM 的 1~20 ---------- */
 function renderData(){
   const ca=calcCA(G);
-  $('#data-ca').textContent=starsText(caStars(ca));
+  const caev=$('#data-ca');
+  if(caev){
+    caev.innerHTML=`${starsText(caStars(ca))}<i class="ca-tier">${absTierWord(ca)}</i>`;
+  }
   $('#data-pot').textContent=starsText(caStars(G.potential));
   $('#data-fit').textContent=fitPctOf(G)+'%';
   /* 体能评级：只给一个词，不报百分比（具体数值在顶栏和训练面板） */
@@ -980,6 +1345,28 @@ function ATTR_KEYS_CN(keys){
   return '均 '+(Math.round(a*10)/10);
 }
 /* 1~20 数值的 FM 色阶 */
+/* 金额显示：全部按欧元口径
+   身价用「万 / 亿」，周薪用「千欧 / 欧」 */
+function fmtEur(euros){
+  euros=Number(euros)||0;
+  if(euros>=1e6) return '€'+(euros/1e6).toFixed(euros>=1e7?1:2)+'M';
+  if(euros>=1e3) return '€'+Math.round(euros/1e3)+'k';
+  return '€'+Math.round(euros);
+}
+/* 身价：内部单位是万欧 → 转成欧元再格式化 */
+function moneyW(v){ return fmtEur((Number(v)||0)*10000); }
+/* 周薪：内部单位是千欧 */
+function moneyWk(v){ return fmtEur((Number(v)||0)*1000); }
+
+/* 绝对档位：星级是相对联赛的，容易让人误判，这里给一个绝对参照 */
+function absTierWord(ca){
+  if(ca>=200) return '世界级';
+  if(ca>=180) return '顶级';
+  if(ca>=155) return '职业';
+  if(ca>=130) return '半职业';
+  return '业余';
+}
+
 function attrClass(v){
   if(v<=5) return 'lv-poor';
   if(v<=10) return 'lv-normal';
@@ -1025,8 +1412,8 @@ function renderCareer(){
   const valEl=$('#career-value');
   if(valEl){
     valEl.textContent=G.marketValue>=10000
-      ? '￥'+(G.marketValue/10000).toFixed(2)+' 亿'
-      : '￥'+G.marketValue+' 万';
+      ? moneyW(G.marketValue)
+      : moneyW(G.marketValue);
   }
   const c=$('#career-summary');
   const avg=G.careerStats.ratings.length?
@@ -1170,14 +1557,18 @@ async function renderBeat(b,token){
       <div class="scene-text">${b.text}</div>
       <div class="waiting"><i></i><i></i><i></i></div>
     </div>`);
-    await wait(1100);
+    /* 进球要有「回神」的时间：比分变化先落地，再继续下一分钟 */
+    await wait(700);
+    if(token!==matchToken) return;
+    setHud(b.minute,b.score,(typeof b.rating==='number')?b.rating:null);
+    await wait(900);
   } else if(b.type==='scene'){
     /* 非关键时刻不报时间：文字逐字错峰波动，代替一块静止的文本 */
     setHud(null,null,null);
     stage(`<div class="stage center scene-stage">
-      <div class="scene-text wave">${waveText(b.text)}</div>
+      <div class="scene-text">${b.text}</div>
     </div>`);
-    await wait(1700);
+    await wait(1500);
   } else if(b.type==='halftime'){
     setHud(45,b.score,b.rating);
     stage(`<div class="stage center">
@@ -1212,7 +1603,7 @@ async function renderBeat(b,token){
         <div class="km-outcome-slot"></div>
       </div>
     </div>`);
-    await wait(750);
+    await wait(900);             /* 铺垫不用太长，够读完一句就够 */
     if(token!==matchToken) return;
 
     const km=$('#km');
@@ -1228,7 +1619,8 @@ async function renderBeat(b,token){
       km.classList.add('flash-'+b.highlight);
     }
     setHud(b.minute,b.score,b.rating);
-    await wait(b.highlight==='goal'||b.highlight==='assist'?1200:900);
+    /* 结果至少停留 1.8 秒，进球 2.3 秒，读得完 */
+    await wait(b.highlight==='goal'||b.highlight==='assist'?1900:1500);
   }
 }
 
@@ -1252,10 +1644,8 @@ function renderFinal(m){
   const home=fx.home?clubName(G.clubTier,G.clubIdx):fx.opp;
   const away=fx.home?fx.opp:clubName(G.clubTier,G.clubIdx);
   const res=m.win?'胜':m.draw?'平':'负';
-  const defensive=G.position==='门将'?`<div class="fg-item"><b>${m.saves}</b><span>扑救</span></div>`
-    :`<div class="fg-item"><b>${m.tackles}</b><span>关键防守</span></div>`;
+  const defensive=`<div class="fg-item"><b>${m.tackles}</b><span>关键防守</span></div>`;
   const extra=[
-    ...(matchState.ups||[]).filter(u=>u&&u.k).map(u=>`通用成长：${ATTR_LABEL[u.k]}升至 ${u.level} 级`),
     ...(matchState.unl||[]).filter(u=>u&&u.name).map(u=>`成就解锁：${u.name}`)
   ];
   /* 全场结束：顶部 HUD（时间/比分/评分）向上收起，只展示下方数据汇总 */
@@ -1274,7 +1664,8 @@ function renderFinal(m){
         <div class="fg-item"><b>${m.keyPasses}</b><span>关键传球</span></div>
         ${defensive}
       </div>
-      <div class="final-note">${m.subbed?`第 ${m.subMinute} 分钟被换下`:(m.starter?'打满全场':`第 ${m.onMinute} 分钟替补登场`)} · 赛后体能 ${Math.round(m.fitAfter/fitMax(G)*100)}%</div>
+      ${m.subbed?`<div class="final-note">第 ${m.subMinute} 分钟被换下</div>`
+        :m.starter?'':`<div class="final-note">第 ${m.onMinute} 分钟替补登场</div>`}
       ${extra.length?`<div class="final-extra">${extra.join('<br>')}</div>`:''}
     </div>
   </div>`);
