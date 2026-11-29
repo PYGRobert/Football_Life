@@ -84,16 +84,18 @@ const POS_CORE_ATTR={前锋:'finishing',中场:'passing',后卫:'strength',门�
    CA = Σ(attr/20 × 权重) × 300 → 全 10 = 150，全 13 = 195，全 16 = 240。
    中位：中乙 130（约全 8.7）/ 中甲 165（约全 11）/ 中超 200（约全 13.3）。
    sd=25：±1sd 覆盖 58%~42% 分位，星级换算见引擎 caPercentile。 */
-const CLUB_TIERS=[
-  {name:'中超', tier:1, clubs:['沪上申城','广州塔城','京师御林','川蜀雄鹰','齐鲁泰山','江东风流','南粤虎门','渝州山城']},
-  {name:'中甲', tier:2, clubs:['滨海快艇','中原铁军','滇池雪豹','塞北狼群','湘江浪潮','陇右飞骑','闽海蛟龙','桂岭百色']},
-  {name:'中乙', tier:3, clubs:['漠河极光','琼崖椰风','河西走廊','天山雪莲','雁北飞燕','赣水红枫','黔中梯田','青海湖畔']}
-];
+/* 联赛与球队来自 js/leagues.js（五级 × 20 队，CA 驱动） */
+const CLUB_TIERS=LEAGUE_TIERS.map(t=>({
+  name:t.name, tier:t.id,
+  clubs:t.clubs.map(c=>c.name)
+}));
 
 const LEAGUE_QUALITY={
-  1:{name:'中超', mean:200, sd:25, lo:110, hi:290},
-  2:{name:'中甲', mean:165, sd:25, lo:80,  hi:250},
-  3:{name:'中乙', mean:130, sd:25, lo:50,  hi:210}
+  1:{name:'Premier League', mean:205, sd:16, lo:120, hi:300},
+  2:{name:'Championship',   mean:180, sd:14, lo:100, hi:270},
+  3:{name:'League One',     mean:155, sd:12, lo:85,  hi:240},
+  4:{name:'League Two',     mean:132, sd:10, lo:70,  hi:220},
+  5:{name:'National League',mean:112, sd:8,  lo:55,  hi:200}
 };
 
 /* 球员实际能达到的 CA 天花板：全 16 = 240。
@@ -118,12 +120,12 @@ const POS_SHORT={前锋:'FW',中场:'MF',后卫:'DF',门将:'GK'};
 
 /* ---------- 角色创建：出身背景 ---------- */
 const ORIGIN_OPTIONS=[
-  {id:'youth', name:'青训球员', tag:'均衡', tier:2,
-   desc:'三线平均，<b>没有短板也没有捷径</b>。开局「有用一员」，靠训练抢位置。'},
-  {id:'genius', name:'天才球员', tag:'偏科', tier:2,
-   desc:'一条线天生拔尖，另两条偏低。长板<b>能当饭吃</b>，短板得自己补。'},
+  {id:'youth', name:'青训球员', tag:'租借', tier:4,
+   desc:'18 岁，第 2 级球队青训，首季<b>租借到第 4 级</b>打主力。有母队平台，也有 5 年窗口。'},
+  {id:'genius', name:'天才球员', tag:'潜力', tier:5,
+   desc:'16 岁，第 5 级弱旅的<b>核心</b>，4★。起点最低，但 8 年窗口——打出来就被挖走。'},
   {id:'hometown', name:'家乡球员', tag:'即战', tier:3,
-   desc:'中乙弱队出身，属性随机。开局就是<b>常规先发</b>，比赛机会最多。'}
+   desc:'20 岁，第 3 级下游球队的<b>常规先发</b>。现在就能用，但只剩 3 年成长窗口。'}
 ];
 
 /* ---------- 角色创建：个人特点（让某条线起点更高） ---------- */

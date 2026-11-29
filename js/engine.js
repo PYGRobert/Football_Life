@@ -140,14 +140,12 @@ function perfAvgOf(G_){ return (typeof G_.perfAvg==='number'&&G_.perfAvg>0)?G_.p
 function perfBoost(G_){ return clamp((perfAvgOf(G_)-6.3)*0.22,-0.12,0.25); }
 
 /* 当前预估排名（赛季进行中按档位基准显示；赛季结算后取实际排名） */
+/* 当前排名：直接读实时积分榜 */
 function currentStanding(G_){
-  /* 上个赛季的实际排名（若有）作为「当前排名」显示 */
+  if(G_.league) return leaguePos(G_.league, G_.clubIdx);
   const h=G_.history;
   if(h&&h.length) return h[h.length-1].standing;
-  /* 无履历（首赛季）→ 档位基准四舍五入 */
-  const band=TIER_BAND_MAP[G_.clubTier][G_.clubIdx];
-  const bandDef=TEAM_BANDS.find(b=>b.id===band);
-  return Math.round(bandDef.basePos);
+  return 10;
 }
 /* 球队档位名 */
 function teamBandName(G_){
@@ -173,11 +171,12 @@ const TEAM_BANDS=[
   {id:'releg',   name:'力争保级', basePos:14,  spread:2.5}
 ];
 /* 8 支球队在每个级别的固定档位分布：争冠1 / 中上游2 / 保级无忧3 / 力争保级2 */
-const TIER_BAND_MAP={
-  1:['title','upper','upper','safe','safe','safe','releg','releg'],
-  2:['title','upper','upper','safe','safe','safe','releg','releg'],
-  3:['title','upper','upper','safe','safe','safe','releg','releg']
-};
+/* 档位不再写死：按该队 CA 在本联赛的排名分四档（20 队版） */
+function bandOf(tier, idx){ return leagueBandOf(tier, idx); }
+/* 兼容旧代码的取值方式：TIER_BAND_MAP[tier][idx] → bandOf(tier, idx) */
+const TIER_BAND_MAP=new Proxy({}, {
+  get(_, tier){ return new Proxy({}, { get(__, idx){ return bandOf(+tier, +idx); } }); }
+});
 /* ============================================================
    教练沟通与定位（四档，确定性出场）
    ------------------------------------------------------------
@@ -216,9 +215,12 @@ function coachRecommend(G_){
   else if(s>=3.0) roleId='starter';
   else if(s>=2.0) roleId='squad';
   else roleId='fringe';
-  /* 首季保护：不能一上来就是关键球员，也不会一场都踢不上
-     （首个赛季至少给「有用一员」，让玩家先摸到比赛节奏） */
+  /* 首季承诺：出身的设定就是开档定位，不被能力算法覆盖
+     · 家乡 / 青训：常规先发（能力刚好够用，所以是「即战力」）
+     · 天才：关键球员（低级别联赛里的核心，用来兑现潜力） */
   if(g.season<=1){
+    if(g.origin==='genius') return 'key';
+    if(g.origin==='hometown'||g.origin==='youth') return 'starter';
     if(roleId==='key') roleId='starter';
     if(roleId==='fringe') roleId='squad';
   }
@@ -293,10 +295,11 @@ function appearancePlan(G_){
    青训：中甲 2★（25% 分位）≈ 165 − 0.67×25 ≈ 148
    天才：中甲 1.5★（16% 分位）≈ 165 − 1.0×25 ≈ 140（偏科，长板更高）
    家乡：中乙 3★（50% 分位）≈ 130 */
+/* 起始 CA = 联赛均值 + z × 标准差（z 由目标星级换算：2.5★ → −0.25，4★ → +0.52） */
 const ORIGIN_CA={
-  youth:   {ca:[150,160], tier:2},   /* 中甲约 2★ */
-  genius:  {ca:[140,152], tier:2},   /* 中甲约 1.5★（偏科，长板更高） */
-  hometown:{ca:[130,142], tier:3}    /* 中乙约 3★ */
+  hometown:{ca:[149,154], tier:3},   /* League One 2.5★（均值 155） */
+  youth:   {ca:[126,132], tier:4},   /* League Two 2.5★（均值 132，母队在第 2 级） */
+  genius:  {ca:[114,118], tier:5}    /* National League 4★（均值 112） */
 };
 /* 三条线的 CA 份额（合计 10）：决定「均衡」还是「有特点」 */
 const ORIGIN_RATIO={
@@ -305,8 +308,9 @@ const ORIGIN_RATIO={
   hometown:{special:[3.0,4.0], othersRandom:[6.0,7.0]}   /* 家乡：随机性大 */
 };
 /* 出身 → 单属性上限（防止低级别出身出现离谱高值） */
+/* 单属性初始范围：三个出身一致，差异只由 CA 与年龄决定 */
 function originAttrRange(origin){
-  return origin==='hometown'?{min:1,max:12}:{min:4,max:15};
+  return {min:3,max:14};
 }
 
 /* ============================================================
@@ -408,7 +412,7 @@ function newGame(name, pos, originId, traitId){
     duty:origin.name,               /* duty 字段改存出身名（兼容存档展示） */
     origin:origin.id,
     trait:traitId||null,
-    age:18,
+    age:origin.id==='hometown'?20:origin.id==='genius'?16:18,
     season:1,
     attr, xp,
     attrVersion:4,
@@ -418,10 +422,14 @@ function newGame(name, pos, originId, traitId){
     perfAvg:0,
     fitness:0,                       /* 开局在下面按容量置满 */
     seasonMeanMul:1,
-    clubIdx: ri(0,7), clubTier:origin.tier,
-    /* 家乡球员：只在保级无忧/力争保级档的弱队开局（idx 3~7）——
-       业余出身从弱队起步，「定位首发」承诺才成立 */
-    ...(origin.id==='hometown'?{clubIdx:ri(3,7)}:{}),
+    clubIdx: 0, clubTier:origin.tier,
+    /* 家乡：第 3 级下游球队（承诺首发才合理）
+       青训：母队在第 2 级，首季租借到第 4 级
+       天才：第 5 级弱旅，直接给核心 */
+    ...(origin.id==='hometown'?{clubIdx:ri(12,19)}
+      :origin.id==='youth'?{clubIdx:ri(4,9)}
+      :{clubIdx:ri(10,19)}),
+    parentClub:origin.id==='youth'?{tier:2, idx:ri(0,5)}:null,
     contractYears:2,
     salary:25,
     marketValue:60,
@@ -444,6 +452,7 @@ function newGame(name, pos, originId, traitId){
     month:null,            /* 月度统计（每 4 轮结算一次） */
     pendingReport:null,    /* 待展示的月报 */
     saveSlot:null,
+    league:null,
     roundTrained:-1
   };
   /* 潜力（PA）：换算成「单属性上限」。
@@ -458,6 +467,10 @@ function newGame(name, pos, originId, traitId){
   G.roleId=coachRecommend(G);
   G.coach=null;            /* 待处理的教练沟通（周期开始时生成） */
   G.coachCycle=-1;         /* 已沟通到第几个周期 */
+  /* 建立本赛季联赛（20 队 × 38 轮），并初始化玩家所属球队 */
+  G.league=createLeague(G.clubTier, G.clubIdx);
+  G.roleId=coachRecommend(G);
+  initMonth();
   return G;
 }
 
@@ -648,11 +661,16 @@ function doTraining(lineId, natureId, days, picks){
 function tierName(t){ return CLUB_TIERS.find(c=>c.tier===t).name; }
 function clubName(tier,idx){ return CLUB_TIERS.find(c=>c.tier===tier).clubs[idx]; }
 
+/* 赛程直接取联赛日程：每轮对手与主客场都由赛程表决定（20 队 = 38 轮） */
 function genFixture(G_){
-  const clubs=CLUB_TIERS.find(c=>c.tier===G_.clubTier).clubs;
-  const opps=clubs.filter((_,i)=>i!==G_.clubIdx);
+  if(!G_.league) G_.league=createLeague(G_.clubTier, G_.clubIdx);
+  const L=G_.league;
   const rounds=[];
-  for(let r=0;r<34;r++) rounds.push({ opp: opps[r%opps.length], home: r%2===0 });
+  for(let r=0;r<L.schedule.length;r++){
+    const pm=leaguePlayerMatch(L, r);
+    if(!pm) break;
+    rounds.push({ opp:L.teams[pm.oppIdx].name, home:pm.home, oppIdx:pm.oppIdx });
+  }
   return rounds;
 }
 
@@ -1163,6 +1181,11 @@ function applyWeekResult(m, daysTrained){
   G.roundTrained=-1;
 
   /* 月度累计：训练天数与比赛数据，满 4 轮结算一次 */
+  /* 联赛：玩家这场用真实比分，其余 9 场由模型模拟，积分榜随之更新 */
+  if(G.league && m && typeof viewRound==='number'){
+    const roundIdx=viewRound-1;
+    if(roundIdx>=G.league.round) leaguePlayRound(G.league, roundIdx, m.score);
+  }
   if(!G.month) initMonth();
   G.month.days+=(typeof daysTrained==='number'?daysTrained:0);
   if(m.played){
@@ -1314,15 +1337,11 @@ function advanceSeason(){
   const ca=calcCA(G_);
   /* 球队排名：按球队档位基准 ± 浮动，你的发挥是唯一变量（±3）。
      playerImpact = 你的赛季表现换算成排名偏移（好 → 上移，差 → 下移） */
-  const band=TIER_BAND_MAP[G_.clubTier][G_.clubIdx];
-  const bandDef=TEAM_BANDS.find(b=>b.id===band);
+  /* 排名直接取积分榜（联赛已经踢完 38 轮） */
   const playerGood=seasonSummary.apps>=5 && seasonSummary.avgRating>=6.4;
   const playerBad=seasonSummary.apps<5 || seasonSummary.avgRating<5.9;
-  /* 影响幅度：发挥极好 +2.5 / 好 +1.5 / 中性 0 / 差 −1.5 / 极差 −2.5（排名值越小越好） */
-  const impact=seasonSummary.avgRating>=7.0?2.5:playerGood?1.5:playerBad?-1.5:(seasonSummary.avgRating<5.5?-2.5:0);
-  /* 预计排名 = 档位基准（带随机散布）；最终排名 = 预计 − 影响 + 小随机 */
-  const expectPos=bandDef.basePos+(rnd()*2-1)*bandDef.spread;
-  let standing=clamp(Math.round(expectPos-impact+(rnd()*2-1)*1),1,16);
+  let standing=G_.league?leaguePos(G_.league,G_.clubIdx):10;
+  standing=clamp(standing,1,20);
   /* 你所属档位的球队不降级则 17/18 名由力争保级档随机一家承担 */
   seasonSummary.standing=standing;
   if(standing===1){
@@ -1340,18 +1359,16 @@ function advanceSeason(){
     G_.clubIdx=G_.onLoan.idx;
     G_.onLoan=null;
   }else{
-    /* 命运判定：用上面算好的 playerGood/playerBad */
-    const fate=seasonFate({standing, playerGood, playerBad, clubTier:G_.clubTier});
-    if(fate.promoted){
+    /* 升降级直接由积分榜名次决定：前 3 升、后 3 降（最高/最低级别不越界） */
+    if(standing<=3 && G_.clubTier>1){
       G_.clubTier--; seasonSummary.promoted=true;
       G_.rep=clamp(G_.rep+5,0,100);
-    }
-    if(fate.relegated){
+    }else if(standing>=18 && G_.clubTier<5){
       G_.clubTier++; seasonSummary.relegated=true;
     }
-    if(fate.event){ seasonSummary.fateEvent=fate.event; }
   }
-  if(G_.clubIdx>7) G_.clubIdx=0;
+  /* 换级别后要重新选一支同级别的球队（取中下游，避免凭空变成豪门） */
+  if(G_.clubIdx>19 || G_.clubIdx<0) G_.clubIdx=0;
 
   G_.age++; G_.season++;
   /* 新赛季联赛平均水平 ±20% 随机波动 */
