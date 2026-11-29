@@ -140,11 +140,11 @@ const TRAIT_OPTIONS=[
    每升 1 级所需经验 = base × XP_GROWTH^(等级-1)。
    1.45 是「18~23 岁快速成长、24 岁后趋缓」的基准；配合属性上限（PA）形成
    「练到头只能重分配」的后期形态，与 FM 一致。 */
-const XP_GROWTH=1.45;
+const XP_GROWTH=1.36;
 /* 全局经验刻度：只影响「升一级要攒多少」，不改曲线形状。
    0.20 的直觉：18~23 岁练一条线大约 5 季练到该线上限（15~16），
    24 岁之后基本练不动，只能靠强化训练做重分配。 */
-const XP_SCALE=0.55;
+const XP_SCALE=0.75;
 const ATTR_XP_BASE={
   finishing:20, technique:16, passing:15, setpiece:18,
   pace:19, stamina:14, strength:17, jumping:18,

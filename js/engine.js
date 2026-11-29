@@ -55,12 +55,16 @@ function matchCostPt(tier){
 }
 
 /* 年龄系数：18~23 快速成长，24~28 趋缓（重分配期），29 起下滑 */
+/* 年龄系数：16 岁起步、24 岁成熟、23 岁后窗口迅速收窄。
+   这样「家乡球员（20 岁开局）」天然只有 3 个赛季的成长窗口，
+   而「天才（16 岁）」有 8 个赛季——不靠压低 PA，靠时间。 */
 function ageFactor(age){
-  if(age<=18) return 1.25;
-  if(age<=23) return 1.0;
-  if(age<=26) return 0.30;
-  if(age<=28) return 0.15;
-  if(age<=31) return -0.15;   // 负值 = 退化
+  if(age<=18) return 1.35;
+  if(age<=21) return 1.10;
+  if(age<=23) return 0.75;
+  if(age<=25) return 0.35;
+  if(age<=27) return 0.15;
+  if(age<=30) return -0.15;   // 负值 = 退化
   return -0.35;
 }
 /* 是否处于「重分配期」：练到头了只能转移点数 */
@@ -446,7 +450,9 @@ function newGame(name, pos, originId, traitId){
      青训 15~17 / 天才 16~18 / 家乡 13~15 —— 上限就是「虚量」的天花板，
      到顶之后只能靠重分配改变属性结构，无法三线全满。 */
   const ca=calcCA(G);
-  const capBase=origin.id==='genius'?ri(16,18):origin.id==='youth'?ri(15,17):ri(13,15);
+  /* 潜力上限不按出身压：家乡球员的瓶颈是「20 岁开局 + 3 个赛季窗口」，
+     不是天花板低——给他留一条「少打比赛、多训练」的追分路线。 */
+  const capBase=origin.id==='genius'?ri(16,18):ri(15,17);
   G.potential=clamp(capBase*15,Math.round(ca/15)*15+30,CA_CEIL);
   G.fitness=fitMax(G);
   G.roleId=coachRecommend(G);
