@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=1795958799">
+<link rel="stylesheet" href="assets/style.css?v=1795958887">
 </head>
 <body>
 
@@ -237,8 +237,29 @@
         <div class="stat-card"><div class="num" id="v-seasonrating">—</div><div class="lab">场均评分</div></div>
         <div class="stat-card"><div class="num" id="v-seasonmotm">0</div><div class="lab">全场最佳</div></div>
       </div>
+      <h3>联赛 · <span id="lv-name">—</span><span class="h3-sub" id="lv-round">—</span></h3>
+      <div id="lv-summary"></div>
+      <button class="btn small" id="btn-league-full" style="width:100%;margin:8px 0 4px">查看完整积分榜</button>
       <h3>最近比赛</h3>
       <div id="season-log"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 完整积分榜 ===== -->
+<div class="overlay" id="ov-league">
+  <div class="panel">
+    <div class="panel-head"><span id="lg-title">积分榜</span><button class="panel-close" data-close="ov-league">×</button></div>
+    <div class="panel-body">
+      <div class="lg-legend">
+        <span class="lg-key up">升级</span>
+        <span class="lg-key play">中游</span>
+        <span class="lg-key down">降级</span>
+        <span class="lg-note">前 3 升 / 后 3 降</span>
+      </div>
+      <div id="lg-table"></div>
+      <h3>最近一轮</h3>
+      <div id="lg-results"></div>
     </div>
   </div>
 </div>
@@ -349,10 +370,10 @@
 
 
 <!-- 依赖顺序：配置数据 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=1795958799"></script>
-<script src="js/data.js?v=1795958799"></script>
-<script src="js/league.js?v=1795958799"></script>
-<script src="js/engine.js?v=1795958799"></script>
-<script src="js/ui.js?v=1795958799"></script>
+<script src="js/leagues.js?v=1795958887"></script>
+<script src="js/data.js?v=1795958887"></script>
+<script src="js/league.js?v=1795958887"></script>
+<script src="js/engine.js?v=1795958887"></script>
+<script src="js/ui.js?v=1795958887"></script>
 </body>
 </html>

@@ -48,7 +48,9 @@ function createLeague(tierId, playerIdx){
     idx:i, name:t.name, ca:t.ca, style:t.style, atk:t.atk, def:t.def, strength:t.strength,
     pl:0, w:0, d:0, l:0, gf:0, ga:0, pts:0, form:[]
   }));
-  return { tier:+tierId, playerIdx, teams, schedule:roundRobin(teams.length), round:0 };
+  /* playerIdx 是主索引，clubIdx 作为同义字段方便 UI 读取 */
+  return { tier:+tierId, playerIdx, clubIdx:playerIdx,
+    teams, schedule:roundRobin(teams.length), round:0 };
 }
 
 function leagueMatchLambda(home, away){
@@ -92,6 +94,7 @@ function leaguePlayRound(L, roundIdx, playerScore){
     }
     leagueApply(home, gh, ga);
     leagueApply(away, ga, gh);
+    m.gh=gh; m.ga=ga;              /* 记在赛程上，供「最近一轮」展示 */
     rows.push({home:home.name, away:away.name, gh, ga, isPlayer});
   }
   L.round=Math.max(L.round, roundIdx+1);

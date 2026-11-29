@@ -74,6 +74,7 @@ function bindPanels(){
   $$('.panel-close').forEach(b=>{ b.onclick=()=>closePanel(b.dataset.close); });
   $('#btn-achv').onclick=()=>openPanel('ov-achv');
   const rpOk=$('#rp-ok'); if(rpOk) rpOk.onclick=()=>closeMonthReport();
+  const lgBtn=$('#btn-league-full'); if(lgBtn) lgBtn.onclick=()=>openPanel('ov-league');
   $$('.overlay').forEach(ov=>{
     ov.addEventListener('click',e=>{
       if(e.target!==ov) return;
@@ -89,6 +90,7 @@ function openPanel(id){
   else if(id==='ov-train') renderTrainUI();
   else if(id==='ov-data') renderDataPanel();
   else if(id==='ov-career') renderCareer();
+  else if(id==='ov-league') renderLeaguePanel();
   else if(id==='ov-achv') renderAchv();
   else if(id==='ov-status') renderStatusPanel();
 }
@@ -751,7 +753,19 @@ function renderTiles(){
   const avg=s.ratings.length?Math.round(s.ratings.reduce((a,b)=>a+b,0)/s.ratings.length*10)/10:0;
   $('#m-data-main').textContent=`${s.apps} 场`;
   $('#m-data-sub').textContent=`${s.goals} 球 · ${s.assists} 助攻`;
-  $('#m-data-foot').textContent=`场均评分 ${avg?avg.toFixed(1):'—'}`;
+  /* 数据格底部优先显示联赛位置，让「排名」始终可见 */
+  if(G.league){
+    const pos=leaguePos(G.league,G.clubIdx);
+    const sorted=leagueSort(G.league.teams);
+    const me=sorted[pos-1], first=sorted[2]||sorted[0];
+    const gap=me&&first?first.pts-me.pts:0;
+    const txt=pos<=3?`升级区 · 领先第 4 ${Math.max(0,(me.pts-(sorted[3]?sorted[3].pts:me.pts)))} 分`
+      :pos>=18?`降级区 · 落后安全线 ${Math.max(0,(sorted[16].pts-(me?me.pts:0)))} 分`
+      :`距升级区 ${gap} 分`;
+    $('#m-data-foot').textContent=`联赛第 ${pos} 名 · ${txt}`;
+  }else{
+    $('#m-data-foot').textContent=`场均评分 ${avg?avg.toFixed(1):'—'}`;
+  }
 }
 
 /* 数据面板 */
@@ -764,6 +778,14 @@ function renderDataPanel(){
   $('#v-seasonmotm').textContent=s.motm||0;
   const avg=s.ratings.length?Math.round(s.ratings.reduce((a,b)=>a+b,0)/s.ratings.length*10)/10:0;
   $('#v-seasonrating').textContent=avg?avg.toFixed(1):'—';
+
+  /* 联赛摘要 */
+  if(G.league){
+    const nm=$('#lv-name'), rd=$('#lv-round');
+    if(nm) nm.textContent=tierName(G.clubTier);
+    if(rd) rd.textContent=`第 ${Math.min(G.league.round+1,fixtures.length||38)} / ${fixtures.length||38} 轮`;
+    renderLeagueInto($('#lv-summary'),6);
+  }
 
   const log=$('#season-log');
   if(!log) return;
@@ -840,6 +862,45 @@ function renderTrainUI(){
   btn.disabled=over||G.retired;
   btn.textContent=G.retired?'已退役':over?'本赛季已结束':(confirmed?'更新训练安排':'确认训练安排');
   $('#train-week').textContent=`第 ${Math.min(viewRound+1,fixtures.length||1)} 轮赛前 · ${confirmed?'已确认，可修改':'确认后点底部「继续」开练'}`;
+}
+
+/* ---------- 积分榜 ---------- */
+function leagueTableHtml(limit){
+  if(!G||!G.league) return '<div class="muted">本赛季暂无联赛数据</div>';
+  const L=G.league;
+  const rows=leagueSort(L.teams).map((t,i)=>({t,pos:i+1}));
+  const my=rows.find(r=>r.t.idx===L.clubIdx);
+  let show=rows;
+  if(limit){
+    const top=rows.slice(0,limit);
+    show=(my&&my.pos>limit)?top.concat([{sep:true}],my?[my]:[]):top;
+  }
+  return `<div class="lg-table-wrap"><table class="lg-table">
+    <thead><tr><th>#</th><th class="lg-club">球队</th><th>场</th><th>胜</th><th>平</th><th>负</th><th>净</th><th>分</th></tr></thead>
+    <tbody>${show.map(r=>{
+      if(r.sep) return '<tr class="lg-sep"><td colspan="8">⋯</td></tr>';
+      const t=r.t, gd=t.gf-t.ga;
+      const zone=r.pos<=3?'up':(r.pos>=18?'down':'play');
+      return `<tr class="lg-row ${zone}${t.idx===L.clubIdx?' me':''}">
+        <td class="lg-pos">${r.pos}</td><td class="lg-club">${t.name}</td>
+        <td>${t.pl}</td><td>${t.w}</td><td>${t.d}</td><td>${t.l}</td>
+        <td>${gd>0?'+':''}${gd}</td><td class="lg-pts">${t.pts}</td></tr>`;
+    }).join('')}</tbody></table></div>`;
+}
+function renderLeagueInto(el,limit){ if(el) el.innerHTML=leagueTableHtml(limit||6); }
+
+function renderLeaguePanel(){
+  if(!G||!G.league) return;
+  const L=G.league;
+  $('#lg-title').textContent=`${tierName(G.clubTier)} · 积分榜`;
+  $('#lg-table').innerHTML=leagueTableHtml(0);
+  const rd=L.schedule[L.round-1]||[];
+  const out=rd.slice(0,6).map(m=>{
+    const h=L.teams[m.h], a=L.teams[m.a];
+    const me=(m.h===L.clubIdx||m.a===L.clubIdx);
+    return `<div class="lg-result${me?' me':''}"><span>${h.name}</span><b>${m.gh!=null?m.gh:'-'} : ${m.ga!=null?m.ga:'-'}</b><span>${a.name}</span></div>`;
+  });
+  $('#lg-results').innerHTML=out.length?out.join(''):'<div class="muted">还没有比赛</div>';
 }
 
 /* ---------- 月度成长报告 ---------- */

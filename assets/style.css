@@ -765,3 +765,38 @@ body{
   background:var(--ink);color:var(--sun);vertical-align:2px}
 .origin-desc p{font-size:12.5px;line-height:1.65;font-weight:600}
 .origin-desc p b{color:var(--pop-d);font-weight:900}   /* 白底上不能用亮黄，对比度不够 */
+
+/* ---------- 积分榜 ---------- */
+.lg-table-wrap{overflow-x:auto;border:2.5px solid var(--ink);border-radius:14px;
+  box-shadow:3px 3px 0 var(--ink);background:#fff}
+.lg-table{width:100%;border-collapse:collapse;font-size:11.5px}
+.lg-table th{background:var(--ink);color:#fff;font-weight:800;padding:6px 4px;
+  text-align:center;letter-spacing:.5px;font-size:10px}
+.lg-table th.lg-club{text-align:left;padding-left:8px}
+.lg-table td{padding:5px 4px;text-align:center;border-bottom:1px solid rgba(27,27,47,.08);
+  font-weight:700;color:var(--ink)}
+.lg-table td.lg-club{text-align:left;padding-left:8px;font-weight:800;
+  max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lg-table td.lg-pos{font-weight:900;color:var(--muted);width:22px}
+.lg-table td.lg-pts{font-weight:900;font-size:12.5px}
+.lg-row.up td{border-left:3px solid var(--grass)}
+.lg-row.down td{border-left:3px solid var(--comic-red)}
+.lg-row.play td{border-left:3px solid transparent}
+.lg-row.up td.lg-pos{color:var(--grass-d)}
+.lg-row.down td.lg-pos{color:var(--comic-red-d)}
+.lg-row.me{background:var(--sun)}
+.lg-row.me td{font-weight:900}
+.lg-sep td{text-align:center;color:var(--muted);letter-spacing:4px;padding:2px}
+.lg-legend{display:flex;align-items:center;gap:8px;margin-bottom:8px;font-size:10px;font-weight:800}
+.lg-key{display:inline-flex;align-items:center;gap:4px;color:var(--muted)}
+.lg-key::before{content:'';width:8px;height:8px;border-radius:2px;border:1.5px solid var(--ink)}
+.lg-key.up::before{background:var(--grass)}
+.lg-key.play::before{background:var(--paper)}
+.lg-key.down::before{background:var(--comic-red)}
+.lg-note{margin-left:auto;color:var(--muted);font-weight:700}
+.lg-result{display:flex;justify-content:space-between;align-items:center;gap:6px;
+  padding:5px 8px;border-bottom:1px dashed rgba(27,27,47,.12);font-size:11px;font-weight:700}
+.lg-result span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lg-result span:last-child{text-align:right}
+.lg-result b{color:var(--ink);font-weight:900}
+.lg-result.me{background:#fff6d6;border-radius:6px}
