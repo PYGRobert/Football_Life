@@ -455,7 +455,7 @@ function newGame(name, pos, originId, traitId){
     perfAvg:0,
     fitness:0,                       /* 开局在下面按容量置满 */
     seasonMeanMul:1,
-    clubIdx: 0, clubTier:origin.tier,
+    clubIdx: 0, clubTier:origin.tier, clubName:null,
     /* 家乡：第 3 级下游球队（承诺首发才合理）
        青训：母队在第 2 级，首季租借到第 4 级
        天才：第 5 级弱旅，直接给核心 */
@@ -510,8 +510,11 @@ function newGame(name, pos, originId, traitId){
     G.attr.strength=Math.max(G.attr.strength,6);
   }
 
+  /* 固定球队身份：之后无论升降级，名字都跟着你走 */
+  G.clubName=G.clubName||clubName(G.clubTier,G.clubIdx);
   /* 建立本赛季联赛（20 队 × 38 轮），并初始化玩家所属球队 */
   G.league=createLeague(G.clubTier, G.clubIdx);
+  if(G.league.teams[G.clubIdx]) G.league.teams[G.clubIdx].name=G.clubName;
   G.roleId=coachRecommend(G);
   initMonth();
   return G;
@@ -1388,21 +1391,25 @@ function takePendingReport(){
 }
 
 /* ---------- 声望与身价 ----------
-   身价单位：￥万（真实场景感：中乙轮换 30~80万，中甲主力 100~300万，
+   身价单位：万欧元（英乙轮换 20~60 万，英冠主力 800~2000 万，
    中超核心 500~1500万，顶级球星 3000万+） */
 function updateValue(G_){
   const ca=calcCA(G_);
   const ageF = G_.age<=21?1.4 : G_.age<=24?1.25 : G_.age<=28?1.0 : G_.age<=31?0.6 : 0.3;
   /* 联赛曝光系数：级别越高身价溢价越高 */
-  const tierF={3:0.25, 2:1.0, 1:2.8}[G_.clubTier]||1;
+  /* 欧洲五级联赛的曝光与购买力：英乙球员几十万欧，英超球员几千万欧 */
+  const tierF={5:0.10, 4:0.22, 3:0.45, 2:1.0, 1:3.2}[G_.clubTier]||1;
   const seasonGoals=G_.seasonStats.goals||0;
-  /* CA 是主引擎：CA 100（中乙首发）≈ 55万；130（中甲上游）≈ 680万；150+（中超核心）≈ 3500万+ */
-  let v=Math.pow(Math.max(ca-55,1)/45,2.6)*180*ageF*tierF;
-  v+=seasonGoals*seasonGoals*6*tierF;
-  v=clamp(Math.round(v),10,50000);
-  G_.marketValue=v;
-  /* 周薪（￥万/年→显示为年薪万）：与身价挂钩，中乙 30~60，中超 200+ */
-  G_.salary=Math.max(8,Math.round(v*0.06)+15);
+  /* 单位：万欧元。以 CA 130 为锚点，按联赛定基准价，再按能力做四次方放大。
+     英乙主力约 40 万欧，英冠核心约 1200 万欧，英超顶级约 5000 万欧 */
+  const base={5:15, 4:40, 3:90, 2:200, 1:500}[G_.clubTier]||40;
+  const r=Math.max(ca,80)/130;
+  let v=base*Math.pow(r,4)*ageF;
+  v+=seasonGoals*seasonGoals*1.5*tierF*10;
+  v=clamp(v,3,12000);
+  G_.marketValue=Math.round(v*10)/10;
+  /* 周薪：单位千欧/周 ≈ 身价(万欧) × 0.08，下限 1 千，上限 250 千 */
+  G_.salary=Math.round(clamp(v*0.08,0.8,250)*10)/10;
 }
 
 /* ---------- 赛季推进 ---------- */
@@ -1506,9 +1513,16 @@ function advanceSeason(){
     G_.clubIdx=ri(0,5);
   }
   G_.clubIdx=clamp(G_.clubIdx,0,19);
-  /* 新赛季重建联赛：不重建的话积分榜会一直停在上赛季 */
+  /* 新赛季重建联赛：不重建的话积分榜会一直停在上赛季。
+     球队名字沿用上一季（升上英甲的还是那支巴罗），只是换了联赛池子。 */
   G_.league=createLeague(G_.clubTier, G_.clubIdx);
-  seasonSummary.newClub=clubName(G_.clubTier,G_.clubIdx);
+  const myName=G_.clubName||clubName(G_.clubTier,G_.clubIdx);
+  G_.clubName=myName;
+  if(G_.league.teams[G_.clubIdx]){
+    G_.league.teams[G_.clubIdx].name=myName;
+    G_.league.teams[G_.clubIdx].ca=Math.round(calcCA(G_)*0.95);
+  }
+  seasonSummary.newClub=myName;
 
   G_.age++; G_.season++;
   /* 新赛季联赛平均水平 ±20% 随机波动 */
@@ -1542,7 +1556,19 @@ function advanceSeason(){
   const avgR=seasonSummary.apps>=8?seasonSummary.avgRating:0;
   if(seasonSummary.fateEvent==='upgrade') genUpgradeOffer(G_);
   else if(seasonSummary.fateEvent==='sell') genSellOffers(G_);
-  else if(G_.contractYears<=0) genOffers(G_);
+  else if(G_.contractYears<=0){
+    genOffers(G_);
+    /* 合同到期：母队先递上一份续约合同，玩家可以签，也可以走 */
+    const bandName={title:'争冠',upper:'中上游',safe:'中游',releg:'保级'}[bandOf(G_.clubTier,G_.clubIdx)]||'中游';
+    G_.offers.unshift({
+      kind:'renew',
+      club:G_.clubName||clubName(G_.clubTier,G_.clubIdx),
+      tier:G_.clubTier, clubIdx:G_.clubIdx, band:bandName,
+      role:ROLE_PLAN[coachRecommend(G_)].name,
+      salary:Math.round(G_.salary*1.18*10)/10,
+      years:ri(2,3), fee:0, renew:true
+    });
+  }
   else if(avgR>=6.6) genOffers(G_);          /* 打得好，自然有人来问 */
   /* 租借中：额外给出「归队」这一选项 */
   if(G_.onLoan){
@@ -1731,7 +1757,7 @@ function buildTransferNews(o, mode){
     lines.push({who:'球迷', text:pick(['自家孩子回来了。','希望这次别再被租出去。','先看看训练状态。'])});
     lines.push({who:who, text:pick(['回家的感觉很好。','我准备好了。'])});
   }else{
-    lines.push({who:'俱乐部官方', text:`${club}正式宣布签下${who}，合同 ${o.years} 年，周薪 ￥${o.salary} 万。`});
+    lines.push({who:'俱乐部官方', text:`${club}正式宣布签下${who}，合同 ${o.years} 年，周薪 €${o.salary} 千。`});
     lines.push({who:'主教练', text:pick(pool.coach)});
     lines.push({who:'球迷', text:pick(pool.fans)});
     lines.push({who:who, text:pick(['很高兴来到这里，我迫不及待想上场。','这是一家有大志向的俱乐部，我想成为其中一部分。','我会用进球/助攻回报这份信任。'])});
@@ -1739,7 +1765,7 @@ function buildTransferNews(o, mode){
   return {
     kicker:o.kind==='loan'?'租借快讯':o.kind==='return'?'归队快讯':'转会快讯',
     title:`${who}${o.kind==='loan'?'租借加盟':o.kind==='return'?'回归':'加盟'}${club}`,
-    sub:`${tier} · 定位 ${o.role||'—'}${o.fee?` · 转会费 ￥${o.fee} 万`:''}`,
+    sub:`${tier} · 定位 ${o.role||'—'}${o.fee?` · 转会费 €${o.fee} 万`:''}`,
     lines
   };
 }
@@ -1747,6 +1773,24 @@ function buildTransferNews(o, mode){
 function acceptOffer(idx){
   const o=G.offers[idx]; if(!o) return;
   const oldTier=G.clubTier;
+  if(o.kind==='renew'){
+    /* 续约：留在本队，涨薪，合同年限重置 */
+    G.salary=o.salary; G.contractYears=o.years;
+    G.roleId=coachRecommend(G);
+    G.offers=[];
+    G.lastTransferNews={
+      kicker:'续约快讯',
+      title:`${G.name}与${o.club}续约`,
+      sub:`${tierName(o.tier)} · 定位 ${o.role} · 周薪 €${o.salary} 千`,
+      lines:[
+        {who:'俱乐部官方', text:`${o.club}宣布与${G.name}完成续约，新合同 ${o.years} 年。`},
+        {who:'主教练', text:pick(['他在这里待得舒服，这是好事。','我们需要他留下来，位置也留给他。'])},
+        {who:'球迷', text:pick(['留下就好。','别再传转会了。','这份合同值。'])},
+        {who:G.name, text:pick(['我想在这里继续。','还有没打完的仗。'])}
+      ]
+    };
+    return;
+  }
   if(o.kind==='return'){
     /* 归队：定位按能力重新评估，不再保留租借身份 */
     G.clubTier=o.tier; G.clubIdx=o.clubIdx;
@@ -1759,14 +1803,14 @@ function acceptOffer(idx){
   if(o.kind==='loan'){
     /* 租借：记下母队，赛季末归队；合同与薪资随母队保留 */
     G.onLoan={tier:G.clubTier,idx:G.clubIdx};
-    G.clubTier=o.tier;
+    G.clubTier=o.tier; G.clubName=o.club;
     G.clubIdx=CLUB_TIERS.find(c=>c.tier===o.tier).clubs.indexOf(o.club);
     if(G.clubIdx<0) G.clubIdx=0;
     G.rep=clamp(G.rep+2,0,100);
   }else{
     /* 永久转会：若正处租借期，接受即中断租借不再归队 */
     G.onLoan=null;
-    G.clubTier=o.tier;
+    G.clubTier=o.tier; G.clubName=o.club;
     G.clubIdx=CLUB_TIERS.find(c=>c.tier===o.tier).clubs.indexOf(o.club);
     if(G.clubIdx<0) G.clubIdx=0;
     G.salary=o.salary; G.contractYears=o.years;

@@ -680,7 +680,7 @@ function showSeasonIntro(){
     releg:'保级压力大，教练更需要能立刻上场的人。'
   }[bandId]||'稳定发挥就有机会。';
   $('#it-kicker').textContent=`第 ${G.season} 赛季 · ${G.age} 岁`;
-  $('#it-club').textContent=clubName(G.clubTier,G.clubIdx);
+  $('#it-club').textContent=G.clubName||clubName(G.clubTier,G.clubIdx);
   $('#it-tier').textContent=tierName(G.clubTier);
   $('#it-band').textContent=bandName;
   $('#it-role').textContent=ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:'—';
@@ -694,7 +694,7 @@ function showSeasonIntro(){
    休赛期：当前合同 / 购买报价 / 租借意愿 / 退役
    ============================================================ */
 function offerKind(o){ return o.kind||'contract'; }
-function buyOffers(){ return (G&&G.offers||[]).filter(o=>['contract','upgrade','sell'].includes(offerKind(o))); }
+function buyOffers(){ return (G&&G.offers||[]).filter(o=>['contract','upgrade','sell','renew'].includes(offerKind(o))); }
 function loanOffers(){ return (G&&G.offers||[]).filter(o=>offerKind(o)==='loan'); }
 
 function showOffseason(){
@@ -707,12 +707,12 @@ function renderOffseason(){
   if(!G) return;
   const os=G.offseasonInfo||{};
   $('#os-title').textContent=`第 ${G.season} 赛季 · 休赛期`;
-  const club=clubName(G.clubTier,G.clubIdx);
+  const club=G.clubName||clubName(G.clubTier,G.clubIdx);
   $('#os-sub').textContent=`${club} · ${tierName(G.clubTier)}`;
 
   /* 合同 */
   $('#os-contract-main').textContent=`${G.contractYears>0?G.contractYears+' 年':'即将到期'}`;
-  $('#os-contract-sub').textContent=`周薪 ￥${G.salary} 万 · 定位 ${ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:'—'}`;
+  $('#os-contract-sub').textContent=`周薪 ${moneyWk(G.salary)} · 定位 ${ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:'—'}`;
 
   /* 报价 */
   const buys=buyOffers(), loans=loanOffers();
@@ -735,9 +735,9 @@ function bindOffseason(){
   const c=$('#os-contract'); if(c) c.onclick=()=>{ renderContract(); openPanel('ov-contract'); };
   const o=$('#os-offers');
   if(o) o.onclick=()=>{
-    const list=filterOffers(['contract','upgrade','sell']);
+    const list=filterOffers(['contract','upgrade','sell','renew']);
     if(!list.length){ toast('本赛季没有球队报价'); return; }
-    showOffers({kinds:['contract','upgrade','sell']});
+    showOffers({kinds:['contract','upgrade','sell','renew']});
   };
   const l=$('#os-loans');
   if(l) l.onclick=()=>{
@@ -780,9 +780,9 @@ function renderContract(){
     ['俱乐部', `${clubName(G.clubTier,G.clubIdx)}（${tierName(G.clubTier)}）`],
     ['球队目标', band],
     ['承诺定位', ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:'—'],
-    ['周薪', `￥${G.salary} 万`],
+    ['周薪', moneyWk(G.salary)+' / 周'],
     ['合同剩余', `${Math.max(0,G.contractYears)} 年`],
-    ['身价', G.marketValue>=10000?`￥${(G.marketValue/10000).toFixed(2)} 亿`:`￥${G.marketValue} 万`]
+    ['身价', moneyW(G.marketValue)]
   ];
   body.innerHTML=rows.map(([k,v])=>`<div class="ct-row"><span>${k}</span><b>${v}</b></div>`).join('');
 }
@@ -848,7 +848,8 @@ const OFFER_INFO={
   upgrade :{kicker:'高一级俱乐部求购',     accept:'转会加盟', stay:'拒绝 · 留队'},
   sell    :{kicker:'球队挂牌出售',         accept:'同意转会', stay:'拒绝 · 留队'},
   loan    :{kicker:'球队安排租借',         accept:'同意租借', stay:'拒绝 · 留队'},
-  return  :{kicker:'母队召回',             accept:'归队',     stay:'暂不归队'}
+  return  :{kicker:'母队召回',             accept:'归队',     stay:'暂不归队'},
+  renew   :{kicker:'合同到期 · 续约',      accept:'续约',     stay:'不续约'}
 };
 function showOffers(opts){
   opts=opts||{};
@@ -862,8 +863,8 @@ function showOffers(opts){
     const d=document.createElement('div');
     d.className='offer-card';
     const row=o.kind==='loan'
-      ? `<div class="offer-row">租借 ${o.years} 年 · 周薪 ￥${o.salary}万</div>`
-      : `<div class="offer-row">${o.fee>0?`转会费 ￥${o.fee}万 · `:''}周薪 ￥${o.salary}万 · ${o.years} 年合同</div>`;
+      ? `<div class="offer-row">租借 ${o.years} 年 · 周薪 ${moneyWk(o.salary)}</div>`
+      : `<div class="offer-row">${o.fee>0?`转会费 ${moneyW(o.fee)} · `:''}周薪 ${moneyWk(o.salary)} · ${o.years} 年合同</div>`;
     const bandTxt={title:'争冠',upper:'中上游',safe:'中游',releg:'保级'}[o.band]||'';
     d.innerHTML=`<div class="offer-kicker">${info.kicker}</div>
       <div class="offer-club">${o.club} <span class="tag t${o.tier}">${tierName(o.tier)}</span></div>
@@ -1284,6 +1285,20 @@ function ATTR_KEYS_CN(keys){
   return '均 '+(Math.round(a*10)/10);
 }
 /* 1~20 数值的 FM 色阶 */
+/* 金额显示：全部按欧元口径
+   身价用「万 / 亿」，周薪用「千欧 / 欧」 */
+function moneyW(v){
+  v=Number(v)||0;
+  if(v>=10000) return '€'+(v/10000).toFixed(2)+' 亿';
+  if(v>=1000) return '€'+(v/1000).toFixed(2)+' 千万';
+  return '€'+Math.round(v)+' 万';
+}
+function moneyWk(v){
+  v=Number(v)||0;
+  if(v>=1) return '€'+v+' 千';
+  return '€'+Math.round(v*1000)+' 欧';
+}
+
 /* 绝对档位：星级是相对联赛的，容易让人误判，这里给一个绝对参照 */
 function absTierWord(ca){
   if(ca>=200) return '世界级';
@@ -1338,8 +1353,8 @@ function renderCareer(){
   const valEl=$('#career-value');
   if(valEl){
     valEl.textContent=G.marketValue>=10000
-      ? '￥'+(G.marketValue/10000).toFixed(2)+' 亿'
-      : '￥'+G.marketValue+' 万';
+      ? moneyW(G.marketValue)
+      : moneyW(G.marketValue);
   }
   const c=$('#career-summary');
   const avg=G.careerStats.ratings.length?
