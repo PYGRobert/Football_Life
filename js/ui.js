@@ -541,6 +541,7 @@ const REPORT_ROWS=[
   s=>({k:'场均评分', v:s.avgRating?s.avgRating.toFixed(1):'—'}),
   s=>({k:'联赛排名', v:s.standing===1?'冠军！':(s.standing+' 名')}),
   s=>({k:'球队动向', v:s.loanReturn?'租借期满，回归 '+s.parentClub:
+      s.loanExpired?'租借期满，待你决定去向（归队 / 续租 / 转会）':
         s.promoted?'升级成功！':s.relegated?'不幸降级…':'原地踏步'})
 ];
 function seasonGrade(s){
@@ -633,7 +634,8 @@ const OFFER_INFO={
   contract:{kicker:'合同到期 · 转会邀请', accept:'接受报价', stay:'留队'},
   upgrade :{kicker:'高一级俱乐部求购',     accept:'转会加盟', stay:'拒绝 · 留队'},
   sell    :{kicker:'球队挂牌出售',         accept:'同意转会', stay:'拒绝 · 留队'},
-  loan    :{kicker:'球队安排租借',         accept:'同意租借', stay:'拒绝 · 留队'}
+  loan    :{kicker:'球队安排租借',         accept:'同意租借', stay:'拒绝 · 留队'},
+  return  :{kicker:'母队召回',             accept:'归队',     stay:'暂不归队'}
 };
 function showOffers(){
   const box=$('#offers-box'); box.innerHTML='';
@@ -644,8 +646,10 @@ function showOffers(){
     const row=o.kind==='loan'
       ? `<div class="offer-row">租借 ${o.years} 年 · 周薪 ￥${o.salary}万</div>`
       : `<div class="offer-row">${o.fee>0?`转会费 ￥${o.fee}万 · `:''}周薪 ￥${o.salary}万 · ${o.years} 年合同</div>`;
+    const bandTxt={title:'争冠',upper:'中上游',safe:'中游',releg:'保级'}[o.band]||'';
     d.innerHTML=`<div class="offer-kicker">${info.kicker}</div>
       <div class="offer-club">${o.club} <span class="tag t${o.tier}">${tierName(o.tier)}</span></div>
+      <div class="offer-row">定位 ${o.role}${bandTxt?` · 球队目标 ${bandTxt}`:''}</div>
       ${row}`;
     const b=document.createElement('button');
     b.className='btn small'; b.style.cssText='background:var(--grass);color:#fff';

@@ -204,6 +204,15 @@ function cycleName(i){ return ['赛季初期','赛季中期','赛季末期'][i]|
 /* 教练的推荐定位：以「本联赛星级」为口径，再按球队强弱抬降半档
    3★ = 联赛中位。一支中游球队里：
    ≥3.6★ 关键球员 / ≥3.0★ 常规先发 / ≥2.0★ 有用一员 / 否则边缘球员 */
+/* 假设球员在某支球队时的定位（用于「归队/转会」的承诺文案） */
+function roleAtClub(g, tier, idx){
+  const saveT=g.clubTier, saveI=g.clubIdx;
+  g.clubTier=tier; g.clubIdx=idx;
+  const r=coachRecommend(g);
+  g.clubTier=saveT; g.clubIdx=saveI;
+  return r;
+}
+
 function coachRecommend(G_){
   const g=G_||G;
   const st=caStars(calcCA(g),g.clubTier);
@@ -430,6 +439,8 @@ function newGame(name, pos, originId, traitId){
       :origin.id==='youth'?{clubIdx:ri(4,9)}
       :{clubIdx:ri(10,19)}),
     parentClub:origin.id==='youth'?{tier:2, idx:ri(0,5)}:null,
+    /* 青训开局就在第 4 级打主力，注册权属于母队 */
+    onLoan:origin.id==='youth'?{tier:2, idx:ri(0,5)}:null,
     contractYears:2,
     salary:25,
     marketValue:60,
@@ -1353,11 +1364,10 @@ function advanceSeason(){
 
   /* 命运结算：租借赛季只归队；正常赛季按「球队成绩 × 个人数据」判定 */
   if(G_.onLoan){
-    seasonSummary.loanReturn=true;
+    /* 租借到期：不再自动归队，把「归队 / 续租 / 转会」交给玩家选 */
+    seasonSummary.loanExpired=true;
     seasonSummary.parentClub=clubName(G_.onLoan.tier,G_.onLoan.idx);
-    G_.clubTier=G_.onLoan.tier;
-    G_.clubIdx=G_.onLoan.idx;
-    G_.onLoan=null;
+    seasonSummary.parentTier=G_.onLoan.tier;
   }else{
     /* 升降级直接由积分榜名次决定：前 3 升、后 3 降（最高/最低级别不越界） */
     if(standing<=3 && G_.clubTier>1){
@@ -1398,9 +1408,25 @@ function advanceSeason(){
   }
   G_.contractYears--;
   /* 报价生成优先级：赛季命运事件 > 合同到期续约报价 */
+  /* 转会请求：合同到期必给；表现越好，主动上门的越多 */
+  const avgR=seasonSummary.apps>=8?seasonSummary.avgRating:0;
   if(seasonSummary.fateEvent==='upgrade') genUpgradeOffer(G_);
   else if(seasonSummary.fateEvent==='sell') genSellOffers(G_);
   else if(G_.contractYears<=0) genOffers(G_);
+  else if(avgR>=6.6) genOffers(G_);          /* 打得好，自然有人来问 */
+  /* 租借中：额外给出「归队」这一选项 */
+  if(G_.onLoan){
+    const p=G_.onLoan;
+    G_.offers.unshift({
+      kind:'return',
+      club:clubName(p.tier,p.idx), tier:p.tier, clubIdx:p.idx,
+      band:bandOf(p.tier,p.idx),
+      role:ROLE_PLAN[roleAtClub(G_,p.tier,p.idx)].name,
+      salary:Math.max(G_.salary,Math.round(G_.salary*1.05)),
+      years:Math.max(G_.contractYears,2),
+      fee:0
+    });
+  }
   return {retired:false, summary:seasonSummary};
 }
 
@@ -1466,15 +1492,17 @@ function genOffers(G_){
     if(roll>0.95 && G_.clubTier>=2) tier=G_.clubTier-1;
     else if(roll>0.75) tier=G_.clubTier;
     else tier=G_.clubTier+(rnd()<0.3?-1:1);
-    tier=clamp(tier,1,3);
+    tier=clamp(tier,1,5);
     if(tier>G_.clubTier && rnd()<0.7) tier=G_.clubTier;
-    tier=clamp(tier,1,3);
-    const feeScale=0.8+rnd()*0.8+(4-tier)*0.15;
+    tier=clamp(tier,1,5);
+    const feeScale=0.8+rnd()*0.8+(6-tier)*0.15;
     /* 合同定位：按「你在新球队里大概能排到几档」给一个承诺 */
-    const role=ROLE_PLAN[offerRole(G_,tier,0)].name;
+    const clubIdx=ri(2,19);
+    const role=ROLE_PLAN[offerRole(G_,tier,clubIdx)].name;
     G_.offers.push({
       kind:'contract',
-      club:clubName(tier,ri(0,7)), tier,
+      club:clubName(tier,clubIdx), tier, clubIdx,
+      band:bandOf(tier,clubIdx),
       role,
       fee:Math.max(10,Math.round(G_.marketValue*feeScale)),
       salary:Math.max(G_.salary+3,Math.round(G_.marketValue*0.012*(0.9+rnd()*0.6))+8),
@@ -1534,6 +1562,15 @@ function genSellOffers(G_){
 function acceptOffer(idx){
   const o=G.offers[idx]; if(!o) return;
   const oldTier=G.clubTier;
+  if(o.kind==='return'){
+    /* 归队：定位按能力重新评估，不再保留租借身份 */
+    G.clubTier=o.tier; G.clubIdx=o.clubIdx;
+    G.onLoan=null;
+    G.salary=o.salary; G.contractYears=o.years;
+    G.roleId=coachRecommend(G);
+    G.offers=[];
+    return;
+  }
   if(o.kind==='loan'){
     /* 租借：记下母队，赛季末归队；合同与薪资随母队保留 */
     G.onLoan={tier:G.clubTier,idx:G.clubIdx};
