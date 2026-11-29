@@ -9,12 +9,13 @@
    ============================================================ */
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{
-  --grass:#1fa75c; --grass-d:#0e7a3e; --grass-dd:#0a5c30;
-  --pop:#ff9f1c; --pop-d:#f07300; --cyan:#00c2d1; --cyan-d:#0091a1;
-  --comic-red:#ff4757; --comic-red-d:#d63447;
-  --ink:#1b1b2f; --paper:#fffdf5; --bg:#fdf6e3;
-  --line:#1b1b2f; --muted:#6b7280; --sun:#ffd23f;
-  --hard-sh:4px 4px 0 var(--ink); --hard-sh-sm:3px 3px 0 var(--ink);
+  --grass:#12b455; --grass-d:#0a8240; --grass-dd:#075c2d;
+  --pop:#ff9100; --pop-d:#e26b00; --cyan:#00c6d6; --cyan-d:#00909e;
+  --comic-red:#ff3b4e; --comic-red-d:#cf2436;
+  --ink:#141726; --paper:#fffdf6; --bg:#f8f0dc;
+  --line:#141726; --muted:#6b6f80; --sun:#ffd02e;
+  --hard-sh:5px 5px 0 var(--ink); --hard-sh-sm:3px 3px 0 var(--ink);
+  --bw:3px; --r-lg:18px; --r-md:14px; --r-sm:9px;
 }
 body{
   font-family:-apple-system,"PingFang SC","HarmonyOS Sans","Microsoft YaHei",sans-serif;
@@ -893,6 +894,129 @@ body{
 #line-desc{display:flex;flex-direction:column;justify-content:flex-start;max-height:none}
 #ov-lines .origin-list{gap:8px}
 .lp-lead{font-size:17px;font-weight:900;letter-spacing:1px;color:var(--ink);margin:0 0 8px;line-height:1.4}
-.lp-lead::after{content:'';display:block;width:32px;height:3px;background:var(--pop-d);
-  border-radius:2px;margin-top:7px}
+
 .lp-desc{font-size:12.5px;line-height:1.85;font-weight:600;color:rgba(27,27,47,.78);margin:0}
+
+/* ============================================================
+   统一层（Comic 2.0）
+   ------------------------------------------------------------
+   把散落在各处的圆角/描边/投影收敛成一套：
+   · 描边统一 3px，投影统一「右下实色，无模糊」
+   · 大卡 18px、面板 16px、小标签 8px
+   · 标题一律带一条斜切的色块，像漫画的分镜标签
+   · 背景加极淡的网点，模拟印刷网屏
+   ============================================================ */
+
+/* ---------- 纸感网点底纹 ---------- */
+body{
+  background:
+    radial-gradient(circle at 50% 0%, #fff9e8 0%, transparent 55%),
+    radial-gradient(rgba(20,23,38,.045) 1px, transparent 1px) 0 0/12px 12px,
+    linear-gradient(180deg,#fffcf2 0%, var(--bg) 45%, #f4e8d0 100%);
+  background-attachment:fixed;
+}
+
+/* ---------- 面板：更硬的边、更大的投影 ---------- */
+.panel{
+  border:var(--bw) solid var(--ink); border-radius:var(--r-lg);
+  box-shadow:6px 6px 0 var(--ink); background:var(--paper);
+}
+.panel-head{
+  background:var(--sun); border-bottom:var(--bw) solid var(--ink);
+  font-weight:900; letter-spacing:2px; text-transform:none;
+  padding:12px 14px; font-size:14px;
+  border-radius:calc(var(--r-lg) - 3px) calc(var(--r-lg) - 3px) 0 0;
+  position:relative; overflow:hidden;
+}
+/* 斜切高光条：让标题像贴纸 */
+.panel-head::after{
+  content:''; position:absolute; inset:0 auto 0 -40%;
+  width:38%; background:linear-gradient(90deg,rgba(255,255,255,0),rgba(255,255,255,.55),rgba(255,255,255,0));
+  transform:skewX(-18deg); pointer-events:none;
+}
+
+/* ---------- 小标题：斜切色块 + 粗字 ---------- */
+.panel-body h3{
+  display:inline-block; font-size:12px; font-weight:900; letter-spacing:2px;
+  color:#fff; background:var(--ink); padding:5px 12px 5px 10px;
+  border-radius:3px 10px 10px 3px; margin:14px 0 9px;
+  transform:skewX(-8deg);
+}
+.panel-body h3 > *{ display:inline-block; transform:skewX(8deg); }
+.h3-sub{ font-size:10px; font-weight:700; opacity:.75; margin-left:6px; }
+
+/* ---------- 方格：统一形状 + 角标 ---------- */
+.tile{
+  border:var(--bw) solid var(--ink); border-radius:var(--r-md);
+  box-shadow:5px 5px 0 var(--ink); transition:transform .12s, box-shadow .12s;
+  overflow:hidden;
+}
+.tile:active{ transform:translate(4px,4px); box-shadow:0 0 0 var(--ink); }
+.tile .t-name{
+  font-size:11px; font-weight:900; letter-spacing:2px;
+  background:var(--ink); color:#fff; padding:3px 9px; border-radius:6px;
+  display:inline-block;
+}
+.tile .t-foot{
+  font-size:10px; font-weight:800; letter-spacing:.5px; color:var(--muted);
+  border-top:2px dashed rgba(20,23,38,.18); padding-top:6px; margin-top:8px;
+}
+.tile .t-sub{ font-size:10.5px; font-weight:700; }
+
+/* ---------- 按钮：统一厚度，主按钮加斜纹 ---------- */
+.btn{
+  border:var(--bw) solid var(--ink); border-radius:var(--r-sm);
+  box-shadow:4px 4px 0 var(--ink); font-weight:900; letter-spacing:.5px;
+  transition:transform .1s, box-shadow .1s, filter .15s;
+}
+.btn:active{ transform:translate(4px,4px); box-shadow:0 0 0 var(--ink); }
+.btn.primary{
+  background:repeating-linear-gradient(-45deg,var(--sun) 0 12px,#ffdf6b 12px 24px);
+  border-radius:var(--r-sm); font-size:17px; letter-spacing:3px;
+}
+.btn.match{ background:var(--grass); }
+.btn.small{ border-radius:8px; box-shadow:3px 3px 0 var(--ink); }
+
+/* ---------- 标签 / 芯片 ---------- */
+.tag{ border:2px solid var(--ink); border-radius:5px; font-weight:900; letter-spacing:.5px; }
+.score-chip, .cf-attr, .it-cell{
+  border:2.5px solid var(--ink); box-shadow:3px 3px 0 var(--ink);
+}
+
+/* ---------- 表格：斑马纹 + 硬表头 ---------- */
+.season-table th, .lg-table th{ letter-spacing:1px; }
+.season-table tr:nth-child(even) td{ background:rgba(20,23,38,.035); }
+
+/* ---------- 关键球分镜：更强的舞台感 ---------- */
+.key-moment{
+  border:var(--bw) solid var(--ink); border-radius:var(--r-lg);
+  box-shadow:6px 6px 0 var(--ink); background:var(--paper);
+}
+.km-minute{
+  background:var(--comic-red); color:#fff; border:2.5px solid var(--ink);
+  border-radius:6px; display:inline-block; padding:2px 8px;
+  font-weight:900; letter-spacing:1px; transform:skewX(-8deg);
+}
+.km-narr{ font-weight:800; letter-spacing:.3px; }
+
+/* ---------- 休赛期 / 处境卡：统一描边 ---------- */
+.intro-panel, .os-cine-panel{ border-radius:var(--r-lg); }
+.it-cell b{ letter-spacing:1px; }
+.os-body .tile{ background:var(--paper); }
+
+/* ---------- 积分榜：名次做成硬方块 ---------- */
+.lg-table td.lg-pos{
+  font-weight:900; color:#fff; background:var(--ink);
+  border-radius:5px; width:20px; line-height:1.5;
+}
+.lg-row.up td.lg-pos{ background:var(--grass); }
+.lg-row.down td.lg-pos{ background:var(--comic-red); }
+.lg-row.me{ background:#fff3c4 !important; }
+.lg-row.me td{ border-bottom-color:rgba(20,23,38,.25); }
+
+/* ---------- 了解属性：右侧说明更干净 ---------- */
+.lp-lead{ font-size:18px; letter-spacing:1.5px; }
+.lp-desc{ font-size:12.5px; line-height:1.95; }
+
+/* ---------- 动效：入场更有冲击 ---------- */
+@keyframes popIn{ 0%{opacity:0;transform:translateY(10px) scale(.96)} 100%{opacity:1;transform:none} }
