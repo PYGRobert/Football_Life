@@ -804,3 +804,37 @@ body{
 /* 综合格里的绝对档位小字 */
 .ca-tier{display:block;font-style:normal;font-size:9px;font-weight:800;
   color:var(--muted);letter-spacing:.5px;margin-top:1px}
+
+/* ---------- 休赛期 ---------- */
+#offseason{min-height:100vh;min-height:100dvh;display:none;flex-direction:column;
+  background:linear-gradient(180deg,#0d2338 0%,#123a2a 60%,#0d2338 100%);color:#fff}
+#offseason.active{display:flex}
+.os-head{padding:22px 20px 10px;text-align:center}
+.os-kicker{font-size:10px;letter-spacing:4px;font-weight:900;color:var(--sun);opacity:.8}
+.os-head h2{font-size:26px;font-weight:900;letter-spacing:3px;margin:4px 0 2px}
+.os-head p{font-size:12px;opacity:.7;font-weight:700}
+.os-body{flex:1;padding:10px 14px 90px}
+.os-body .tile{background:#fff}
+#os-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:480px;
+  display:flex;gap:10px;padding:12px 14px;background:rgba(10,20,30,.9);
+  -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:3px solid var(--ink)}
+#os-bar .btn{flex:1;background:var(--comic-red);color:#fff;font-size:17px;letter-spacing:2px;
+  box-shadow:4px 4px 0 rgba(0,0,0,.45);border-color:#000}
+
+/* 合同行 */
+.ct-row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;
+  border-bottom:1.5px dashed rgba(27,27,47,.15);font-size:13px;font-weight:700}
+.ct-row:last-child{border-bottom:none}
+.ct-row b{font-weight:900}
+
+/* 推进动画 */
+.os-cine-panel{max-width:380px}
+.osc-title{font-size:11px;letter-spacing:3px;color:var(--muted);font-weight:900;text-align:center;margin-bottom:10px}
+.osc-line{font-size:13px;font-weight:700;line-height:1.9;text-align:center;color:var(--ink);
+  animation:oscIn .35s ease-out both}
+@keyframes oscIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.osc-news{margin-top:14px;padding:12px;border-radius:12px;background:var(--sun);
+  border:2.5px solid var(--ink);box-shadow:3px 3px 0 var(--ink);
+  font-size:12.5px;line-height:1.6;font-weight:800;color:var(--ink);
+  animation:newsPop .45s cubic-bezier(.2,1.6,.4,1) both}
+@keyframes newsPop{0%{opacity:0;transform:scale(.86)}100%{opacity:1;transform:scale(1)}}

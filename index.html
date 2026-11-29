@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=1795959776">
+<link rel="stylesheet" href="assets/style.css?v=1795961607">
 </head>
 <body>
 
@@ -347,6 +347,66 @@
 </div>
 
 <!-- ===== 转会层 ===== -->
+
+<!-- ===== 休赛期 ===== -->
+<section id="offseason" class="screen">
+  <header class="os-head">
+    <div class="os-kicker">OFF-SEASON</div>
+    <h2 id="os-title">休赛期</h2>
+    <p id="os-sub">合同、报价与去向都在这里处理</p>
+  </header>
+  <div class="os-body">
+    <div class="tiles">
+      <button class="tile t-data" id="os-contract">
+        <div class="t-head"><span class="t-name">当前合同</span></div>
+        <div class="t-main small" id="os-contract-main">—</div>
+        <div class="t-sub" id="os-contract-sub">—</div>
+        <div class="t-foot">查看合同详情 ›</div>
+      </button>
+      <button class="tile t-train" id="os-offers">
+        <div class="t-head"><span class="t-name">购买报价</span></div>
+        <div class="t-main" id="os-offers-count">0</div>
+        <div class="t-sub" id="os-offers-sub">—</div>
+        <div class="t-foot">查看全部报价 ›</div>
+      </button>
+      <button class="tile t-attr" id="os-loans">
+        <div class="t-head"><span class="t-name">租借意愿</span></div>
+        <div class="t-main" id="os-loans-count">0</div>
+        <div class="t-sub" id="os-loans-sub">—</div>
+        <div class="t-foot">查看租借请求 ›</div>
+      </button>
+      <button class="tile t-career" id="os-retire">
+        <div class="t-head"><span class="t-name">退役</span></div>
+        <div class="t-main small" id="os-retire-main">—</div>
+        <div class="t-sub" id="os-retire-sub">—</div>
+        <div class="t-foot">结束职业生涯 ›</div>
+      </button>
+    </div>
+  </div>
+  <div id="os-bar">
+    <button id="btn-os-continue" class="btn continue">继续</button>
+  </div>
+</section>
+
+<!-- ===== 休赛期推进动画 ===== -->
+<div class="overlay" id="os-cine">
+  <div class="panel os-cine-panel">
+    <div class="panel-body">
+      <div class="osc-title" id="osc-title">休赛期</div>
+      <div id="osc-lines"></div>
+      <div class="osc-news" id="osc-news" style="display:none"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 当前合同 ===== -->
+<div class="overlay" id="ov-contract">
+  <div class="panel">
+    <div class="panel-head"><span>当前合同</span><button class="panel-close" data-close="ov-contract">×</button></div>
+    <div class="panel-body" id="contract-body"></div>
+  </div>
+</div>
+
 <div class="overlay" id="offer-layer">
   <div class="panel">
     <div class="panel-head">报价与邀请</div>
@@ -369,10 +429,10 @@
 
 
 <!-- 依赖顺序：配置数据 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=1795959776"></script>
-<script src="js/data.js?v=1795959776"></script>
-<script src="js/league.js?v=1795959776"></script>
-<script src="js/engine.js?v=1795959776"></script>
-<script src="js/ui.js?v=1795959776"></script>
+<script src="js/leagues.js?v=1795961607"></script>
+<script src="js/data.js?v=1795961607"></script>
+<script src="js/league.js?v=1795961607"></script>
+<script src="js/engine.js?v=1795961607"></script>
+<script src="js/ui.js?v=1795961607"></script>
 </body>
 </html>

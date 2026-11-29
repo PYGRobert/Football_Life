@@ -726,15 +726,20 @@ function eventSuccessProb(need,isBig){
     tw+=need[k];
   }
   ab=tw?ab/tw:0; lm=tw?lm/tw:10;
-  const slope=isBig?0.045:0.055;
-  return clamp(0.50+(ab-lm)*slope,0.07,0.95);
+  /* 大机会（射门/关键传球/争顶）对能力的敏感度更高：
+     顶级前锋能把「形成机会」这一步也做得更稳 */
+  const slope=isBig?0.058:0.055;
+  return clamp(0.50+(ab-lm)*slope,0.07,0.96);
 }
 /* 转化率（射正 → 进球 / 扑救成功）：看具体那几项属性 */
+/* 转化率：这里统计的是「已经形成机会的射门」，不是远射乱开火，
+   所以基准比现实的总射门转化率（约 11%）要高。
+   斜率放大到 0.03，让 5★ 前锋和普通前锋拉开差距（23 球 vs 10 球）。 */
 function conversionProb(keys_){
   let v=0,n=0;
   keys_.forEach(k=>{ v+=(G.attr[k]||0); n++; });
   const mean=n?v/n:10;
-  return clamp(0.14+(mean-10)*0.020,0.05,0.38);
+  return clamp(0.10+(mean-8)*0.030,0.06,0.46);
 }
 
 /* ---------- 单场仿真 ----------

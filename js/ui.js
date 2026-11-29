@@ -55,6 +55,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   bindCreate();
   bindPanels();
   bindActions();
+  bindOffseason();
   bindSlots();
   bindCoachUI();
   $('#btn-match-close').onclick=()=>{
@@ -316,7 +317,7 @@ function onSlotPick(idx){
     switchScreen('main');
     renderAll();
     /* 存档里若留有未处理的赛季命运/合同报价，读档后补显 */
-    if(Array.isArray(G.offers)&&G.offers.length) setTimeout(()=>showOffers(),300);
+    if(Array.isArray(G.offers)&&G.offers.length) setTimeout(()=>showOffseason(),300);
     toast(`已读取栏位 ${idx}：${G.name}，第 ${G.season} 赛季。`);
   }else{
     /* 替换：把当前进度写入该栏位 */
@@ -604,12 +605,8 @@ function showSeasonReport(s,unl,pendingOffers){
   $('#rp-confirm').onclick=()=>{
     if(token!==trainCineToken.n) return;
     $('#report-layer').classList.remove('show');
-    const lines=[
-      G.offers.length?`你收到了 ${G.offers.length} 份新报价，点击下方查看。`:'暂无转会动向，专注新赛季吧。'
-    ];
-    if(G.offers.length){ showOffers(); }
-    else{ toast('开启 '+G.season+' 赛季！'); }
-    renderAll(); saveGame();
+    /* 进入休赛期界面：合同 / 报价 / 租借 / 退役 都在这儿处理 */
+    showOffseason();
   };
 }
 
@@ -629,6 +626,135 @@ function showRetire(baseLines){
   $('#btn-again').style.display='block';
 }
 
+/* ============================================================
+   休赛期：当前合同 / 购买报价 / 租借意愿 / 退役
+   ============================================================ */
+function offerKind(o){ return o.kind||'contract'; }
+function buyOffers(){ return (G&&G.offers||[]).filter(o=>['contract','upgrade','sell'].includes(offerKind(o))); }
+function loanOffers(){ return (G&&G.offers||[]).filter(o=>offerKind(o)==='loan'); }
+
+function showOffseason(){
+  switchScreen('offseason');
+  renderOffseason();
+  saveGame();
+}
+
+function renderOffseason(){
+  if(!G) return;
+  const os=G.offseasonInfo||{};
+  $('#os-title').textContent=`第 ${G.season} 赛季 · 休赛期`;
+  const club=clubName(G.clubTier,G.clubIdx);
+  $('#os-sub').textContent=`${club} · ${tierName(G.clubTier)}`;
+
+  /* 合同 */
+  $('#os-contract-main').textContent=`${G.contractYears>0?G.contractYears+' 年':'即将到期'}`;
+  $('#os-contract-sub').textContent=`周薪 ￥${G.salary} 万 · 定位 ${ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:'—'}`;
+
+  /* 报价 */
+  const buys=buyOffers(), loans=loanOffers();
+  $('#os-offers-count').textContent=buys.length;
+  $('#os-offers-sub').textContent=buys.length?`来自 ${[...new Set(buys.map(o=>tierName(o.tier)))].join(' / ')}`:'暂时没人问价';
+  $('#os-loans-count').textContent=loans.length;
+  $('#os-loans-sub').textContent=loans.length?'球队想把你租出去练级':'没有租借动向';
+
+  /* 退役 */
+  const canRetire=G.age>=30;
+  $('#os-retire-main').textContent=canRetire?'可以退役':'还不能退役';
+  $('#os-retire-sub').textContent=canRetire?`${G.age} 岁 · 已踢 ${G.careerStats.apps} 场`:`${G.age} 岁，30 岁后才考虑挂靴`;
+}
+
+function filterOffers(kinds){
+  return (G.offers||[]).filter(o=>kinds.includes(offerKind(o)));
+}
+
+function bindOffseason(){
+  const c=$('#os-contract'); if(c) c.onclick=()=>{ renderContract(); openPanel('ov-contract'); };
+  const o=$('#os-offers');
+  if(o) o.onclick=()=>{
+    const list=filterOffers(['contract','upgrade','sell']);
+    if(!list.length){ toast('本赛季没有球队报价'); return; }
+    showOffers({kinds:['contract','upgrade','sell']});
+  };
+  const l=$('#os-loans');
+  if(l) l.onclick=()=>{
+    const list=filterOffers(['loan']);
+    if(!list.length){ toast('没有租借请求'); return; }
+    showOffers({kinds:['loan']});
+  };
+  const r=$('#os-retire');
+  if(r) r.onclick=()=>{
+    if(G.age<30){ toast('30 岁之后才考虑退役'); return; }
+    openConfirm('确定要结束职业生涯吗？',()=>{ closePanel('ov-contract'); retireFlow(); },{
+      sub:`${G.name} · ${G.age} 岁 · 出场 ${G.careerStats.apps} 场`,
+      warn:'退役后本存档的生涯将结束，只能回看荣誉墙。'
+    });
+  };
+  const go=$('#btn-os-continue');
+  if(go) go.onclick=()=>playOffseasonCine();
+}
+
+function retireFlow(){
+  const res=retire(G);
+  const avg=G.careerStats.ratings.length?
+    (G.careerStats.ratings.reduce((a,b)=>a+b,0)/G.careerStats.ratings.length).toFixed(2):'—';
+  switchScreen('main');
+  showMatchLayer([
+    `${G.name} 宣布退役`,
+    '',
+    `出场 ${G.careerStats.apps} · 进球 ${G.careerStats.goals} · 助攻 ${G.careerStats.assists}`,
+    `冠军 ${G.trophies.length} 个 · 生涯场均 ${avg}`,
+    `最终评价：${G.legacy?G.legacy.grade:'—'}`
+  ],'退役');
+  const again=$('#btn-again'); if(again) again.style.display='block';
+  saveGame();
+}
+
+function renderContract(){
+  const body=$('#contract-body'); if(!body) return;
+  const band={title:'争冠',upper:'中上游',safe:'中游',releg:'保级'}[bandOf(G.clubTier,G.clubIdx)]||'中游';
+  const rows=[
+    ['俱乐部', `${clubName(G.clubTier,G.clubIdx)}（${tierName(G.clubTier)}）`],
+    ['球队目标', band],
+    ['承诺定位', ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:'—'],
+    ['周薪', `￥${G.salary} 万`],
+    ['合同剩余', `${Math.max(0,G.contractYears)} 年`],
+    ['身价', G.marketValue>=10000?`￥${(G.marketValue/10000).toFixed(2)} 亿`:`￥${G.marketValue} 万`]
+  ];
+  body.innerHTML=rows.map(([k,v])=>`<div class="ct-row"><span>${k}</span><b>${v}</b></div>`).join('');
+}
+
+/* 休赛期推进：几行字幕 + 一条转会新闻，然后回到比赛界面 */
+async function playOffseasonCine(){
+  const layer=$('#os-cine'), lines=$('#osc-lines'), news=$('#osc-news');
+  const token=trainCineToken();
+  layer.classList.add('show');
+  $('#osc-title').textContent=`休赛期 · 第 ${G.season} 赛季`;
+  lines.innerHTML=''; news.style.display='none'; news.textContent='';
+  const beats=[
+    `赛季结束，${clubName(G.clubTier,G.clubIdx)}进入休整`,
+    G.promotedThisSeason?'升级的喜悦还没散去':'球队开始规划下赛季',
+    '转会窗口开启……',
+    '体检、谈判、签字，一切尘埃落定'
+  ];
+  for(const b of beats){
+    if(token!==trainCineToken.n) return;
+    const d=document.createElement('div');
+    d.className='osc-line'; d.textContent=b;
+    lines.appendChild(d);
+    await wait(520);
+  }
+  if(token!==trainCineToken.n) return;
+  /* 生成新闻：有转会就写转会，否则写留队 */
+  const moved=G.lastTransferNews||null;
+  news.style.display='block';
+  news.textContent=moved||`${G.name} 与 ${clubName(G.clubTier,G.clubIdx)} 完成续约，继续留在${tierName(G.clubTier)}。`;
+  await wait(1500);
+  if(token!==trainCineToken.n) return;
+  layer.classList.remove('show');
+  switchScreen('main');
+  renderAll(); saveGame();
+}
+
 /* ---------- 转会 / 求购 / 出售·租借 报价 ---------- */
 const OFFER_INFO={
   contract:{kicker:'合同到期 · 转会邀请', accept:'接受报价', stay:'留队'},
@@ -637,9 +763,14 @@ const OFFER_INFO={
   loan    :{kicker:'球队安排租借',         accept:'同意租借', stay:'拒绝 · 留队'},
   return  :{kicker:'母队召回',             accept:'归队',     stay:'暂不归队'}
 };
-function showOffers(){
+function showOffers(opts){
+  opts=opts||{};
   const box=$('#offers-box'); box.innerHTML='';
-  G.offers.forEach((o,i)=>{
+  const src=(G.offers||[]).map((o,i)=>({o,i}))
+    .filter(x=>!opts.kinds || opts.kinds.includes(offerKind(x.o)));
+  if(!src.length){ box.innerHTML='<div class="muted">没有符合条件的报价</div>'; }
+  $('#offer-layer').classList.add('show');
+  src.forEach(({o,i})=>{
     const info=OFFER_INFO[o.kind||'contract']||OFFER_INFO.contract;
     const d=document.createElement('div');
     d.className='offer-card';
@@ -657,6 +788,12 @@ function showOffers(){
     b.onclick=()=>{
       acceptOffer(i);
       $('#offer-layer').classList.remove('show');
+      G.lastTransferNews = o.kind==='loan'
+        ? `【转会快讯】${G.name} 以租借形式加盟 ${o.club}，征战${tierName(o.tier)}。`
+        : o.kind==='return'
+          ? `【转会快讯】${G.name} 结束租借，回归母队 ${o.club}。`
+          : `【转会快讯】${G.name} 转会加盟 ${o.club}，合同 ${o.years} 年，定位 ${o.role}。`;
+      if($('#offseason') && $('#offseason').classList.contains('active')) renderOffseason();
       toast(o.kind==='loan'?`你租借加盟 ${o.club}！`:`你转会至 ${o.club}！`);
       syncSeason();               /* 更换俱乐部 → 按新联赛重排赛程 */
       renderAll(); saveGame();
