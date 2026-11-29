@@ -108,12 +108,12 @@ const STEP_LABELS=['选择位置','选择出身','选择特点','确认生成'];
 
 /* 三条线的教学文案：说清「这条线在场上管什么」 */
 const LINE_GUIDE=[
-  {id:'tech', name:'技术', tag:'脚下',
-   desc:'管<b>处理球的质量</b>：传球能不能到位、射门准不准、任意球有没有威胁。<br>技术高的人失误少，但它不能替你跑、也不能替你抢。'},
-  {id:'body', name:'身体', tag:'跑动',
-   desc:'管<b>能不能撑住比赛</b>：速度决定摆脱，耐力决定能踢多久，力量和弹跳决定对抗。<br>体能不足的人，70 分钟后就从场上消失。'},
-  {id:'mind', name:'精神', tag:'判断',
-   desc:'管<b>关键时刻的选择</b>：跑位、决断、冷静、视野。<br>数值低的人机会来了会犹豫，点球和单刀最容易砸在这上面。'}
+  {id:'tech', name:'技术',
+   desc:'传球、射门、定位球。<b>处理球的质量</b>全看这一行。'},
+  {id:'body', name:'身体',
+   desc:'速度、耐力、力量、弹跳。<b>撑不住 90 分钟</b>，技术再好也用不上。'},
+  {id:'mind', name:'精神',
+   desc:'跑位、决断、冷静、视野。<b>关键时刻手不抖</b>，机会才抓得住。'}
 ];
 
 /* 读取玩家输入的名字（留空则由 newGame 随机生成） */
@@ -247,7 +247,7 @@ function renderLineGuide(){
     b.onclick=()=>{ wiz.guide=b.dataset.line; renderLineGuide(); };
   });
   const sel=LINE_GUIDE.find(g=>g.id===wiz.guide);
-  $('#line-desc').innerHTML=`<b class="od-name">${sel.name}<em class="od-tag">${sel.tag}</em></b><p>${sel.desc}</p>`;
+  $('#line-desc').innerHTML=`<p class="lp-desc">${sel.desc}</p>`;
 }
 
 function renderTraitList(){

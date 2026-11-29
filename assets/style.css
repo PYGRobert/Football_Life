@@ -879,3 +879,8 @@ body{
 /* 三条线弹窗 */
 .lines-panel{max-width:400px}
 .lp-sub{font-size:11.5px;font-weight:700;color:var(--muted);margin:0 0 10px;text-align:center}
+
+/* 三条线弹窗：右侧只放正文，居中显示 */
+#ov-lines .original-desc, #line-desc{display:flex;align-items:center}
+.lp-desc{font-size:13px;line-height:1.9;font-weight:700;color:var(--ink);margin:0}
+.lp-desc b{color:var(--pop-d);font-weight:900}
