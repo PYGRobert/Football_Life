@@ -319,7 +319,7 @@ const ORIGIN_RATIO={
 /* 出身 → 单属性上限（防止低级别出身出现离谱高值） */
 /* 单属性初始范围：三个出身一致，差异只由 CA 与年龄决定 */
 function originAttrRange(origin){
-  return {min:3,max:14};
+  return {min:3,max:15};
 }
 
 /* ============================================================
@@ -365,12 +365,15 @@ function genAttrByCA(skel){
   const attr={};
   keys.forEach(k=>{
     const line=ATTR_DOMAIN[k]||'tech';
-    /* 线内权重差异化：高权重属性最多高 8%，低权重最多低 8% */
+    /* 线内差异化：按位置权重把「本行吃饭的本事」拉高、「用不太上的」压低，
+       再叠一层个体随机。只在线内做，不会破坏三条线的大形状。
+       效果：前锋是「射门 12 / 传球 6」，不是「射门 6 / 传球 6」。 */
     const dKeys=keys.filter(x=>(ATTR_DOMAIN[x]||'tech')===line);
     const avgW=dKeys.reduce((s2,x)=>s2+(w[x]||0.02),0)/dKeys.length;
     const wk=w[k]||0.02;
-    const ratio=clamp(1+(wk-avgW)/Math.max(0.04,avgW)*0.08,0.92,1.08);
-    const v=vAvg*mult[line]*ratio;
+    const ratio=clamp(1+(wk-avgW)/Math.max(0.04,avgW)*0.42,0.70,1.32);
+    const jitter=1+(rnd()*2-1)*0.12;
+    const v=vAvg*mult[line]*ratio*jitter;
     attr[k]=clamp(v,VMIN,VMAX);
   });
 
@@ -399,20 +402,17 @@ function genAttrByCA(skel){
     }
   }
 
-  /* 取整 + 微调，让 CA 尽量贴近目标（差值 ≤1） */
-  keys.forEach(k=>{ attr[k]=Math.round(attr[k]); });
-  let diff=targetCA-caOf();
-  for(let guard=0;guard<16 && Math.abs(diff)>1;guard++){
-    const step=diff>0?1:-1;
-    /* 优先补/削 special 线里权重最高的属性，保住「特点」这条线最强 */
-    const pool=keys.filter(k=>(ATTR_DOMAIN[k]||'tech')===special && (step>0?attr[k]<VMAX:attr[k]>VMIN));
-    const list=pool.length?pool:keys.filter(k=>step>0?attr[k]<VMAX:attr[k]>VMIN);
-    if(!list.length) break;
-    list.sort((a,b)=>(w[a]||0)-(w[b]||0));
-    const k=list[list.length-1];
-    attr[k]=clamp(attr[k]+step,VMIN,VMAX);
-    diff=targetCA-caOf();
+  /* 收尾：整体等比缩放 + 取整。
+     不能用「逐点 ±1 补差」——那会把差额全堆到特殊线的高权重属性上，
+     把线内形状又拉平了（前锋传球被顶到 14 就是这么来的）。 */
+  for(let pass=0;pass<3;pass++){
+    const c=caOf();
+    if(!c) break;
+    const f2=targetCA/c;
+    if(Math.abs(f2-1)<0.004) break;
+    keys.forEach(k=>{ attr[k]=clamp(attr[k]*f2,VMIN,VMAX); });
   }
+  keys.forEach(k=>{ attr[k]=Math.round(attr[k]); });
   return attr;
 }
 
