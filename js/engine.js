@@ -433,6 +433,12 @@ function newGame(name, pos, originId, traitId){
     matchLog:[],
     month:1,
     trainDays:3,
+    trainLine:'tech',
+    trainNature:'basic',
+    trainPlan:null,        /* 已确认的训练安排（继续时执行） */
+    planRound:-1,          /* 已确认到第几轮 */
+    month:null,            /* 月度统计（每 4 轮结算一次） */
+    pendingReport:null,    /* 待展示的月报 */
     saveSlot:null,
     roundTrained:-1
   };
@@ -1147,7 +1153,75 @@ function applyWeekResult(m, daysTrained){
   }
   G.fitness=clamp(m.fitAfter,0,fitMax(G));
   G.roundTrained=-1;
+
+  /* 月度累计：训练天数与比赛数据，满 4 轮结算一次 */
+  if(!G.month) initMonth();
+  G.month.days+=(typeof daysTrained==='number'?daysTrained:0);
+  if(m.played){
+    G.month.apps++;
+    G.month.goals+=m.goals;
+    G.month.assists+=m.assists;
+    G.month.ratingSum+=m.rating;
+  }
+  if(viewRound>0 && viewRound%4===0){
+    const rep=buildMonthReport();
+    if(rep && (rep.days>0||rep.apps>0||rep.growth.length)) G.pendingReport=rep;
+    initMonth();
+  }
   return m.played?matchGrowth(m):[];
+}
+
+/* ============================================================
+   月度成长报告（每 4 轮 = 一个月）
+   ------------------------------------------------------------
+   训练与比赛的成长不再一条条弹提示，而是攒到月末一次性结算：
+   本月练了几天、踢了几场、哪几项属性涨了、涨了多少。
+   ============================================================ */
+function monthNoOf(round){ return Math.floor(round/4)+1; }
+
+function initMonth(){
+  if(!G) return;
+  G.month={
+    idx:monthNoOf(viewRound),
+    startRound:viewRound,
+    days:0, apps:0, goals:0, assists:0, ratingSum:0,
+    snapshot:Object.assign({},G.attr),
+    ca:calcCA(G)
+  };
+}
+
+function buildMonthReport(){
+  if(!G||!G.month) return null;
+  const snap=G.month.snapshot||{};
+  const growth=[];
+  Object.keys(G.attr).forEach(k=>{
+    const from=snap[k]||0, to=G.attr[k]||0;
+    if(to!==from) growth.push({k, from, to, d:to-from});
+  });
+  growth.sort((a,b)=>b.d-a.d||(b.to-a.to));
+  return {
+    idx:G.month.idx,
+    fromRound:G.month.startRound+1,
+    toRound:viewRound,
+    days:G.month.days,
+    apps:G.month.apps,
+    goals:G.month.goals,
+    assists:G.month.assists,
+    avg:G.month.apps?G.month.ratingSum/G.month.apps:0,
+    growth,
+    caFrom:G.month.ca,
+    caTo:calcCA(G),
+    up:growth.filter(g=>g.d>0).length,
+    down:growth.filter(g=>g.d<0).length
+  };
+}
+
+/* 取出待展示的月报（取出后清空，避免重复弹） */
+function takePendingReport(){
+  if(!G||!G.pendingReport) return null;
+  const r=G.pendingReport;
+  G.pendingReport=null;
+  return r;
 }
 
 /* ---------- 声望与身价 ----------
@@ -1279,6 +1353,8 @@ function advanceSeason(){
   /* 新赛季：教练沟通重置，首个周期开始前会再次触发 */
   G_.coach=null; G_.coachCycle=-1;
   G_.roleId=coachRecommend(G_);
+  G_.trainPlan=null; G_.planRound=-1; G_.pendingReport=null;
+  initMonth();
   /* 休赛期：彻底休整 */
 
   /* 29 岁起自然退化：先掉非核心属性，32 岁后核心属性也开始下滑 */
@@ -1671,5 +1747,14 @@ function migrateSave(S){
   if(roleOrder.indexOf(S.roleId)<0) S.roleId=coachRecommend(S);
   if(typeof S.coachCycle!=='number') S.coachCycle=-1;
   if(!('coach' in S)) S.coach=null;
+  /* 训练安排 / 月报（v1129.2 起） */
+  if(!('trainPlan' in S)) S.trainPlan=null;
+  if(typeof S.planRound!=='number') S.planRound=-1;
+  if(!('month' in S)) S.month=null;
+  if(!('pendingReport' in S)) S.pendingReport=null;
+  if(!S.trainPlan){
+    S.trainPlan={line:S.trainLine||'tech',nature:S.trainNature||'basic',
+      days:(typeof S.trainDays==='number'?S.trainDays:3),picks:[]};
+  }
   return S;
 }

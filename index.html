@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=1795889769">
+<link rel="stylesheet" href="assets/style.css?v=1795921318">
 </head>
 <body>
 
@@ -87,18 +87,10 @@
       </div>
     </div>
     <div id="v-club">—</div>
-    <div class="tb-row2">
-      <span>综合 <b id="v-ca">—</b></span>
-      <span>身价 <b id="v-value">—</b></span>
-    </div>
-    <div class="meters">
-      <div>体能 <b id="v-fit">—</b><div class="meter" id="bar-fitness"><i></i></div></div>
-    </div>
     <div id="v-season">—</div>
   </header>
 
   <div class="home-body">
-    <div class="home-hint" id="home-hint">—</div>
     <div class="tiles">
       <button class="tile t-attr" data-panel="ov-attr">
         <div class="t-head"><span class="t-name">属性</span></div>
@@ -118,24 +110,19 @@
         <div class="t-sub" id="tile-minutes">—</div>
         <div class="t-foot" id="tile-play-foot">—</div>
       </button>
-      <div class="t-col">
-        <button class="tile t-half t-data" data-panel="ov-data">
-          <div class="t-head"><span class="t-name">数据</span><span class="t-more">详情 ›</span></div>
-          <div class="t-line" id="m-data">—</div>
-        </button>
-        <button class="tile t-half t-career" data-panel="ov-career">
-          <div class="t-head"><span class="t-name">生涯</span><span class="t-more">详情 ›</span></div>
-          <div class="t-line" id="m-career">—</div>
-        </button>
-      </div>
+      <button class="tile t-data" data-panel="ov-data">
+        <div class="t-head"><span class="t-name">数据</span><span class="t-more">详情 ›</span></div>
+        <div class="t-main small" id="m-data-main">—</div>
+        <div class="t-sub" id="m-data-sub">—</div>
+        <div class="t-foot" id="m-data-foot">—</div>
+      </button>
     </div>
   </div>
 
   <!-- 底部比赛操作条 -->
   <div id="bottombar">
-    <button id="btn-match" class="btn match">出战</button>
-    <button id="btn-simweek" class="btn dark">模拟下一场</button>
-    <button id="btn-endseason" class="btn" style="background:var(--pop);color:var(--ink)">赛季收官</button>
+    <button id="btn-continue" class="btn continue">继续</button>
+    <button id="btn-career" class="btn dark">生涯</button>
   </div>
 </section>
 
@@ -172,6 +159,25 @@
       <div class="int-row" id="day-row"></div>
       <div class="train-preview" id="train-preview">—</div>
       <button id="btn-train" class="btn primary" style="background:var(--grass);color:#fff">开始训练</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 月度成长报告 ===== -->
+<div class="overlay" id="ov-report">
+  <div class="panel report-panel">
+    <div class="panel-head"><span id="rp-title">本月成长</span></div>
+    <div class="panel-body report-body">
+      <div class="report-hero">
+        <div class="rh-label">训练天数</div>
+        <div class="rh-days" id="rp-days">0</div>
+        <div class="rh-unit">天</div>
+      </div>
+      <div class="report-line" id="rp-match">—</div>
+      <div class="report-sub">属性成长</div>
+      <div class="report-grid" id="rp-growth"></div>
+      <div class="report-empty" id="rp-empty" style="display:none">这个月属性没有突破，继续积累。</div>
+      <button id="rp-ok" class="btn primary" style="margin-top:14px">知道了</button>
     </div>
   </div>
 </div>
@@ -242,6 +248,9 @@
   <div class="panel">
     <div class="panel-head"><span>生涯</span><button class="panel-close" data-close="ov-career">×</button></div>
     <div class="panel-body">
+      <div class="career-value-row">
+        <span>身价</span><b id="career-value">—</b>
+      </div>
       <h3>生涯总览</h3>
       <div id="career-summary"></div>
       <h3>冠军室</h3>
@@ -340,8 +349,8 @@
 
 
 <!-- 依赖顺序：配置数据 → 仿真引擎 → 界面交互 -->
-<script src="js/data.js?v=1795889769"></script>
-<script src="js/engine.js?v=1795889769"></script>
-<script src="js/ui.js?v=1795889769"></script>
+<script src="js/data.js?v=1795921318"></script>
+<script src="js/engine.js?v=1795921318"></script>
+<script src="js/ui.js?v=1795921318"></script>
 </body>
 </html>

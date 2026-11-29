@@ -73,6 +73,7 @@ function bindPanels(){
   $$('.tile[data-panel]').forEach(t=>{ t.onclick=()=>openPanel(t.dataset.panel); });
   $$('.panel-close').forEach(b=>{ b.onclick=()=>closePanel(b.dataset.close); });
   $('#btn-achv').onclick=()=>openPanel('ov-achv');
+  const rpOk=$('#rp-ok'); if(rpOk) rpOk.onclick=()=>closeMonthReport();
   $$('.overlay').forEach(ov=>{
     ov.addEventListener('click',e=>{
       if(e.target!==ov) return;
@@ -377,43 +378,21 @@ function bindActions(){
   });
 
   $('#btn-train').onclick=()=>{
-    const res=doTraining(trainLine,trainNature,trainDays,normalizePicks());
-    if(res.ok){
-      trainDays=G.trainDays;
-      renderAll(); saveGame();
-      playTrainingCinematic(res.days,res.ups);
-    }else{
-      toast(res.msg);
-    }
-  };
-  $('#btn-match').onclick=()=>{
-    /* 未训练 → 先弹确认框，避免手滑带低状态出战 */
-    if(G && !G.retired && G.roundTrained!==viewRound && viewRound<fixtures.length){
-      openConfirm('还未进行训练，是否进入比赛？',()=>playMatch(false),{
-        sub:`第 ${viewRound+1} 轮 · ${fixtures[viewRound].home?'主场迎战':'客场挑战'} ${fixtures[viewRound].opp}`,
-        warn:`本周未安排训练 · 当前体能 ${fitPctOf(G)}%。
-直接出战会少一次成长机会，但体能更充裕。`,
-        onNo:()=>openPanel('ov-train')
-      });
-      return;
-    }
-    playMatch(false);
-  };
-  $('#btn-endseason').onclick=()=>endSeason();
-
-  /* 模拟下一场：未训练则默认按 3 天综合训练自动安排 */
-  $('#btn-simweek').onclick=()=>{
     if(!G||G.retired) return;
-    if(viewRound>=fixtures.length){ endSeason(); return; }
-    let note='';
-    if(coachNeeded()){ openCoachTalk(); renderCoachUI(); return; }
-    if(G.roundTrained!==viewRound){
-      const line=trainLine, nature=trainNature;
-      const r=doTraining(line,nature,3,normalizePicks());
-      if(r.ok) note=`自动${currentModule().name} · 3天`;
-    }
-    playMatch(true,note);
+    if(viewRound>=fixtures.length){ toast('本赛季已经结束。'); return; }
+    /* 只保存安排，不执行训练：真正开练是底部「继续」的时候 */
+    G.trainPlan={line:trainLine,nature:trainNature,days:trainDays,picks:normalizePicks().slice()};
+    G.trainLine=trainLine; G.trainNature=trainNature; G.trainDays=trainDays;
+    G.planRound=viewRound;
+    saveGame(); renderAll();
+    toast(`已确认：${currentModule().name} · ${trainDays} 天`);
+    closePanel('ov-train');
   };
+  $('#btn-continue').onclick=()=>{
+    doWeek();
+  };
+  $('#btn-career').onclick=()=>openPanel('ov-career');
+
 }
 
 /* ---------- 通用确认弹层 ---------- */
@@ -444,6 +423,21 @@ function openConfirm(text,onYes,opts){
 }
 
 /* ---------- 通用确认弹层结束 ---------- */
+
+/* ---------- 「继续」：按训练安排练完这一周，然后进入比赛 ---------- */
+function doWeek(){
+  if(!G||G.retired) return;
+  if(viewRound>=fixtures.length){ endSeason(); return; }
+  if(coachNeeded()){ openCoachTalk(); renderCoachUI(); return; }
+
+  /* 本赛季还没确认过安排：先让玩家确认一次 */
+  if(!G.trainPlan){ openPanel('ov-train'); toast('先确认本周的训练安排'); return; }
+
+  const p=G.trainPlan;
+  const res=doTraining(p.line,p.nature,p.days,p.picks||[]);
+  if(!res.ok){ toast(res.msg); return; }
+  playMatch(false,'');
+}
 
 /* ---------- 比赛流程 ---------- */
 function playMatch(auto,note){
@@ -485,8 +479,8 @@ function playMatch(auto,note){
 function endSeason(){
   if(!G||G.retired) return;
   while(viewRound<fixtures.length){
-    const daysTrained=(G.roundTrained===viewRound)?(G.trainDays||0):0;
-    if(daysTrained<=0) doTraining(trainLine,trainNature,3,normalizePicks());
+    const p=G.trainPlan||{line:trainLine,nature:trainNature,days:3,picks:[]};
+    if(G.roundTrained!==viewRound) doTraining(p.line,p.nature,p.days,p.picks||[]);
     prepareMatchFitness();
     const fx=fixtures[viewRound];
     const m=simMatch(G,fx.opp,fx.home);
@@ -691,21 +685,14 @@ function renderTop(){
   $('#v-pos').textContent=G.position;
   $('#v-age').textContent=G.age+' 岁';
   $('#v-club').textContent=`${clubName(G.clubTier,G.clubIdx)} · ${tierName(G.clubTier)}`;
-  $('#v-ca').textContent=starsText(caStars(calcCA(G)));
-  $('#v-value').textContent='￥'+(G.marketValue>=10000?(G.marketValue/10000).toFixed(1)+'亿':G.marketValue+'万');
   $('#v-season').textContent=`第 ${G.season} 赛季 · 第 ${Math.min(viewRound+1,fixtures.length||1)} / ${fixtures.length||34} 轮`;
-  const fitPct=fitPctOf(G);
-  $('#v-fit').textContent=fitPct+'%';
-  $('#bar-fitness>i').style.width=fitPct+'%';
-  $('#achv-badge').textContent=ACHIEVEMENTS.filter(a=>G.achievements&&G.achievements[a.id]).length;
+  const badge=$('#achv-badge');
+  if(badge) badge.textContent=ACHIEVEMENTS.filter(a=>G.achievements&&G.achievements[a.id]).length;
   const seasonOver = viewRound>=fixtures.length;
-  $('#btn-match').disabled = G.retired || seasonOver;
-  $('#btn-match').textContent = G.retired?'已退役':seasonOver?'联赛结束':`出战 · 第${viewRound+1}轮`;
-  /* 赛季已结束 / 已退役：模拟下一场同样不可用 */
-  const simBtn=$('#btn-simweek');
-  if(simBtn){
-    simBtn.disabled = G.retired || seasonOver;
-    simBtn.textContent = G.retired?'已退役':seasonOver?'联赛结束':'模拟下一场';
+  const btn=$('#btn-continue');
+  if(btn){
+    btn.disabled = !!G.retired;
+    btn.textContent = G.retired?'已退役':seasonOver?'赛季收官':'继续';
   }
 }
 
@@ -716,55 +703,38 @@ function renderTiles(){
   $('#tile-ca').textContent=starsText(caStars(ca));
   $('#tile-attr-sub').textContent=`潜力 ${starsText(caStars(G.potential))} · ${pctText(ca,G.clubTier)}`;
 
-  const done=G.roundTrained===viewRound;
   const over=viewRound>=fixtures.length;
-  let trainMain='可训练';
-  if(G.retired) trainMain='已退役';
-  else if(done) trainMain='已训练';
-  else if(over) trainMain='赛季结束';
-  $('#tile-train-main').textContent=trainMain;
-  const module=currentModule();
-  $('#tile-train-sub').textContent=`${module.name} · ${done?(G.trainDays||0):trainDays} 天`;
-  /* 体能色阶：低于 50 会被提前换下 */
-  const fitPctNow=fitPctOf(G);
-  const fitColor=fitPctNow<40?'var(--comic-red)':fitPctNow<60?'var(--pop-d)':'var(--grass-d)';
-  $('#tile-train-foot').innerHTML=`<span style="color:${fitColor}">体能 ${fitPctNow}%</span> · 定位 ${ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:'—'}`;
+  const plan=G.trainPlan;
+  const module=plan?findTrainModule(plan.line,plan.nature):currentModule();
+  const planDays=plan?plan.days:trainDays;
+  const confirmed=!!plan && G.planRound===viewRound;
+  $('#tile-train-main').textContent=G.retired?'已退役':over?'赛季结束':(module?module.name:'未安排');
+  $('#tile-train-sub').textContent=G.retired||over?'—':`每周 ${planDays} 天${confirmed?' · 已确认':' · 待确认'}`;
+  /* 预期体能：按当前安排推算下周开场体能 */
+  const peek=weekFitnessPreview(module||currentModule(),planDays);
+  const fitColor=peek.afterPct<50?'var(--comic-red)':peek.afterPct<70?'var(--pop-d)':'var(--grass-d)';
+  $('#tile-train-foot').innerHTML=G.retired||over?'—':
+    `预期体能 <span style="color:${fitColor}">${peek.afterPct}%</span>`;
   $('#tile-train-foot').className='t-foot';
 
   /* 出场提示：下一场预期定位 + 预期上场时间 + 球队档位/排名 */
-  const plan=appearancePlan(G);
+  const appr=appearancePlan(G);
   if(G.retired || over){
     $('#tile-role').textContent='赛季结束';
     $('#tile-minutes').textContent='等待赛季结算';
     $('#tile-play-foot').textContent='—';
   }else{
-    $('#tile-role').textContent=plan.role;
-    $('#tile-minutes').textContent=`预期上场 ${plan.expectMinutes} 分钟`;
+    $('#tile-role').textContent=appr.role;
+    $('#tile-minutes').textContent=`预期上场 ${appr.expectMinutes} 分钟`;
     $('#tile-play-foot').textContent=`球队排名：第 ${currentStanding(G)} 名`;
   }
 
-  /* 数据 · 生涯合并方格（上下两段） */
+  /* 数据方格：本赛季核心数据 */
   const s=G.seasonStats;
   const avg=s.ratings.length?Math.round(s.ratings.reduce((a,b)=>a+b,0)/s.ratings.length*10)/10:0;
-  $('#m-data').textContent=`${s.apps}场 · ${s.goals}球 · ${s.assists}助 · 均评 ${avg?avg.toFixed(1):'—'}`;
-  $('#m-career').innerHTML=`第 ${G.season} 赛季 · ${G.age} 岁 · 冠军 ${G.trophies.length} · 出场 ${G.careerStats.apps}`;
-
-  let hint='';
-  if(G.retired){ hint='生涯已结束，可在生涯面板回顾荣誉。'; }
-  else if(viewRound<fixtures.length){
-    const fx=fixtures[viewRound];
-    const module=currentModule();
-    const peek=weekFitnessPreview(module,trainDays);
-    const done=G.roundTrained===viewRound;
-    const fitTxt=done
-      ? `赛前体能 <b>${fitPctOf(G)}%</b>`
-      : `本周${trainDays}天${module.name} → 赛前体能 <b>${peek.afterPct}%</b>`;
-    hint=`下一场：${fx.home?'主场迎战':'客场挑战'} <b>${fx.opp}</b> · ${fitTxt}`;
-  }
-  else{
-    hint='本赛季联赛已结束，点击“赛季收官”进行结算。';
-  }
-  $('#home-hint').innerHTML=hint;
+  $('#m-data-main').textContent=`${s.apps} 场`;
+  $('#m-data-sub').textContent=`${s.goals} 球 · ${s.assists} 助攻`;
+  $('#m-data-foot').textContent=`场均评分 ${avg?avg.toFixed(1):'—'}`;
 }
 
 /* 数据面板 */
@@ -847,12 +817,56 @@ function renderTrainUI(){
     `<div class="tp-focus">${attrTxt}</div>
      <div class="tp-fit"><span class="tp-label">预计体能</span><b style="color:${fitColor}">${peek.afterPct}%</b></div>`;
 
-  const done=G.roundTrained===viewRound;
   const over=viewRound>=fixtures.length;
+  const confirmed=!!G.trainPlan && G.planRound===viewRound;
   const btn=$('#btn-train');
-  btn.disabled=done||over||G.retired;
-  btn.textContent=G.retired?'已退役':done?'本周已安排':over?'本赛季已结束':'开始训练';
-  $('#train-week').textContent=`第 ${Math.min(viewRound+1,fixtures.length||1)} 轮赛前 · ${done?'本周已安排':'本周可安排一次'}`;
+  btn.disabled=over||G.retired;
+  btn.textContent=G.retired?'已退役':over?'本赛季已结束':(confirmed?'更新训练安排':'确认训练安排');
+  $('#train-week').textContent=`第 ${Math.min(viewRound+1,fixtures.length||1)} 轮赛前 · ${confirmed?'已确认，可修改':'确认后点底部「继续」开练'}`;
+}
+
+/* ---------- 月度成长报告 ---------- */
+let reportTimer=null;
+function showMonthReport(rep){
+  if(!rep) return;
+  $('#rp-title').textContent=`第 ${rep.idx} 个月 · 成长报告`;
+  $('#rp-days').textContent='0';
+  $('#rp-match').innerHTML= rep.apps
+    ? `${rep.apps} 场比赛 · ${rep.goals} 球 ${rep.assists} 助攻 · 场均 ${rep.avg.toFixed(1)}`
+    : '本月没有出场';
+  const grid=$('#rp-growth');
+  const up=rep.growth.filter(g=>g.d>0);
+  if(up.length){
+    grid.innerHTML=up.map((g,i)=>`
+      <div class="rg-item" style="animation-delay:${0.12+i*0.06}s">
+        <span class="rg-name">${ATTR_LABEL[g.k]}</span>
+        <span class="rg-val">${g.from} <i>→</i> <b>${g.to}</b></span>
+        <span class="rg-up">+${g.d}</span>
+      </div>`).join('');
+    $('#rp-empty').style.display='none';
+  }else{
+    grid.innerHTML='';
+    $('#rp-empty').style.display='';
+  }
+  $('#ov-report').classList.add('show');
+  /* 训练天数做一段数字滚动，作为小动画 */
+  const target=rep.days||0;
+  clearInterval(reportTimer);
+  let cur=0;
+  reportTimer=setInterval(()=>{
+    cur=Math.min(target,cur+Math.max(1,Math.ceil(target/12)));
+    $('#rp-days').textContent=cur;
+    if(cur>=target) clearInterval(reportTimer);
+  },45);
+}
+function closeMonthReport(){
+  clearInterval(reportTimer);
+  $('#ov-report').classList.remove('show');
+}
+function maybeShowReport(){
+  const rep=takePendingReport();
+  if(rep){ showMonthReport(rep); return true; }
+  return false;
 }
 
 /* ---------- 教练沟通面板 ---------- */
@@ -1002,6 +1016,12 @@ function renderStatusPanel(){
 
 /* ---------- 生涯页（每场同步更新） ---------- */
 function renderCareer(){
+  const valEl=$('#career-value');
+  if(valEl){
+    valEl.textContent=G.marketValue>=10000
+      ? '￥'+(G.marketValue/10000).toFixed(2)+' 亿'
+      : '￥'+G.marketValue+' 万';
+  }
   const c=$('#career-summary');
   const avg=G.careerStats.ratings.length?
     (G.careerStats.ratings.reduce((a,b)=>a+b,0)/G.careerStats.ratings.length).toFixed(1):'—';
@@ -1273,6 +1293,8 @@ function closeMatchLayer(){
   $('#match-layer').classList.remove('show');
   $('#match-hud').style.display='none';
   $('#btn-match-close').textContent='继续';
+  /* 月末结算：关掉比赛层后弹成长报告 */
+  setTimeout(()=>{ maybeShowReport(); },160);
 }
 
 /* 赛季结算 / 退役等普通文字层 */

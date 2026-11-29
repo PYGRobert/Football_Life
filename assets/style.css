@@ -133,16 +133,13 @@ body{
 .trophy-btn:active{transform:scale(.95)}
 .trophy-btn span{font-size:11px}
 #v-club{font-size:12px;color:#c9d2de;margin-top:3px;font-weight:700}
-.tb-row2{display:flex;gap:12px;margin-top:8px;font-size:12px;color:#9fb2c0;flex-wrap:wrap;font-weight:700}
-.tb-row2 b{color:#fff;font-weight:900}
+/* 顶栏不再放综合/身价（已移入生涯面板） */
 #v-season{font-size:11px;color:#6f8292;margin-top:6px;font-weight:700}
 .meter{height:8px;background:#2a3742;border-radius:5px;overflow:hidden;margin-top:4px;border:1.5px solid rgba(255,255,255,.15)}
 .meter>i{display:block;height:100%;border-radius:3px;transition:width .4s}
 .meter#bar-fitness>i{background:var(--grass)}
 .meter#bar-form>i{background:var(--sun)}
-.meters{display:flex;gap:10px;margin-top:8px;font-size:10px;color:#7f939f;font-weight:700}
-.meters>div{flex:1}
-.meters b{color:#dbe7ef;font-weight:800}
+/* 体能条已移除，体能改由训练方格与属性面板呈现 */
 .icon-btn{background:rgba(255,255,255,.1);border:2px solid rgba(255,255,255,.35);color:#fff;
   border-radius:10px;padding:5px 9px;font-size:13px;cursor:pointer;font-family:inherit;line-height:1;font-weight:700}
 .icon-btn:active{transform:scale(.95)}
@@ -630,6 +627,7 @@ body{
 }
 
 /* 仪表条：流动斜纹，让「体能」看起来是活的 */
+/* 仪表条：暂留（比赛/其它面板可能复用） */
 .meter{height:10px;border-width:2px;border-radius:6px}
 .meter>i{
   background-image:repeating-linear-gradient(45deg,rgba(255,255,255,.42) 0 5px,transparent 5px 11px);
@@ -689,7 +687,6 @@ body{
   .t-main.small{font-size:15px}
   .t-sub{font-size:10.5px}
   .t-line{font-size:11px}
-  .meters{font-size:9px;gap:8px}
   .home-hint{font-size:11px}
   #bottombar .btn{font-size:13px;padding:10px 6px}
   .btn.small{font-size:12px;padding:7px 11px}
@@ -711,3 +708,57 @@ body{
   *{animation-duration:.001ms!important;animation-iteration-count:1!important;
     transition-duration:.001ms!important}
 }
+
+/* ============================================================
+   v1129.3：底部双按钮 / 四等大方格 / 月度成长报告
+   ============================================================ */
+
+/* 底部：继续（红）+ 生涯（墨） */
+#bottombar{display:flex;gap:10px;align-items:center}
+#bottombar .btn{flex:1;margin:0;width:auto}
+#bottombar #btn-continue{background:var(--comic-red);color:#fff;font-size:17px;letter-spacing:2px;
+  box-shadow:4px 4px 0 var(--ink)}
+#bottombar #btn-continue:active{box-shadow:0 0 0 var(--ink)}
+#bottombar #btn-career{flex:0 0 34%;background:var(--ink);color:#fff;font-size:15px}
+
+/* 四等大方格（数据不再是半高卡） */
+.tiles{grid-template-columns:1fr 1fr}
+.tile.t-data .t-main{margin-top:6px}
+.tile.t-data .t-foot{margin-top:auto}
+
+/* 生涯面板：身价 */
+.career-value-row{display:flex;justify-content:space-between;align-items:center;
+  background:var(--sun);border:2.5px solid var(--ink);border-radius:12px;
+  padding:9px 14px;margin-bottom:12px;box-shadow:3px 3px 0 var(--ink)}
+.career-value-row span{font-size:11px;font-weight:900;letter-spacing:2px;color:rgba(27,27,47,.65)}
+.career-value-row b{font-size:19px;font-weight:900;color:var(--ink)}
+
+/* ---------- 月度成长报告 ---------- */
+.report-panel{max-width:400px}
+.report-body{padding:18px 18px 20px}
+.report-hero{display:flex;align-items:baseline;justify-content:center;gap:6px;
+  background:linear-gradient(150deg,#f2fdff,#dff6fb);border:3px solid var(--ink);border-radius:16px;
+  padding:14px 10px 12px;box-shadow:4px 4px 0 var(--ink);margin-bottom:10px}
+.rh-label{font-size:11px;font-weight:900;letter-spacing:2px;color:rgba(27,27,47,.55);
+  writing-mode:vertical-rl;transform:rotate(180deg)}
+.rh-days{font-size:52px;font-weight:900;line-height:1;color:var(--ink);
+  text-shadow:3px 3px 0 var(--sun);animation:numPop .45s cubic-bezier(.2,1.6,.4,1) both}
+.rh-unit{font-size:14px;font-weight:900;color:rgba(27,27,47,.55)}
+@keyframes numPop{0%{transform:scale(.6);opacity:0}100%{transform:scale(1);opacity:1}}
+.report-line{text-align:center;font-size:12px;font-weight:800;color:var(--muted);margin-bottom:14px}
+.report-sub{font-size:11px;font-weight:900;letter-spacing:2px;color:var(--ink);margin:0 0 8px;
+  display:flex;align-items:center;gap:6px}
+.report-sub::after{content:'';flex:1;height:2px;background:rgba(27,27,47,.15)}
+.report-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rg-item{display:flex;align-items:center;gap:6px;background:#fff;border:2.5px solid var(--ink);
+  border-radius:11px;padding:7px 9px;box-shadow:2px 2px 0 var(--ink);
+  animation:rgIn .4s cubic-bezier(.2,1.5,.4,1) both}
+@keyframes rgIn{0%{opacity:0;transform:translateY(8px) scale(.92)}100%{opacity:1;transform:none}}
+.rg-name{font-size:12px;font-weight:800;color:var(--ink)}
+.rg-val{margin-left:auto;font-size:11px;font-weight:700;color:var(--muted)}
+.rg-val i{font-style:normal;opacity:.5}
+.rg-val b{color:var(--ink);font-size:13px}
+.rg-up{font-size:11px;font-weight:900;color:#fff;background:var(--grass);
+  border:2px solid var(--ink);border-radius:7px;padding:0 5px}
+.report-empty{font-size:12px;color:var(--muted);line-height:1.6;font-weight:600;
+  background:#fff;border:2px dashed rgba(27,27,47,.25);border-radius:11px;padding:12px;text-align:center}
