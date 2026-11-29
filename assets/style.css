@@ -892,13 +892,7 @@ body{
 #ov-lines .opt-box{flex:1}
 #line-desc{display:flex;flex-direction:column;justify-content:flex-start;max-height:none}
 #ov-lines .origin-list{gap:8px}
-.lp-desc{font-size:13px;line-height:1.9;font-weight:700;color:var(--ink);margin:0}
-.lp-desc b{color:var(--pop-d);font-weight:900}
-
-/* 属性 → 作用的对照条目 */
-.lp-pairs{display:flex;flex-direction:column;gap:6px;margin-top:10px;
-  border-top:2px dashed rgba(27,27,47,.15);padding-top:10px}
-.lp-pair{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700}
-.lp-pair i{font-style:normal;font-weight:900;color:var(--ink);min-width:44px}
-.lp-pair span{color:var(--pop-d);font-weight:800}
-.lp-pair span::before{content:'→ ';color:rgba(27,27,47,.35);font-weight:900}
+.lp-lead{font-size:17px;font-weight:900;letter-spacing:1px;color:var(--ink);margin:0 0 8px;line-height:1.4}
+.lp-lead::after{content:'';display:block;width:32px;height:3px;background:var(--pop-d);
+  border-radius:2px;margin-top:7px}
+.lp-desc{font-size:12.5px;line-height:1.85;font-weight:600;color:rgba(27,27,47,.78);margin:0}
