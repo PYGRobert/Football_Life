@@ -108,12 +108,12 @@ const STEP_LABELS=['选择位置','选择出身','选择特点','确认生成'];
 
 /* 三条线的教学文案：说清「这条线在场上管什么」 */
 const LINE_GUIDE=[
-  {id:'tech', name:'技术',
-   desc:'传球、射门、定位球。<b>处理球的质量</b>全看这一行。'},
-  {id:'body', name:'身体',
-   desc:'速度、耐力、力量、弹跳。<b>撑不住 90 分钟</b>，技术再好也用不上。'},
-  {id:'mind', name:'精神',
-   desc:'跑位、决断、冷静、视野。<b>关键时刻手不抖</b>，机会才抓得住。'}
+  {id:'tech', name:'技术', pairs:[['射门','进球'],['传球','助攻'],['定位球','任意球 / 点球'],['技术','护球摆脱']],
+   desc:'决定你<b>拿球之后能做什么</b>：射门进不进、传球到不到位。'},
+  {id:'body', name:'身体', pairs:[['耐力','能踢多久'],['速度','能不能甩开人'],['力量','对抗'],['弹跳','争顶']],
+   desc:'决定你<b>能不能撑住这场比赛</b>：跑不动的人，技术再好也没用。'},
+  {id:'mind', name:'精神', pairs:[['跑位','能不能拿到机会'],['冷静','单刀 / 点球'],['决断','处理球选择'],['视野','关键传球']],
+   desc:'决定你<b>关键时刻怎么选</b>：机会来了敢不敢要、罚不罚得进。'}
 ];
 
 /* 读取玩家输入的名字（留空则由 newGame 随机生成） */
@@ -247,7 +247,9 @@ function renderLineGuide(){
     b.onclick=()=>{ wiz.guide=b.dataset.line; renderLineGuide(); };
   });
   const sel=LINE_GUIDE.find(g=>g.id===wiz.guide);
-  $('#line-desc').innerHTML=`<p class="lp-desc">${sel.desc}</p>`;
+  $('#line-desc').innerHTML=`<p class="lp-desc">${sel.desc}</p>
+    <div class="lp-pairs">${sel.pairs.map(([a,b])=>
+      `<div class="lp-pair"><i>${a}</i><span>${b}</span></div>`).join('')}</div>`;
 }
 
 function renderTraitList(){
