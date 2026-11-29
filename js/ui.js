@@ -434,9 +434,15 @@ function doWeek(){
   if(!G.trainPlan){ openPanel('ov-train'); toast('先确认本周的训练安排'); return; }
 
   const p=G.trainPlan;
+  const module=findTrainModule(p.line,p.nature)||currentModule();
+  /* 先算好「训练前 → 训练后」的体能预览，过场动画要用 */
+  const peek=weekFitnessPreview(module,p.days);
   const res=doTraining(p.line,p.nature,p.days,p.picks||[]);
   if(!res.ok){ toast(res.msg); return; }
-  playMatch(false,'');
+  /* 同步 UI 选择，保证过场里显示的模块名与玩家确认的一致 */
+  trainLine=p.line; trainNature=p.nature;
+  /* 逐日推进的训练过场，结束后自动进入比赛 */
+  playTrainingCinematic(p.days,[],{peek,autoMatch:true});
 }
 
 /* ---------- 比赛流程 ---------- */
@@ -1335,7 +1341,8 @@ function buildWeekSchedule(days){
 
 function trainCineToken(){ return trainCineToken.n=(trainCineToken.n||0)+1; }
 
-async function playTrainingCinematic(days,ups){
+async function playTrainingCinematic(days,ups,opts){
+  opts=opts||{};
   const token=trainCineToken();
   const layer=$('#train-cine');
   const list=$('#tc-lines');
@@ -1357,7 +1364,8 @@ async function playTrainingCinematic(days,ups){
   });
   items.push({kind:'match',day:'比赛日',text:'比赛日即将到来'});
 
-  const fitPeek=weekFitnessPreview(cat,days);
+  /* 体能预览：优先用调用方在「训练前」算好的那组，避免已经扣过体能导致数字倒挂 */
+  const fitPeek=opts.peek||weekFitnessPreview(cat,days);
   $('#tc-title').textContent=`第 ${viewRound+1} 轮 · ${days>0?cat.name:'全周休整'}`;
   $('#tc-fit').innerHTML=`体能 <b>${fitPeek.beforePct}%</b> → <b>${fitPeek.afterPct}%</b>`;
 
@@ -1397,7 +1405,7 @@ async function playTrainingCinematic(days,ups){
   layer.classList.remove('show');
   renderAll();
   /* 训练结束后直接出战（本周未比赛时） */
-  if(viewRound<fixtures.length && G && !G.retired && G.roundTrained===viewRound){
+  if(opts.autoMatch!==false && viewRound<fixtures.length && G && !G.retired && G.roundTrained===viewRound){
     playMatch(false);
   }
 }
