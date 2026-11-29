@@ -216,7 +216,7 @@ const MATCH_RATING_BASE=6.0;
 /* ---------- 教练沟通：赛季分三个周期 ---------- */
 /* 每个半场的关键点数量：级别越高，比赛越"有戏"。
    低级别联赛传球失误多、节奏碎，值得播的高光自然更少。 */
-const KEY_NODES_BY_TIER={1:6, 2:5, 3:5, 4:4, 5:3};
+const KEY_NODES_BY_TIER={1:6, 2:5, 3:5, 4:4, 5:4};
 
 const SEASON_CYCLES=[8,10,16];                  /* 8 + 10 + 16 = 34 轮 */
 
@@ -270,10 +270,10 @@ const MATCH_EVENTS={
     },
     big:{
       shot:[
-        {line:'tech', kind:'open', txt:'队友把球做给你，你在禁区弧顶调整脚步', need:{finishing:.5,technique:.3,composure:.2}},
-        {line:'mind', kind:'open', txt:'你反越位成功，身前只剩门将', need:{finishing:.4,offball:.3,composure:.3}},
+        {line:'tech', kind:'open', txt:'队友把球做给你，你在禁区弧顶调整脚步', need:{finishing:.62,technique:.23,composure:.15}},
+        {line:'mind', kind:'open', txt:'你反越位成功，身前只剩门将', need:{finishing:.55,offball:.3,composure:.15}},
         {line:'body', kind:'header', txt:'角球开出，你在前点起跳', need:{jumping:.4,strength:.3,offball:.3}},
-        {line:'tech', kind:'open', txt:'你在小角度获得起脚空间', need:{finishing:.45,technique:.35,composure:.2}},
+        {line:'tech', kind:'open', txt:'你在小角度获得起脚空间', need:{finishing:.58,technique:.27,composure:.15}},
         {line:'body', kind:'header', txt:'队友从边路传中，你挤到后卫身前', need:{jumping:.45,strength:.3,offball:.25}}
       ],
       setpiece:[

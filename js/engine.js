@@ -490,6 +490,14 @@ function newGame(name, pos, originId, traitId){
   G.roleId=coachRecommend(G);
   G.coach=null;            /* 待处理的教练沟通（周期开始时生成） */
   G.coachCycle=-1;         /* 已沟通到第几个周期 */
+  /* 未成年球员的体能地板：16 岁耐力 4 会被 60 分钟就换下，
+     等于「5★ 前锋一年只碰几次球」。这里给一个下限，
+     保证少年天才至少能踢到 70 分钟，但依然弱于成年球员。 */
+  if(G.age<=18){
+    G.attr.stamina=Math.max(G.attr.stamina,7);
+    G.attr.strength=Math.max(G.attr.strength,6);
+  }
+
   /* 建立本赛季联赛（20 队 × 38 轮），并初始化玩家所属球队 */
   G.league=createLeague(G.clubTier, G.clubIdx);
   G.roleId=coachRecommend(G);
@@ -735,11 +743,17 @@ function eventSuccessProb(need,isBig){
 /* 转化率：这里统计的是「已经形成机会的射门」，不是远射乱开火，
    所以基准比现实的总射门转化率（约 11%）要高。
    斜率放大到 0.03，让 5★ 前锋和普通前锋拉开差距（23 球 vs 10 球）。 */
-function conversionProb(keys_){
-  let v=0,n=0;
-  keys_.forEach(k=>{ v+=(G.attr[k]||0); n++; });
-  const mean=n?v/n:10;
-  return clamp(0.10+(mean-8)*0.030,0.06,0.46);
+function conversionProb(keys_, weights){
+  /* 传入权重时按权重算（射门以 finishing 为主），否则等权 */
+  const w = weights || null;
+  let v=0, sum=0;
+  keys_.forEach((k,i)=>{
+    const wt = w ? (w[i]!=null?w[i]:1) : 1;
+    v += (G.attr[k]||0) * wt;
+    sum += wt;
+  });
+  const mean = sum ? v/sum : 10;
+  return clamp(0.12+(mean-8)*0.030,0.07,0.48);
 }
 
 /* ---------- 单场仿真 ----------
@@ -928,7 +942,7 @@ function simMatch(G_, opp, isHome){
          · 射门：按位置加权（前锋 ×4 / 中场 ×2 / 后卫 ×1），否则前锋一场只有 0.3 次射门
          · 定位球：中等权重
          · 点球：极低权重（真实比赛约 1/20 场一次，不该成为常规戏码） */
-      const shotBias={前锋:4,中场:2,后卫:1}[G_.position]||1;
+      const shotBias={前锋:9,中场:2,后卫:1}[G_.position]||1;
       const evWeight=(t,e)=>{
         if(t==='shot') return shotBias;
         if(t==='setpiece') return e.kind==='penalty'?0.22:2;
@@ -969,6 +983,9 @@ function simMatch(G_, opp, isHome){
           :kind==='penalty'?['setpiece','composure','finishing']
           :kind==='fk'?['setpiece','technique','composure']
           :['finishing','composure','technique'];
+        /* 射门以射术为主：16 岁的天才射手射术 14、冷静只有 4，
+           等权算会把转化率压到 13%——等于「5★ 却进不了球」。 */
+        const convW=kind==='penalty'?[3,4,3]:kind==='fk'?[3,4,3]:[6,3,1];
         /* 每种射门方式各有自己的说法：点球不会出现「被后卫封堵」这种荒唐描述 */
         const T={
           penalty:{
@@ -994,7 +1011,7 @@ function simMatch(G_, opp, isHome){
         }[kind]||{goal:'皮球应声入网',saved:'门将把球扑出！',
                   miss:['射门偏出。','机会没能把握住。']};
         if(good){
-          if(rnd()<conversionProb(convKeys)+(kind==='penalty'?0.32:0)){
+          if(rnd()<conversionProb(convKeys,convW)+(kind==='penalty'?0.32:0)){
             goals++; score[0]++; delta=(rules.goal||.5); highlight='goal';
             outcome=`${T.goal}！比分 ${scoreTxt()}！`;
           }else{
