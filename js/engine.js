@@ -106,8 +106,20 @@ function leagueCAMean(tier){ return leagueQuality(tier).mean*seasonMeanMul(); }
 function attrPercentile(k,value,tier){
   return normCdf((value-leagueMean(k,tier))/leagueSD(tier));
 }
+/* 星级用的「球员能力离散度」与「球队强度离散度」是两回事。
+   球队 CA 的 sd 只有 8~16（20 支队的实力差距就这么大），
+   但一支队里球员之间的差距要大得多——用 8 去算，
+   5★ 只比联赛平均高 0.7 个属性点，等于「全队最好的球员和替补差不多」。
+   这里固定按 2.8 个属性点（≈42 CA）算：5★ = 联赛前 10%，
+   对应属性比平均高 3.5~4 点，这才是「联赛顶级球员」该有的样子。 */
+const PLAYER_SPREAD_CA=42;
+
 function caPercentile(ca,tier){
-  return normCdf((ca-leagueCAMean(tier))/(leagueQuality(tier).sd||25));
+  /* 基准不超过 185：顶级联赛平均 CA 205，若直接用 205 当基准，
+     5★ 需要 259 —— 已超过属性天花板（CA 240），顶级联赛里永远出不了 5★。
+     把基准压到 185，240 的球员刚刚够到 5★。 */
+  const base=Math.min(leagueCAMean(tier),185);
+  return normCdf((ca-base)/PLAYER_SPREAD_CA);
 }
 function starsFromPct(p){
   return clamp(Math.round((3+(p-0.5)*5)*2)/2,0.5,5);
@@ -943,9 +955,12 @@ function simMatch(G_, opp, isHome){
          · 定位球：中等权重
          · 点球：极低权重（真实比赛约 1/20 场一次，不该成为常规戏码） */
       const shotBias={前锋:9,中场:2,后卫:1}[G_.position]||1;
+      const passBias={前锋:2.4,中场:3.0,后卫:1.6}[G_.position]||1;
       const evWeight=(t,e)=>{
         if(t==='shot') return shotBias;
         if(t==='setpiece') return e.kind==='penalty'?0.22:2;
+        /* 关键传球：组织核心的助攻主要靠这个事件，权重给足 */
+        if(t==='keypass') return passBias;
         return 1;
       };
       const byLine={tech:[],mind:[],body:[]};
@@ -1026,7 +1041,9 @@ function simMatch(G_, opp, isHome){
         }
       }else if(type==='keypass'){
         if(good){
-          if(rnd()<conversionProb(['passing','vision','technique'])){
+          /* 关键传球 = 已经撕开防线的一脚，转化成助攻的概率要高于普通射门转化，
+             否则组织核心一个赛季只有 4~5 次助攻 */
+          if(rnd()<conversionProb(['passing','vision','technique'])+0.15){
             assists++; score[0]++; delta=rules.assist||.35; highlight='assist';
             outcome=`队友推射破门！比分 ${scoreTxt()}！`;
           }else{
