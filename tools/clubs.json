@@ -1,0 +1,802 @@
+[
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Arsenal",
+  "rank": 1,
+  "ca": 222,
+  "style": "control"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Manchester City",
+  "rank": 2,
+  "ca": 215,
+  "style": "press"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Liverpool",
+  "rank": 3,
+  "ca": 211,
+  "style": "control"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Bournemouth",
+  "rank": 4,
+  "ca": 208,
+  "style": "press"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Brighton",
+  "rank": 5,
+  "ca": 206,
+  "style": "control"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Aston Villa",
+  "rank": 6,
+  "ca": 203,
+  "style": "direct"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Brentford",
+  "rank": 7,
+  "ca": 201,
+  "style": "press"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Leeds United",
+  "rank": 8,
+  "ca": 199,
+  "style": "direct"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Chelsea",
+  "rank": 9,
+  "ca": 198,
+  "style": "control"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Newcastle",
+  "rank": 10,
+  "ca": 196,
+  "style": "direct"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Everton",
+  "rank": 11,
+  "ca": 194,
+  "style": "direct"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Manchester United",
+  "rank": 12,
+  "ca": 192,
+  "style": "lowblock"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Tottenham",
+  "rank": 13,
+  "ca": 191,
+  "style": "lowblock"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Nottingham Forest",
+  "rank": 14,
+  "ca": 189,
+  "style": "direct"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Fulham",
+  "rank": 15,
+  "ca": 187,
+  "style": "lowblock"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Crystal Palace",
+  "rank": 16,
+  "ca": 184,
+  "style": "lowblock"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Sunderland",
+  "rank": 17,
+  "ca": 182,
+  "style": "direct"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Coventry City",
+  "rank": 18,
+  "ca": 179,
+  "style": "lowblock"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Ipswich Town",
+  "rank": 19,
+  "ca": 175,
+  "style": "lowblock"
+ },
+ {
+  "tier": 1,
+  "league": "Premier League",
+  "name": "Hull City",
+  "rank": 20,
+  "ca": 168,
+  "style": "lowblock"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "West Ham United",
+  "rank": 1,
+  "ca": 196,
+  "style": "control"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Southampton",
+  "rank": 2,
+  "ca": 189,
+  "style": "press"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Wolverhampton",
+  "rank": 3,
+  "ca": 186,
+  "style": "control"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Middlesbrough",
+  "rank": 4,
+  "ca": 183,
+  "style": "press"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Birmingham City",
+  "rank": 5,
+  "ca": 181,
+  "style": "control"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "West Bromwich Albion",
+  "rank": 6,
+  "ca": 179,
+  "style": "direct"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Norwich City",
+  "rank": 7,
+  "ca": 177,
+  "style": "press"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Wrexham",
+  "rank": 8,
+  "ca": 176,
+  "style": "direct"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Sheffield United",
+  "rank": 9,
+  "ca": 174,
+  "style": "control"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Swansea City",
+  "rank": 10,
+  "ca": 173,
+  "style": "direct"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Burnley",
+  "rank": 11,
+  "ca": 171,
+  "style": "direct"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Queens Park Rangers",
+  "rank": 12,
+  "ca": 170,
+  "style": "lowblock"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Stoke City",
+  "rank": 13,
+  "ca": 168,
+  "style": "lowblock"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Portsmouth",
+  "rank": 14,
+  "ca": 167,
+  "style": "direct"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Millwall",
+  "rank": 15,
+  "ca": 165,
+  "style": "lowblock"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Blackburn Rovers",
+  "rank": 16,
+  "ca": 163,
+  "style": "lowblock"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Lincoln City",
+  "rank": 17,
+  "ca": 161,
+  "style": "direct"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Cardiff City",
+  "rank": 18,
+  "ca": 158,
+  "style": "lowblock"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Bolton Wanderers",
+  "rank": 19,
+  "ca": 155,
+  "style": "lowblock"
+ },
+ {
+  "tier": 2,
+  "league": "Championship",
+  "name": "Bristol City",
+  "rank": 20,
+  "ca": 148,
+  "style": "lowblock"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Luton Town",
+  "rank": 1,
+  "ca": 172,
+  "style": "control"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Stockport County",
+  "rank": 2,
+  "ca": 166,
+  "style": "press"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Huddersfield Town",
+  "rank": 3,
+  "ca": 163,
+  "style": "control"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Bradford City",
+  "rank": 4,
+  "ca": 160,
+  "style": "press"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Leicester City",
+  "rank": 5,
+  "ca": 158,
+  "style": "control"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Oxford United",
+  "rank": 6,
+  "ca": 157,
+  "style": "direct"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Reading",
+  "rank": 7,
+  "ca": 155,
+  "style": "press"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Stevenage",
+  "rank": 8,
+  "ca": 154,
+  "style": "direct"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Plymouth Argyle",
+  "rank": 9,
+  "ca": 152,
+  "style": "control"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Wycombe Wanderers",
+  "rank": 10,
+  "ca": 151,
+  "style": "direct"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Milton Keynes Dons",
+  "rank": 11,
+  "ca": 149,
+  "style": "direct"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Charlton Athletic",
+  "rank": 12,
+  "ca": 148,
+  "style": "lowblock"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Derby County",
+  "rank": 13,
+  "ca": 146,
+  "style": "lowblock"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Preston North End",
+  "rank": 14,
+  "ca": 145,
+  "style": "direct"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Barnsley",
+  "rank": 15,
+  "ca": 143,
+  "style": "lowblock"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Blackpool",
+  "rank": 16,
+  "ca": 142,
+  "style": "lowblock"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Wigan Athletic",
+  "rank": 17,
+  "ca": 140,
+  "style": "direct"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Peterborough United",
+  "rank": 18,
+  "ca": 137,
+  "style": "lowblock"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Rotherham United",
+  "rank": 19,
+  "ca": 134,
+  "style": "lowblock"
+ },
+ {
+  "tier": 3,
+  "league": "League One",
+  "name": "Burton Albion",
+  "rank": 20,
+  "ca": 128,
+  "style": "lowblock"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Barnet",
+  "rank": 1,
+  "ca": 148,
+  "style": "control"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "York City",
+  "rank": 2,
+  "ca": 142,
+  "style": "press"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Doncaster Rovers",
+  "rank": 3,
+  "ca": 140,
+  "style": "control"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Port Vale",
+  "rank": 4,
+  "ca": 137,
+  "style": "press"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Notts County",
+  "rank": 5,
+  "ca": 136,
+  "style": "control"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Walsall",
+  "rank": 6,
+  "ca": 134,
+  "style": "direct"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "AFC Wimbledon",
+  "rank": 7,
+  "ca": 133,
+  "style": "press"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Grimsby Town",
+  "rank": 8,
+  "ca": 131,
+  "style": "direct"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Salford City",
+  "rank": 9,
+  "ca": 130,
+  "style": "control"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Crewe Alexandra",
+  "rank": 10,
+  "ca": 129,
+  "style": "direct"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Chesterfield",
+  "rank": 11,
+  "ca": 127,
+  "style": "direct"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Colchester United",
+  "rank": 12,
+  "ca": 126,
+  "style": "lowblock"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Swindon Town",
+  "rank": 13,
+  "ca": 125,
+  "style": "lowblock"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Fleetwood Town",
+  "rank": 14,
+  "ca": 123,
+  "style": "direct"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Tranmere Rovers",
+  "rank": 15,
+  "ca": 122,
+  "style": "lowblock"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Accrington Stanley",
+  "rank": 16,
+  "ca": 120,
+  "style": "lowblock"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Harrogate Town",
+  "rank": 17,
+  "ca": 119,
+  "style": "direct"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Newport County",
+  "rank": 18,
+  "ca": 116,
+  "style": "lowblock"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Morecambe",
+  "rank": 19,
+  "ca": 114,
+  "style": "lowblock"
+ },
+ {
+  "tier": 4,
+  "league": "League Two",
+  "name": "Carlisle United",
+  "rank": 20,
+  "ca": 108,
+  "style": "lowblock"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Boreham Wood",
+  "rank": 1,
+  "ca": 124,
+  "style": "control"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Southend United",
+  "rank": 2,
+  "ca": 120,
+  "style": "press"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Forest Green Rovers",
+  "rank": 3,
+  "ca": 117,
+  "style": "control"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Altrincham",
+  "rank": 4,
+  "ca": 115,
+  "style": "press"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "FC Halifax Town",
+  "rank": 5,
+  "ca": 114,
+  "style": "control"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Solihull Moors",
+  "rank": 6,
+  "ca": 113,
+  "style": "direct"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Aldershot Town",
+  "rank": 7,
+  "ca": 112,
+  "style": "press"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Hartlepool United",
+  "rank": 8,
+  "ca": 111,
+  "style": "direct"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Yeovil Town",
+  "rank": 9,
+  "ca": 110,
+  "style": "control"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Woking",
+  "rank": 10,
+  "ca": 109,
+  "style": "direct"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Sutton United",
+  "rank": 11,
+  "ca": 107,
+  "style": "direct"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Dagenham & Redbridge",
+  "rank": 12,
+  "ca": 106,
+  "style": "lowblock"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Maidenhead United",
+  "rank": 13,
+  "ca": 105,
+  "style": "lowblock"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Wealdstone",
+  "rank": 14,
+  "ca": 104,
+  "style": "direct"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Braintree Town",
+  "rank": 15,
+  "ca": 103,
+  "style": "lowblock"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Tamworth",
+  "rank": 16,
+  "ca": 102,
+  "style": "lowblock"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Needham Market",
+  "rank": 17,
+  "ca": 101,
+  "style": "direct"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Aveley",
+  "rank": 18,
+  "ca": 99,
+  "style": "lowblock"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Hornchurch",
+  "rank": 19,
+  "ca": 96,
+  "style": "lowblock"
+ },
+ {
+  "tier": 5,
+  "league": "National League",
+  "name": "Dover Athletic",
+  "rank": 20,
+  "ca": 92,
+  "style": "lowblock"
+ }
+]
