@@ -1013,7 +1013,7 @@ function renderDataPanel(){
 
   const log=$('#season-log');
   if(!log) return;
-  const arr=(G.matchLog||[]).slice().reverse();
+  const arr=(G.matchLog||[]).slice().reverse().slice(0,5);
   if(!arr.length){ log.innerHTML='<p class="muted">本赛季还没有比赛记录。</p>'; return; }
   const tbl=document.createElement('table');
   tbl.className='season-table';
@@ -1568,7 +1568,6 @@ function renderFinal(m){
   const res=m.win?'胜':m.draw?'平':'负';
   const defensive=`<div class="fg-item"><b>${m.tackles}</b><span>关键防守</span></div>`;
   const extra=[
-    ...(matchState.ups||[]).filter(u=>u&&u.k).map(u=>`通用成长：${ATTR_LABEL[u.k]}升至 ${u.level} 级`),
     ...(matchState.unl||[]).filter(u=>u&&u.name).map(u=>`成就解锁：${u.name}`)
   ];
   /* 全场结束：顶部 HUD（时间/比分/评分）向上收起，只展示下方数据汇总 */
@@ -1587,7 +1586,8 @@ function renderFinal(m){
         <div class="fg-item"><b>${m.keyPasses}</b><span>关键传球</span></div>
         ${defensive}
       </div>
-      <div class="final-note">${m.subbed?`第 ${m.subMinute} 分钟被换下`:(m.starter?'打满全场':`第 ${m.onMinute} 分钟替补登场`)} · 赛后体能 ${Math.round(m.fitAfter/fitMax(G)*100)}%</div>
+      ${m.subbed?`<div class="final-note">第 ${m.subMinute} 分钟被换下</div>`
+        :m.starter?'':`<div class="final-note">第 ${m.onMinute} 分钟替补登场</div>`}
       ${extra.length?`<div class="final-extra">${extra.join('<br>')}</div>`:''}
     </div>
   </div>`);

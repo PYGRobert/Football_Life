@@ -1055,7 +1055,9 @@ function simMatch(G_, opp, isHome){
              否则组织核心一个赛季只有 4~5 次助攻 */
           if(rnd()<conversionProb(['passing','vision','technique'])+0.15){
             assists++; score[0]++; delta=rules.assist||.35; highlight='assist';
-            outcome=`队友推射破门！比分 ${scoreTxt()}！`;
+            outcome=`${pick([
+              '队友推射破门','队友前点包抄得手','队友单刀推射入网',
+              '队友在门前捅射得分','队友头球顶进'])}！比分 ${scoreTxt()}！`;
           }else{
             keyPasses++; delta=rules.created||.12; highlight='good';
             outcome='这脚传球直接打穿了防线！';
@@ -1163,9 +1165,36 @@ function simMatch(G_, opp, isHome){
           rating=clamp(rating+0.05,RRbg.min||4.5,9.9);
         }
       }
+      /* 队友/对手进球：写成一个能看见场面的短句，而不是每次都同一句 */
+      const TEAM_GOALS=[
+        '队友在禁区弧顶起脚，球擦着立柱入网！',
+        '边路传中，队友头球攻门得手！',
+        '一次快速反击，队友单刀推射破门！',
+        '角球混战中，队友在门前捅射入网！',
+        '队友远射被门将扑出，跟上补射打进！',
+        '二过一配合打穿防线，队友轻松推射得分！'
+      ];
+      const TEAM_GOALS_OFF=[
+        '你已离场，队友在前场再下一城。',
+        '替补登场的人补射破门，你在场边鼓掌。',
+        '球队在你被换下后扩大了比分。'
+      ];
+      const OPP_GOALS=[
+        '对手一脚直塞打穿防线，前锋单刀推射入网……',
+        '对手在禁区外远射，球贴着草皮钻进死角……',
+        '角球防守漏人，对手后点包抄顶进……',
+        '对手边路突破后倒三角回敲，中路推射得分……',
+        '一次反击，对手前锋甩开防守低射破门……',
+        '对手在门前混战中把球捅进球门……'
+      ];
+      const OPP_GOALS_OFF=[
+        '你已离场，对手抓住机会攻入一球……',
+        '球队换人后防线松动，被对手扳回一城……',
+        '你在替补席上看着对手把球送进网窝。'
+      ];
       const bgText=item.side===0
-        ?(offPitch?'你已离场，队友在前场再下一城！':'队友在禁区内抢点破门！')
-        :(offPitch?'你已离场，对手抓住机会攻入一球……':'对手抓住机会攻入一球……');
+        ?(offPitch?pick(TEAM_GOALS_OFF):pick(TEAM_GOALS))
+        :(offPitch?pick(OPP_GOALS_OFF):pick(OPP_GOALS));
       beats.push({type:'bg',minute:item.minute,side:item.side,offPitch,
         text:bgText,score:[score[0],score[1]],rating});
     }
