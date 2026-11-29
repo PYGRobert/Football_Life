@@ -103,8 +103,8 @@ function closePanel(id){ const el=$('#'+id); if(el) el.classList.remove('show');
    角色创建向导：封面（姓名）→ 位置 → 出身 → 特点 → 确认生成
    ============================================================ */
 const wiz={step:0,pos:null,origin:null,trait:null};
-const WIZ_PAGES=['wp-pos','wp-origin','wp-lines','wp-trait','wp-confirm'];
-const STEP_LABELS=['选择位置','选择出身','认识三条线','选择特点','确认生成'];
+const WIZ_PAGES=['wp-pos','wp-origin','wp-trait','wp-confirm'];
+const STEP_LABELS=['选择位置','选择出身','选择特点','确认生成'];
 
 /* 三条线的教学文案：说清「这条线在场上管什么」 */
 const LINE_GUIDE=[
@@ -213,8 +213,10 @@ function renderWizard(){
   $('#wiz-back').textContent=wiz.step===0?'返回封面':'上一步';
 
   if(wiz.step===1) renderOriginList();
-  if(wiz.step===2) renderLineGuide();
-  if(wiz.step===3) renderTraitList();
+  if(wiz.step===2){
+    renderTraitList();
+    if(!wiz.linesSeen){ wiz.linesSeen=true; setTimeout(()=>showLineGuide(),160); }
+  }
   if(wiz.step===3) renderConfirm();
 }
 
@@ -226,6 +228,14 @@ function renderOriginList(){
   $('#origin-desc').innerHTML=sel
     ?`<b class="od-name">${sel.name}${sel.tag?`<em class="od-tag">${sel.tag}</em>`:''}</b><p>${sel.desc}</p>`
     :'<p class="muted-light">在左侧选择一个出身，这里会显示详细说明。</p>';
+}
+
+function showLineGuide(){
+  renderLineGuide();
+  const ov=$('#ov-lines');
+  if(ov) ov.classList.add('show');
+  const ok=$('#btn-lines-ok');
+  if(ok) ok.onclick=()=>{ if(ov) ov.classList.remove('show'); };
 }
 
 function renderLineGuide(){

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=1795965567">
+<link rel="stylesheet" href="assets/style.css?v=1795965795">
 </head>
 <body>
 
@@ -53,15 +53,6 @@
     </div>
 
     <!-- 步骤 3：选择特点 -->
-    <div class="wiz-page" id="wp-lines">
-      <h2 class="wiz-title">先认识三条线</h2>
-      <p class="wiz-sub">属性分成三块，你的出身和特点决定哪块更强</p>
-      <div class="wiz-split">
-        <div class="origin-list" id="line-list"></div>
-        <div class="origin-desc" id="line-desc"></div>
-      </div>
-    </div>
-
     <div class="wiz-page" id="wp-trait">
       <h2 class="wiz-title">选择你的特点</h2>
       <div class="origin-wrap">
@@ -411,6 +402,21 @@
   </div>
 </div>
 
+<!-- ===== 认识三条线（弹窗） ===== -->
+<div class="overlay" id="ov-lines">
+  <div class="panel lines-panel">
+    <div class="panel-head"><span>认识三条线</span></div>
+    <div class="panel-body">
+      <p class="lp-sub">属性分成三块，出身和特点决定哪块更强</p>
+      <div class="wiz-split">
+        <div class="origin-list" id="line-list"></div>
+        <div class="origin-desc" id="line-desc"></div>
+      </div>
+      <button id="btn-lines-ok" class="btn primary" style="width:100%;margin-top:14px">Got It！</button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== 赛季开始 · 处境介绍 ===== -->
 <div class="overlay" id="ov-intro">
   <div class="panel intro-panel">
@@ -462,10 +468,10 @@
 
 
 <!-- 依赖顺序：配置数据 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=1795965567"></script>
-<script src="js/data.js?v=1795965567"></script>
-<script src="js/league.js?v=1795965567"></script>
-<script src="js/engine.js?v=1795965567"></script>
-<script src="js/ui.js?v=1795965567"></script>
+<script src="js/leagues.js?v=1795965795"></script>
+<script src="js/data.js?v=1795965795"></script>
+<script src="js/league.js?v=1795965795"></script>
+<script src="js/engine.js?v=1795965795"></script>
+<script src="js/ui.js?v=1795965795"></script>
 </body>
 </html>
