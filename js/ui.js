@@ -754,7 +754,7 @@ function bindOffseason(){
     });
   };
   const go=$('#btn-os-continue');
-  if(go) go.onclick=()=>playOffseasonCine();
+  if(go) go.onclick=()=>{ ensureContract(); playOffseasonCine(); };
 }
 
 function retireFlow(){
@@ -771,6 +771,21 @@ function retireFlow(){
   ],'退役');
   const again=$('#btn-again'); if(again) again.style.display='block';
   saveGame();
+}
+
+/* 合同到期又没做选择 → 默认续约（不会出现「无合同球员」） */
+function ensureContract(){
+  if(!G || G.contractYears>0) return;
+  const idx=(G.offers||[]).findIndex(o=>offerKind(o)==='renew');
+  if(idx>=0){ acceptOffer(idx); return; }
+  /* 极端情况：连续约报价都没有，直接按当前条件续一年 */
+  G.contractYears=1;
+  G.lastTransferNews={
+    kicker:'续约快讯',
+    title:`${G.name}与${G.clubName||clubName(G.clubTier,G.clubIdx)}完成续约`,
+    sub:`${tierName(G.clubTier)} · 周薪 ${moneyWk(G.salary)}`,
+    lines:[{who:'俱乐部官方',text:'双方就一年短约达成一致。'}]
+  };
 }
 
 function renderContract(){
@@ -1287,17 +1302,16 @@ function ATTR_KEYS_CN(keys){
 /* 1~20 数值的 FM 色阶 */
 /* 金额显示：全部按欧元口径
    身价用「万 / 亿」，周薪用「千欧 / 欧」 */
-function moneyW(v){
-  v=Number(v)||0;
-  if(v>=10000) return '€'+(v/10000).toFixed(2)+' 亿';
-  if(v>=1000) return '€'+(v/1000).toFixed(2)+' 千万';
-  return '€'+Math.round(v)+' 万';
+function fmtEur(euros){
+  euros=Number(euros)||0;
+  if(euros>=1e6) return '€'+(euros/1e6).toFixed(euros>=1e7?1:2)+'M';
+  if(euros>=1e3) return '€'+Math.round(euros/1e3)+'k';
+  return '€'+Math.round(euros);
 }
-function moneyWk(v){
-  v=Number(v)||0;
-  if(v>=1) return '€'+v+' 千';
-  return '€'+Math.round(v*1000)+' 欧';
-}
+/* 身价：内部单位是万欧 → 转成欧元再格式化 */
+function moneyW(v){ return fmtEur((Number(v)||0)*10000); }
+/* 周薪：内部单位是千欧 */
+function moneyWk(v){ return fmtEur((Number(v)||0)*1000); }
 
 /* 绝对档位：星级是相对联赛的，容易让人误判，这里给一个绝对参照 */
 function absTierWord(ca){

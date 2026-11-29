@@ -1757,7 +1757,7 @@ function buildTransferNews(o, mode){
     lines.push({who:'球迷', text:pick(['自家孩子回来了。','希望这次别再被租出去。','先看看训练状态。'])});
     lines.push({who:who, text:pick(['回家的感觉很好。','我准备好了。'])});
   }else{
-    lines.push({who:'俱乐部官方', text:`${club}正式宣布签下${who}，合同 ${o.years} 年，周薪 €${o.salary} 千。`});
+    lines.push({who:'俱乐部官方', text:`${club}正式宣布签下${who}，合同 ${o.years} 年，周薪 €${Math.round(o.salary)}k。`});
     lines.push({who:'主教练', text:pick(pool.coach)});
     lines.push({who:'球迷', text:pick(pool.fans)});
     lines.push({who:who, text:pick(['很高兴来到这里，我迫不及待想上场。','这是一家有大志向的俱乐部，我想成为其中一部分。','我会用进球/助攻回报这份信任。'])});
@@ -1765,7 +1765,7 @@ function buildTransferNews(o, mode){
   return {
     kicker:o.kind==='loan'?'租借快讯':o.kind==='return'?'归队快讯':'转会快讯',
     title:`${who}${o.kind==='loan'?'租借加盟':o.kind==='return'?'回归':'加盟'}${club}`,
-    sub:`${tier} · 定位 ${o.role||'—'}${o.fee?` · 转会费 €${o.fee} 万`:''}`,
+    sub:`${tier} · 定位 ${o.role||'—'}${o.fee?` · 转会费 €${(o.fee/100).toFixed(o.fee>=1000?1:2)}M`:''}`,
     lines
   };
 }
@@ -1781,7 +1781,7 @@ function acceptOffer(idx){
     G.lastTransferNews={
       kicker:'续约快讯',
       title:`${G.name}与${o.club}续约`,
-      sub:`${tierName(o.tier)} · 定位 ${o.role} · 周薪 €${o.salary} 千`,
+      sub:`${tierName(o.tier)} · 定位 ${o.role} · 周薪 €${Math.round(o.salary)}k`,
       lines:[
         {who:'俱乐部官方', text:`${o.club}宣布与${G.name}完成续约，新合同 ${o.years} 年。`},
         {who:'主教练', text:pick(['他在这里待得舒服，这是好事。','我们需要他留下来，位置也留给他。'])},
