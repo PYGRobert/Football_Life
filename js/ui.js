@@ -1341,8 +1341,7 @@ function renderFinal(m){
   const home=fx.home?clubName(G.clubTier,G.clubIdx):fx.opp;
   const away=fx.home?fx.opp:clubName(G.clubTier,G.clubIdx);
   const res=m.win?'胜':m.draw?'平':'负';
-  const defensive=G.position==='门将'?`<div class="fg-item"><b>${m.saves}</b><span>扑救</span></div>`
-    :`<div class="fg-item"><b>${m.tackles}</b><span>关键防守</span></div>`;
+  const defensive=`<div class="fg-item"><b>${m.tackles}</b><span>关键防守</span></div>`;
   const extra=[
     ...(matchState.ups||[]).filter(u=>u&&u.k).map(u=>`通用成长：${ATTR_LABEL[u.k]}升至 ${u.level} 级`),
     ...(matchState.unl||[]).filter(u=>u&&u.name).map(u=>`成就解锁：${u.name}`)

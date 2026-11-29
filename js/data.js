@@ -15,14 +15,13 @@
    · 技术 = 所有事件的成功率（含非关键节点）；定位球几乎只看这条线
    · 精神 = 关键事件的比例（越强越容易在高光时刻被球找到）+ 关键事件的成败
    ============================================================ */
-const POSITIONS=['门将','后卫','中场','前锋'];
+const POSITIONS=['后卫','中场','前锋'];
 
-/* 位置属性表：每个位置 10 项，从三线里各取一部分（门将有专属技术线） */
+/* 位置属性表：每个位置 10 项，从三线里各取一部分 */
 const ATTRS_BY_POS={
   前锋:['finishing','offball','technique','composure','pace','strength','jumping','passing','setpiece','vision','stamina'],
   中场:['passing','vision','technique','decisions','setpiece','offball','stamina','strength','finishing','pace'],
   后卫:['passing','decisions','strength','jumping','pace','stamina','technique','offball','composure','setpiece'],
-  门将:['reflexes','handling','aerial','kicking','positioning','decisions','command','composure','stamina','strength']
 };
 /* 全属性并集（仅作兜底遍历用，具体逻辑一律以 ATTRS_BY_POS 为准） */
 const ATTRS=Array.from(new Set([].concat.apply([],Object.values(ATTRS_BY_POS))));
@@ -61,11 +60,6 @@ const ATTR_GROUPS_BY_POS={
     {name:'精神', line:'mind', keys:['decisions','offball','composure']},
     {name:'身体', line:'body', keys:['strength','jumping','pace','stamina']}
   ],
-  门将:[
-    {name:'技术', line:'tech', keys:['reflexes','handling','aerial','kicking']},
-    {name:'精神', line:'mind', keys:['positioning','decisions','command','composure']},
-    {name:'身体', line:'body', keys:['stamina','strength']}
-  ]
 };
 
 /* ---------- CA 权重（每行合计 1.0，覆盖该位置全部属性） ----------
@@ -73,12 +67,11 @@ const ATTR_GROUPS_BY_POS={
 const ATTR_WEIGHTS={
   前锋:{finishing:.19,offball:.12,technique:.11,composure:.10,pace:.10,strength:.08,jumping:.06,passing:.07,setpiece:.05,vision:.05,stamina:.07},
   中场:{passing:.18,vision:.13,technique:.13,decisions:.12,setpiece:.08,offball:.09,stamina:.08,strength:.06,finishing:.07,pace:.06},
-  后卫:{passing:.10,decisions:.14,strength:.15,jumping:.12,pace:.11,stamina:.08,technique:.09,offball:.10,composure:.06,setpiece:.05},
-  门将:{reflexes:.22,handling:.16,aerial:.12,kicking:.06,positioning:.12,decisions:.10,command:.08,composure:.07,stamina:.04,strength:.03}
+  后卫:{passing:.10,decisions:.14,strength:.15,jumping:.12,pace:.11,stamina:.08,technique:.09,offball:.10,composure:.06,setpiece:.05}
 };
 
 /* 每个位置的核心属性（高龄衰减优先保护，也是「强化训练」的默认目标） */
-const POS_CORE_ATTR={前锋:'finishing',中场:'passing',后卫:'strength',门将:'reflexes'};
+const POS_CORE_ATTR={前锋:'finishing',中场:'passing',后卫:'strength'};
 
 /* ---------- 联赛（3 级，CA 虚量 300 标尺） ----------
    CA = Σ(attr/20 × 权重) × 300 → 全 10 = 150，全 13 = 195，全 16 = 240。
@@ -116,7 +109,7 @@ const FIRST_NAMES=['小','阿','李','王','张','刘','陈','杨','赵','黄','
 const GIVEN_NAMES=['磊','强','军','伟','勇','杰','峰','涛','斌','超','辉','鹏','宇','晨','阳','风','龙','翔','轩','泽','俊','凯','浩','子墨','天翼','明轩','博文','思远','志豪','嘉禾'];
 
 /* ---------- 位置选择（中轴线英文缩写） ---------- */
-const POS_SHORT={前锋:'FW',中场:'MF',后卫:'DF',门将:'GK'};
+const POS_SHORT={前锋:'FW',中场:'MF',后卫:'DF'};
 
 /* ---------- 角色创建：出身背景 ---------- */
 const ORIGIN_OPTIONS=[
@@ -384,33 +377,6 @@ const MATCH_EVENTS={
         {line:'body', txt:'长传过来，你和对方前锋同时起跳', need:{jumping:.45,strength:.35,decisions:.2}}
       ]
     }
-  },
-  门将:{
-    ordinary:{
-      pass:[
-        {line:'tech', txt:'后卫把球回做给你，对方前锋正在压上', need:{kicking:.6,decisions:.25,positioning:.15}},
-        {line:'tech', txt:'你抱着球走到禁区边缘，准备发动进攻', need:{kicking:.5,decisions:.3,positioning:.2}},
-        {line:'tech', txt:'你开出球门球，落点在前场边路', need:{kicking:.65,decisions:.35}}
-      ],
-      claim:[
-        {line:'body', txt:'对方传中，皮球飞向小禁区', need:{aerial:.45,strength:.3,handling:.25}},
-        {line:'mind', txt:'对方开出角球，人群密集', need:{positioning:.4,decisions:.35,aerial:.25}},
-        {line:'body', txt:'一个高球落到你和前锋之间', need:{aerial:.5,strength:.3,decisions:.2}}
-      ]
-    },
-    big:{
-      save:[
-        {line:'tech', txt:'对手在禁区外突然起脚', need:{reflexes:.45,positioning:.3,handling:.25}},
-        {line:'tech', txt:'对方近距离头球攻门', need:{reflexes:.5,handling:.3,composure:.2}},
-        {line:'body', txt:'对方前锋单刀杀入禁区', need:{aerial:.4,decisions:.3,strength:.3}},
-        {line:'mind', txt:'裁判指向十二码点，对手抱着球走过来', need:{reflexes:.35,positioning:.3,composure:.35}},
-        {line:'tech', txt:'对方在禁区里的补射直奔近角', need:{reflexes:.5,handling:.25,decisions:.25}}
-      ],
-      command:[
-        {line:'mind', txt:'对方角球攻势，禁区里一片混乱', need:{command:.45,positioning:.35,decisions:.2}},
-        {line:'mind', txt:'防线整体前压，你需要决定站位', need:{command:.4,positioning:.3,composure:.3}}
-      ]
-    }
   }
 };
 
@@ -418,8 +384,7 @@ const MATCH_EVENTS={
 const POS_DEF_NEED={
   前锋:{strength:.4,pace:.35,offball:.25},
   中场:{decisions:.4,strength:.3,stamina:.3},
-  后卫:{strength:.4,decisions:.3,jumping:.3},
-  门将:{reflexes:.4,positioning:.35,decisions:.25}
+  后卫:{strength:.4,decisions:.3,jumping:.3}
 };
 
 /* ---------- 评分系统：按位置差异化的加减分 ---------- */
@@ -455,13 +420,6 @@ const RATING_RULES={
     tackle:{block:.28, good:.08, bad:-.20, concede:-.30},
     duel:{good:.09, bad:-.15},
     missBigChance:.15
-  },
-  门将:{
-    start:6.3, min:4.5,
-    save:{save:.18, good:.05, bad:-.18, concede:-.30},
-    claim:{save:.10, good:.06, bad:-.20, concede:-.25},
-    pass:{good:.04, bad:-.10},
-    command:{good:.06, bad:-.08}
   }
 };
 

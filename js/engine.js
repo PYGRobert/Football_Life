@@ -835,7 +835,7 @@ function simMatch(G_, opp, isHome){
   const score=[0,0], beats=[];
   let goals=0,assists=0,keyPasses=0,saves=0,tackles=0;
   let minutes=0,subbed=false,subMinute=0;
-  const startRating=starter?(G_.position==='门将'?6.7:6.5):6.4;
+  const startRating=starter?6.5:6.4;
   let rating=startRating;
   const keyRatings=[];
   let fit=fitBefore, minuteNow=startMin, halftimeDone=false, lastScene=-10;
@@ -923,7 +923,7 @@ function simMatch(G_, opp, isHome){
          · 射门：按位置加权（前锋 ×4 / 中场 ×2 / 后卫 ×1），否则前锋一场只有 0.3 次射门
          · 定位球：中等权重
          · 点球：极低权重（真实比赛约 1/20 场一次，不该成为常规戏码） */
-      const shotBias={前锋:4,中场:2,后卫:1,门将:1}[G_.position]||1;
+      const shotBias={前锋:4,中场:2,后卫:1}[G_.position]||1;
       const evWeight=(t,e)=>{
         if(t==='shot') return shotBias;
         if(t==='setpiece') return e.kind==='penalty'?0.22:2;
