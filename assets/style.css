@@ -857,9 +857,15 @@ body{
 .wiz-sub{font-size:11px;color:rgba(255,255,255,.7);text-align:center;margin:-4px 0 10px;font-weight:600}
 
 /* 确认页标题行 + 重新生成 */
-.wiz-title-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.wiz-title-row{display:flex;align-items:center;justify-content:space-between;gap:10px;
+  margin-bottom:18px}   /* 与下方白卡保持和普通标题一致的间距 */
 .wiz-title-row .wiz-title{margin:0}
-#btn-reroll{background:var(--sun);color:var(--ink);font-size:11px;padding:5px 10px;white-space:nowrap}
+/* 重新生成：圆形刷新图标，和标题右对齐 */
+#btn-reroll{width:36px;height:36px;padding:0;border-radius:50%;flex:0 0 auto;
+  display:grid;place-items:center;background:var(--sun);color:var(--ink);
+  border:2.5px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+#btn-reroll:active{transform:translate(2px,2px);box-shadow:0 0 0 var(--ink)}
+#btn-reroll svg{display:block}
 
 /* ---------- 赛季开始 · 处境介绍 ---------- */
 .intro-panel{max-width:380px}

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=1795966084">
+<link rel="stylesheet" href="assets/style.css?v=1795966190">
 </head>
 <body>
 
@@ -65,7 +65,13 @@
     <div class="wiz-page" id="wp-confirm">
       <div class="wiz-title-row">
         <h2 class="wiz-title">确认你的球员</h2>
-        <button id="btn-reroll" class="btn mini" type="button">重新生成</button>
+        <button id="btn-reroll" class="btn" type="button" title="重新生成" aria-label="重新生成">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
+               stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/>
+            <polyline points="20.5 3.8 20.5 9.8 14.5 9.8"/>
+          </svg>
+        </button>
       </div>
       <div class="confirm-card" id="confirm-card"></div>
     </div>
@@ -467,10 +473,10 @@
 
 
 <!-- 依赖顺序：配置数据 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=1795966084"></script>
-<script src="js/data.js?v=1795966084"></script>
-<script src="js/league.js?v=1795966084"></script>
-<script src="js/engine.js?v=1795966084"></script>
-<script src="js/ui.js?v=1795966084"></script>
+<script src="js/leagues.js?v=1795966190"></script>
+<script src="js/data.js?v=1795966190"></script>
+<script src="js/league.js?v=1795966190"></script>
+<script src="js/engine.js?v=1795966190"></script>
+<script src="js/ui.js?v=1795966190"></script>
 </body>
 </html>
