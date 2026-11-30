@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=1795969272">
+<link rel="stylesheet" href="assets/style.css?v=202611302230">
 </head>
 <body>
 
@@ -30,20 +30,31 @@
 <!-- ===== 我的角色：分步创建向导 ===== -->
 <section id="create-wizard" class="screen">
   <div class="wizard">
-    <div class="wiz-step" id="wiz-step">第 1 步 / 共 3 步</div>
+    <div class="wiz-step" id="wiz-step">第 1 步 / 共 5 步</div>
 
-    <!-- 步骤 1：选择位置（中轴线缩写） -->
+    <!-- 步骤 1：选择位置（五节点） -->
     <div class="wiz-page active" id="wp-pos">
       <h2 class="wiz-title">选择场上位置</h2>
-      <div class="pitch-axis">
+      <div class="pitch-axis five">
         <div class="axis-line"></div>
-        <button class="pos-node" data-pos="前锋"><span>FW</span><small>前锋</small></button>
+        <button class="pos-node" data-pos="边锋"><span>WF</span><small>边锋</small></button>
+        <button class="pos-node" data-pos="前锋"><span>ST</span><small>前锋</small></button>
         <button class="pos-node" data-pos="中场"><span>MF</span><small>中场</small></button>
-        <button class="pos-node" data-pos="后卫"><span>DF</span><small>后卫</small></button>
+        <button class="pos-node" data-pos="边后卫"><span>WB</span><small>边后卫</small></button>
+        <button class="pos-node" data-pos="后卫"><span>CB</span><small>后卫</small></button>
       </div>
     </div>
 
-    <!-- 步骤 2：选择出身 -->
+    <!-- 步骤 2：选择场上角色 -->
+    <div class="wiz-page" id="wp-role">
+      <h2 class="wiz-title">选择你的场上角色</h2>
+      <div class="origin-wrap">
+        <div class="origin-list" id="role-list"></div>
+        <div class="origin-desc" id="role-desc"></div>
+      </div>
+    </div>
+
+    <!-- 步骤 3：选择出身 -->
     <div class="wiz-page" id="wp-origin">
       <h2 class="wiz-title">选择出身</h2>
       <div class="origin-wrap">
@@ -52,12 +63,17 @@
       </div>
     </div>
 
-    <!-- 步骤 3：选择特点 -->
+    <!-- 步骤 4：选择特点 + 定位球任务 -->
     <div class="wiz-page" id="wp-trait">
       <h2 class="wiz-title">选择你的特点</h2>
       <div class="origin-wrap">
         <div class="origin-list" id="trait-list"></div>
         <div class="origin-desc" id="trait-desc"></div>
+      </div>
+      <h2 class="wiz-title" style="margin-top:14px">定位球任务</h2>
+      <div class="origin-wrap">
+        <div class="origin-list" id="sp-list"></div>
+        <div class="origin-desc" id="sp-desc"></div>
       </div>
     </div>
 
@@ -146,11 +162,11 @@
     <div class="panel-head"><span>属性</span><button class="panel-close" data-close="ov-attr">×</button></div>
     <div class="panel-body">
       <div class="attr-summary">
-        <div><span>综合</span><b id="data-ca">—</b></div>
+        <div><span>能力</span><b id="data-ca">—</b></div>
         <div><span>潜力</span><b id="data-pot">—</b></div>
         <div><span>体能</span><b id="data-fit">—</b></div>
         <div><span>体能评级</span><b id="data-cond">—</b></div>
-        <div><span>优势属性</span><b id="data-edge">—</b></div>
+        <div><span>场上角色</span><b id="data-edge">—</b></div>
         <div><span>定位</span><b id="data-role">—</b></div>
       </div>
       <div id="attr-groups"></div>
@@ -205,6 +221,18 @@
       <div class="coach-role-list" id="coach-roles"></div>
       <div class="coach-note" id="coach-note">—</div>
       <button id="coach-confirm" class="btn primary" style="background:var(--grass);color:#fff;width:100%">确认定位</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 主教练训话层（核心球员降级时） ===== -->
+<div class="overlay" id="demote-layer">
+  <div class="panel coach-panel">
+    <div class="panel-head"><span>主教练训话</span></div>
+    <div class="panel-body">
+      <div class="coach-say" id="demote-say">—</div>
+      <div class="coach-note" id="demote-note">—</div>
+      <button id="demote-ok" class="btn primary" style="background:var(--grass);color:#fff;width:100%">我会证明自己</button>
     </div>
   </div>
 </div>
@@ -267,11 +295,12 @@
     <div class="panel-body">
       <div class="impact-hero">
         <div class="ih-num" id="ih-num">—</div>
-        <div class="ih-lab">本赛季为球队带来的积分</div>
+        <div class="ih-lab">本赛季综合贡献</div>
       </div>
-      <div class="impact-bar">
-        <div class="ib-track"><div class="ib-fill" id="ib-fill"></div></div>
-        <div class="ib-cap"><span id="ib-mine">—</span><span id="ib-total">—</span></div>
+      <div class="impact-dims" id="impact-dims">
+        <div class="id-row id-atk"><span class="id-name">进攻</span><b id="id-atk">—</b><span class="id-desc">进球 · 射正</span></div>
+        <div class="id-row id-org"><span class="id-name">策应</span><b id="id-org">—</b><span class="id-desc">助攻 · 关键传球 · 对抗</span></div>
+        <div class="id-row id-def"><span class="id-name">防守</span><b id="id-def">—</b><span class="id-desc">关键防守 · 失误丢球</span></div>
       </div>
       <p class="impact-note" id="impact-note">—</p>
       <h3>最近 5 场</h3>
@@ -448,6 +477,21 @@
   </div>
 </div>
 
+<!-- ===== 属性颜色说明（创建确认页弹窗） ===== -->
+<div class="overlay" id="ov-attr-legend">
+  <div class="panel lines-panel">
+    <div class="panel-head"><span>属性颜色说明</span></div>
+    <div class="panel-body">
+      <div class="hl-legend">
+        <div class="hl-row"><span class="hl-swatch key"></span><b>关键属性</b><span>角色最重要的两项——练它们涨星最快，比赛里的戏份也最多。</span></div>
+        <div class="hl-row"><span class="hl-swatch strong"></span><b>优势属性</b><span>角色擅长的另外三项——锦上添花，但短板太低照样会在对应事件里翻车。</span></div>
+        <div class="hl-row hl-note"><span>属性数字本身的颜色表示高低档位（灰→黑→橙→深绿），与关键/优势标注无关。</span></div>
+      </div>
+      <button id="btn-attr-legend-ok" class="btn primary" style="width:100%;margin-top:14px">Got It！</button>
+    </div>
+  </div>
+</div>
+
 <!-- ===== 赛季开始 · 处境介绍 ===== -->
 <div class="overlay" id="ov-intro">
   <div class="panel intro-panel">
@@ -499,10 +543,10 @@
 
 
 <!-- 依赖顺序：配置数据 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=1795969272"></script>
-<script src="js/data.js?v=1795969272"></script>
-<script src="js/league.js?v=1795969272"></script>
-<script src="js/engine.js?v=1795969272"></script>
-<script src="js/ui.js?v=1795969272"></script>
+<script src="js/leagues.js?v=202611302230"></script>
+<script src="js/data.js?v=202611302230"></script>
+<script src="js/league.js?v=202611302230"></script>
+<script src="js/engine.js?v=202611302230"></script>
+<script src="js/ui.js?v=202611302230"></script>
 </body>
 </html>

@@ -54,9 +54,15 @@ function createLeague(tierId, playerIdx){
 }
 
 function leagueMatchLambda(home, away){
+  /* 实力差指数化：强队对弱队的压制更真实（攻/防指数 >1 放大实力差距，
+     z 差 1.0 的两支队，进攻期望差从原来的 ~23% 拉到 ~35%） */
+  const hs=LEAGUE_STYLE_ATK[home.style]||LEAGUE_STYLE_ATK.balanced;
+  const as=LEAGUE_STYLE_ATK[away.style]||LEAGUE_STYLE_ATK.balanced;
+  const hAtk=home.atk||1, hDef=home.def||1;
+  const aAtk=away.atk||1, aDef=away.def||1;
   return {
-    h: LEAGUE_BASE_H * home.atk * away.def * (LEAGUE_STYLE_ATK[home.style][away.style]||1),
-    a: LEAGUE_BASE_A * away.atk * home.def * (LEAGUE_STYLE_ATK[away.style][home.style]||1)
+    h: LEAGUE_BASE_H * Math.pow(hAtk,1.5) * Math.pow(aDef,1.4) * (hs[away.style]||1),
+    a: LEAGUE_BASE_A * Math.pow(aAtk,1.5) * Math.pow(hDef,1.4) * (as[home.style]||1)
   };
 }
 

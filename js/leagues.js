@@ -126,7 +126,9 @@ function leagueStrength(tierId){
   const t = LEAGUE_TIERS.find(x => x.id === +tierId);
   if (!t) return [];
   const raw = t.clubs.map(c => {
-    const z = (c.ca - t.mean) / t.sd;
+    /* z 截断在 ±2.0：避免榜首以 2.3+ 个标准差的强度碾压全联赛
+       （当前 100 队里最大 z 约 1.75，这层保险是为后续换 CA 表准备的） */
+    const z = Math.max(-2, Math.min(2, (c.ca - t.mean) / t.sd));
     return { name: c.name, ca: c.ca, style: c.style,
       atk: 1 + z * CA_ATK_RATE, def: 1 - z * CA_DEF_RATE, z };
   });
