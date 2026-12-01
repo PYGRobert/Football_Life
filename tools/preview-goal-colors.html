@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>结果框配色对照 v1201.8</title>
+<style>
+body{font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+  background:linear-gradient(180deg,#fffdf7 0%,#fdf6e3 42%,#fbf1dd 100%);
+  padding:22px 18px 40px;max-width:480px;margin:0 auto;color:#1b1b2f}
+h1{font-size:17px;font-weight:900;letter-spacing:1px;margin-bottom:4px}
+.sub{font-size:11px;color:#6b7280;font-weight:700;line-height:1.6;margin-bottom:20px}
+.item{margin-bottom:30px}
+.lbl{display:flex;align-items:baseline;gap:8px;margin-bottom:7px;flex-wrap:wrap}
+.lbl b{font-size:12px;font-weight:900;letter-spacing:1px}
+.lbl i{font-size:10px;font-style:normal;color:#6b7280;font-weight:700;
+  background:#fff;border:1.5px solid #1b1b2f;border-radius:6px;padding:1px 6px}
+.lbl em{font-size:10px;font-style:normal;color:#9aa0ae;font-weight:600}
+/* 留出上方 26px、右侧 12px：比分徽章是绝对定位、向上压出 16px、
+   向右压出 10px 的，父级不留给它就会被裁掉或压到上一个标签上 */
+.box{display:flex;justify-content:center;padding:26px 12px 0}
+:root{
+  /* ============================================================
+     配色体系（v1130 收敛）：4 个功能色 + 1 个强调黄 + 2 个中性色
+     · grass  绿：成功 / 正向 / 出场、数据
+     · pop    橙：进行中 / 警示级提示、面板头
+     · cyan   青：技术线 / 中性高亮、属性面板
+     · red    红：失败 / 危险 / 删除、落后
+     · sun    黄：唯一强调色（主按钮、选中态、我的行）
+     · ink/paper/bg：墨色描边 + 纸色底，美漫骨架
+     所有派生色（深浅变体、淡背景）统一从这 7 个变量算，禁止另行设色。
+     ============================================================ */
+  --grass:#1fa75c; --grass-d:#0e7a3e; --grass-dd:#0a5c30; --grass-bg:#e8f5ee;
+  --pop:#ff9f1c; --pop-d:#f07300; --pop-bg:#fff4d6;
+  --cyan:#00c2d1; --cyan-d:#0091a1; --cyan-bg:#dff6fb;
+  --comic-red:#ff4757; --comic-red-d:#d63447; --red-bg:#ffe8ea;
+  --sun:#ffd23f;
+  /* v1201.8：新增紫，专用于「关键失败」这一种结果框。
+     为什么不用橙（--pop）—— 橙在色相上紧挨着金（--sun），
+     两者只差 ΔE 28.3；而「自己进球」和「关键失误」是最需要
+     一眼分清的一对（一个是你干的漂亮事，一个是你搞砸的）。
+     紫与金 ΔE 170.8、与绿 192.3、与青 119.5、与红 107.8，
+     正好落在四色中间的空档，不与任何现有事件共用色相。
+     它不是通用功能色，只有 .km-outcome.bad 一个使用者。 */
+  --grape:#7c3aed;
+  --ink:#1b1b2f; --ink-2:#4a5060; --muted:#6b7280;
+  --paper:#fffdf5; --bg:#fdf6e3;
+  --line:#1b1b2f;
+  /* 顶栏/休赛期深色底派生色（从 ink 加蓝加亮，同一冷色族） */
+  --ink-panel:#25253c; --ink-deep:#141422;
+  --lime:#a3e635;         /* 辅助绿：助攻类事件，归入绿系 */
+  --hard-sh:4px 4px 0 var(--ink); --hard-sh-sm:3px 3px 0 var(--ink);
+}
+.km-outcome{margin-top:14px;padding:11px 12px;border-radius:14px;font-size:15px;font-weight:800;
+  line-height:1.5;background:var(--bg);color:var(--ink);border:2.5px solid var(--ink);
+  animation:outcomeSlam .35s cubic-bezier(.2,1.5,.4,1) both;
+  display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px;
+  box-shadow:var(--hard-sh-sm);position:relative}
+.km-outcome.goal{background:var(--sun);animation:goalSlam .5s cubic-bezier(.2,1.6,.4,1) both}
+.km-outcome.assist{background:var(--lime)}
+.km-outcome.save{background:var(--cyan-bg);color:#006c79}
+.km-outcome.block{background:var(--grass-bg);color:var(--grass-dd)}
+.km-outcome.bad{background:var(--grape);color:#fff}
+.km-outcome.bg-scored{background:var(--cyan);color:var(--ink);
+  animation:goalSlam .5s cubic-bezier(.2,1.6,.4,1) both}
+.km-outcome.bg-conceded{background:var(--comic-red-d);color:#fff;
+  animation:outcomeSlam .4s cubic-bezier(.2,1.5,.4,1) both}
+.km-outcome.bg-conceded .event-badge{background:#fff;color:var(--comic-red-d)}
+.km-outcome.bg-missed{background:var(--bg);color:var(--ink-2);animation:outcomeSlam .38s cubic-bezier(.2,1.5,.4,1) both;
+  box-shadow:3px 3px 0 rgba(27,27,47,.25)}
+.event-badge{display:inline-block;background:var(--ink);color:#fff;padding:2px 7px;border-radius:7px;
+  margin-right:5px;font-size:10px;letter-spacing:.5px;font-weight:800;flex:0 0 auto}
+.bg-score{position:absolute;top:-16px;right:-10px;z-index:3;
+  display:flex;align-items:baseline;gap:2px;
+  padding:5px 12px 6px;border-radius:12px;
+  font-size:21px;font-weight:900;letter-spacing:1px;line-height:1;
+  background:var(--ink);color:#fff;
+  border:2.5px solid var(--ink);
+  box-shadow:3px 3px 0 rgba(27,27,47,.35);
+  transform-origin:70% 120%;
+  animation:scoreStamp .58s cubic-bezier(.2,1.8,.35,1) .1s both;
+  pointer-events:none;
+  font-variant-numeric:tabular-nums}
+.bg-score.lost{color:#fff}
+@keyframes goalSlam{0%{opacity:0;transform:scale(.5) rotate(-3deg)}60%{transform:scale(1.12) rotate(1.5deg)}100%{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes outcomeSlam{0%{opacity:0;transform:scale(.6) rotate(-2deg)}70%{transform:scale(1.06) rotate(1deg)}100%{opacity:1;transform:scale(1) rotate(0)}}
+@keyframes scoreStamp{
+  0%{opacity:0;transform:scale(.2) rotate(-22deg)}
+  55%{opacity:1;transform:scale(1.18) rotate(-7deg)}
+  78%{transform:scale(.96) rotate(-2deg)}
+  100%{opacity:1;transform:scale(1) rotate(-4deg)}
+}
+.note{margin-top:26px;padding:13px 14px;background:#fff;border:2.5px solid #1b1b2f;
+  border-radius:14px;font-size:11px;line-height:1.75;font-weight:700;color:#4a5060;
+  box-shadow:3px 3px 0 rgba(27,27,47,.9)}
+.note b{color:#1b1b2f}
+</style></head><body>
+
+<h1>结果框配色对照</h1>
+<div class="sub">v1201.7 · 一色一事件 · 无闪光 · 文字单行 + 比分弹出</div>
+
+
+<div class="item">
+  <div class="lbl"><b>自己进球</b><i>--sun 金 #ffd23f</i><em>墨字 11.7:1</em></div>
+  <div class="box">
+    <div class="km-outcome goal" style="width:290px">
+      <span class="event-badge">进球</span>
+      <span>禁区前沿推射远角得手！</span>
+      
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="lbl"><b>自己助攻</b><i>--lime 绿 #a3e635</i><em>墨字 11.2:1</em></div>
+  <div class="box">
+    <div class="km-outcome assist" style="width:290px">
+      <span class="event-badge">助攻</span>
+      <span>直塞身后，队友单刀破门。</span>
+      
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="lbl"><b>队友进球</b><i>--cyan 青 #00c2d1</i><em>墨字 7.7:1</em></div>
+  <div class="box">
+    <div class="km-outcome bg-scored" style="width:290px">
+      <span class="event-badge">队友进球</span>
+      <span>边路传中，队友头球破门！</span>
+      <div class="bg-score gain">2 - 1</div>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="lbl"><b>对手进球</b><i>--comic-red-d 红 #d63447</i><em>白字 4.7:1</em></div>
+  <div class="box">
+    <div class="km-outcome bg-conceded" style="width:290px">
+      <span class="event-badge">失球</span>
+      <span>对手反击打穿防线，扳平比分。</span>
+      <div class="bg-score lost">2 - 2</div>
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="lbl"><b>关键失败</b><i>--grape 紫 #7c3aed</i><em>白字 5.7:1</em></div>
+  <div class="box">
+    <div class="km-outcome bad" style="width:290px">
+      <span class="event-badge">失误</span>
+      <span>回传力度太小，被对手直接断下。</span>
+      
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="lbl"><b>扑救</b><i>--cyan-bg 极浅青 #dff6fb</i><em>深青字 5.5:1</em></div>
+  <div class="box">
+    <div class="km-outcome save" style="width:290px">
+      <span class="event-badge">扑救</span>
+      <span>飞身把球托出横梁！</span>
+      
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="lbl"><b>关键防守</b><i>--grass-bg 极浅绿 #e8f5ee</i><em>深绿字 7.2:1</em></div>
+  <div class="box">
+    <div class="km-outcome block" style="width:290px">
+      <span class="event-badge">关键防守</span>
+      <span>卡住身位，把球护出底线。</span>
+      
+    </div>
+  </div>
+</div>
+<div class="item">
+  <div class="lbl"><b>射失</b><i>--bg 中性米色</i><em>ink-2 字 7.5:1</em></div>
+  <div class="box">
+    <div class="km-outcome bg-missed" style="width:290px">
+      
+      <span>射门偏出立柱，可惜。</span>
+      
+    </div>
+  </div>
+</div>
+
+<div class="note">
+  <b>一色一事件</b>：金=自己进球 · 绿=自己助攻 · 青=队友进球 · 红=对手进球 · 紫=关键失败。
+  五色两两色距最小 47.3（ΔE，金↔绿），不需要读文字就能分辨。<br><br>
+  <b>两处让位：</b><br>
+  · 青原本是扑救的，让给队友进球后，扑救退到<b>极浅青</b>（同色相、不同饱和度）。
+    队友进球是我方得分要看得见，扑救是防守动作不该抢眼。<br>
+  · 关键失败原本是红。红让给对手进球（失球是全局最坏的事），失败先退到<b>橙</b>、
+    再退到<b>紫</b>。<br><br>
+  <b>为什么最后没用橙：</b>橙不是不好看，是<b>离金太近</b>——
+  <code>--pop</code> 与 <code>--sun</code> 只差 ΔE 28.3，同属暖黄区间；
+  而「我进球了」和「我失误了」是最需要一眼分清的一对，一场比赛里常常前后脚出现。
+  紫与金 ΔE 169、与绿 192、与青 122、与红 104，正好落在四色中间的空档，
+  不与任何现有事件共用色相。语义上也顺：紫在游戏语境里是「出事了但不是灾难」，
+  比红轻、比橙冷，配白字 5.70:1。<br><br>
+  <b>为什么红要比原色深一档：</b>原红色 <code>#ff4757</code> 上的白字只有 3.34:1，
+  读不清；加深到 <code>#d63447</code> 后 4.73:1。全部对比度达到 AA 4.5:1。<br><br>
+  <b>已去掉全部闪光</b>：结果框只保留一次弹入，靠底色和形状说话。<br><br>
+  <b>v1201.7 单行 + 比分弹出：</b>比分原先是 <code>flex-basis:100%</code>，
+  被强行挤到第二行，结果框变两行、把下面的镜头往下顶。
+  现在它是一枚绝对定位的贴纸，钉在结果框右上角、向外压出，
+  文案回到单行。动画是「起 → 过冲 1.18 → 回弹 0.96 → 停在 1 并保留 -4° 斜角」，
+  而不是单调放大。<br><br>
+  <b>文案也顺带瘦身：</b>原来句尾还重复写「比分 2-1！」——
+  同一屏报两遍是冗余，还把句子撑长。现在比分只由徽章说，
+  最长的一句 12.0 字宽，290px 单行放得下。
+</div>
+
+<div style="margin-top:18px;text-align:center">
+  <button id="replay" style="font-family:inherit;font-size:13px;font-weight:900;
+    padding:10px 22px;border:2.5px solid #1b1b2f;border-radius:12px;background:#ffd23f;
+    color:#1b1b2f;box-shadow:3px 3px 0 #1b1b2f;cursor:pointer">
+    重放比分弹出
+  </button>
+</div>
+
+<script>
+document.getElementById('replay').addEventListener('click',()=>{
+  document.querySelectorAll('.bg-score').forEach(el=>{
+    el.style.animation='none';
+    void el.offsetWidth;              /* 强制回流，让动画能重新触发 */
+    el.style.animation='';
+  });
+});
+</script>
+
+</body></html>
