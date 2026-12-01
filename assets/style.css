@@ -51,8 +51,45 @@
   /* 顶栏/休赛期深色底派生色（从 ink 加蓝加亮，同一冷色族） */
   --ink-panel:#25253c; --ink-deep:#141422;
   --lime:#a3e635;         /* 辅助绿：助攻类事件，归入绿系 */
+  /* 训练三条线的颜色身份（v1201.23）—— **全站唯一色源**。
+     ------------------------------------------------------------
+     玩家原话：「原本的三个配色就不太匹配，你应该选取更鲜艳、
+               更美漫风、更能凸显这三个属性的颜色，并且把这些属性
+               出现对应的颜色统一配置」。
+
+     v1201.21 那组（#1ea3b8 / #e0911c / #38a266）是把旧色"压平"的结果：
+     明度对齐了，但彩度只有 33 / 70 / 50，青色实际上被调成了灰蓝，
+     并排时像三块褪色的印刷品 —— 这不是美漫，是水彩。
+
+     美漫的做法正相反：**每一块都顶到 sRGB 能给的最高彩度**。
+       tech #00b8e6  电光青    L69.5  C40.7  h236
+       mind #ffc61a  漫画黄    L82.8  C81.4  h85
+       body #2ecc40  荧光绿    L72.3  C86.8  h140
+     青在 L70 附近的彩度上限就是 40 左右（sRGB 色域的限制），
+     所以三者彩度不可能完全相等；但每一块都贴着色域边界，
+     读起来是"三管荧光油墨"，而不是"三个不同深浅的灰"。
+
+     可读性：墨字压在三个基色上 7.23 / 10.72 / 7.90，
+     日历格子里 10px 的小字全部过 AAA（7:1）。
+     可辨性：两两 ΔE 119 / 100 / 78；与比赛日红 ΔE 108 / 84 / 134，
+     与米纸 ΔE 56 / 73 / 84 —— 和"休息""比赛"两种日子都分得开。
+
+     -d 是深变体，只用于**文字**（训练预览里的属性行）：
+     基色压在米纸上是 2.16 / 1.46 / 1.98，12px 的字读不清；
+     深变体 4.51 / 4.64 / 5.42 才过 AA。同色相、只降明度。
+     -bg 是极浅变体，用于吃饭线圆点的同色光晕。 */
+  --ln-tech:#00b8e6; --ln-tech-d:#0077b6; --ln-tech-bg:#ddf6fe;
+  --ln-mind:#ffc61a; --ln-mind-d:#9a6400; --ln-mind-bg:#fff6d2;
+  --ln-body:#2ecc40; --ln-body-d:#0e7a3e; --ln-body-bg:#def9e4;
   --hard-sh:4px 4px 0 var(--ink); --hard-sh-sm:3px 3px 0 var(--ink);
 }
+/* 三条线的局部变量：任何元素带上 data-line，就能拿到 --ln / --ln-d / --ln-bg。
+   这是"统一配置"的落地点 —— 属性面板的打孔环、训练面板的孔洞、
+   日历格子、选线按钮全部只写 var(--ln*)，谁也不许再写一份近似色。 */
+[data-line="tech"]{--ln:var(--ln-tech);--ln-d:var(--ln-tech-d);--ln-bg:var(--ln-tech-bg)}
+[data-line="mind"]{--ln:var(--ln-mind);--ln-d:var(--ln-mind-d);--ln-bg:var(--ln-mind-bg)}
+[data-line="body"]{--ln:var(--ln-body);--ln-d:var(--ln-body-d);--ln-bg:var(--ln-body-bg)}
+
 body{
   font-family:-apple-system,"PingFang SC","HarmonyOS Sans","Microsoft YaHei",sans-serif;
   background:var(--bg); color:var(--ink); max-width:480px; margin:0 auto; min-height:100vh;
@@ -135,6 +172,10 @@ body{
   box-shadow:var(--hard-sh-sm);transition:transform .12s,background .15s}
 .opt-box:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--ink)}
 .opt-box.active{background:var(--cyan);transform:scale(1.05) rotate(-1deg)}
+/* 训练方向三选一：选中的底色 = 该线的颜色（v1201.23）。
+   以前三张都套同一个青，选"精神"和选"技术"长得一样，
+   和后面属性页、日历上的颜色也对不上。 */
+.opt-box.active[data-line]{background:var(--ln)}
 .origin-desc{flex:1;background:#fff;border:3px solid var(--ink);border-radius:14px;
   padding:13px 14px;font-size:12.5px;line-height:1.75;overflow-y:auto;max-height:230px;color:var(--ink);
   box-shadow:var(--hard-sh-sm)}
@@ -233,6 +274,13 @@ body{
    ============================================================ */
 .tile{position:relative;background:var(--tc);border:3px solid var(--ink);border-radius:18px;
   --pad:13px;
+  /* v1201.17：卡片底边距。
+     5/3 时代脚注自带暗带贴底，而赛程/积分榜两格没有脚注，
+     左下角的难度签、集团签直接坐在 padding-bottom:0 的卡片边缘上 ——
+     玩家原话「赛程和积分榜左下角距底边太近」。给整卡加一条底边距，
+     没有脚注的格子自然留出呼吸；有脚注的格子由 .t-foot 的负 margin
+     继续把暗带舔到卡片底边（见 .t-foot），两不耽误。 */
+  --pad-b:12px;
   /* v1201.15：六格回白卡（玩家原话「桌面现在看起来有点乱，还不如卡片用白色，
      左上角用颜色」）。饱和色不再铺满整格，而是收进两处小面积：
      左上角的标签（--tcap 变成线色实底）和左下角的色点（--dot）。
@@ -242,23 +290,57 @@ body{
   --tcap:var(--cyan); --tcapt:#fff;
   --tband:rgba(27,27,47,.07);
   --dot:var(--cyan);
-  padding:var(--pad) var(--pad) 0;text-align:left;font-family:inherit;cursor:pointer;overflow:hidden;
-  min-height:0;aspect-ratio:5/3;display:flex;flex-direction:column;
-  /* 默认值（JS 未跑时的兜底）：三排、每排高度 = 宽度*3/5，
-     故 max宽 = (可用高 - 两条行距 - chrome) / 3 / 0.6。
-     chrome 取 300px（顶栏 112 + 底栏 76 + 上下留白 112），是三排布局的实测值。 */
-  width:100%;max-width:var(--tile-max,calc((100dvh - 420px)/3/0.6));justify-self:center;
+  padding:var(--pad) var(--pad) var(--pad-b);text-align:center;font-family:inherit;cursor:pointer;overflow:hidden;
+  min-height:0;aspect-ratio:1/1;display:flex;flex-direction:column;
+  /* v1201.17：卡片回正方形（玩家原话「把当前的卡片高度拉高，变为方形」）。
+     5/3 是把高度压到 60% 的紧凑版，副作用是内容全挤在上半截、
+     左下角的签直接贴边；正方之后纵向多出近一倍空间，
+     内容可以摊开排（见 .t-main / .fx-who / .lg-band 的间距调整）。
+     兜底 max宽 = (可用高 - 行距 - chrome) / 3，正方形宽高同值。 */
+  width:100%;max-width:var(--tile-max,calc((100dvh - 420px)/3));justify-self:center;
   box-shadow:var(--hard-sh);transition:transform .12s}
 .tile:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--ink)}
-/* 六格配色（v1201.15）。--tcap = 标签底色（线色/主题色），--tcapt = 标签字色。
-   --dot = 左下角色点/难度签的底色，供 fx-diff 与 lg-band 引用。
-   取色沿用六格旧色板（v1201.11 校验过的那组），
-   只是面积从整格收到标签与色点：整版白底统一，颜色一眼可辨但不再吵。 */
-.tile.t-attr  {--tcap:#2a4d8f; --tcapt:#fff; --dot:#2a4d8f; --tband:rgba(27,27,47,.07)}
-.tile.t-train {--tcap:var(--pop); --tcapt:var(--ink); --dot:var(--pop); --tband:rgba(27,27,47,.07)}
-.tile.t-play  {--tcap:var(--ink); --tcapt:#fff; --dot:var(--ink); --tband:rgba(27,27,47,.07)}
-.tile.t-data  {--tcap:var(--grass-d); --tcapt:#fff; --dot:var(--grass-d); --tband:rgba(27,27,47,.07)}
-.tile.t-career{--tcap:var(--comic-red-d); --tcapt:#fff; --dot:var(--comic-red-d); --tband:rgba(27,27,47,.07)}
+/* 网点纹理（v1201.17）：只在右下角露一片，向左上淡出
+   ------------------------------------------------------------
+   玩家原话：「纯白底色有视觉疲劳，看起来不是很美漫风」。
+   换成纸底薄染之后底色不刺眼了，但方卡里那块空地还是"空的"——
+   美漫的分格从来不是干净的空场，它有印刷网点。
+   v1201.11 曾整卡铺 9px 网点，玩家说"像脏了" —— 那次的问题是
+   **网点铺满 + 频率太高**（9px 网格 × 10px 小字互相干扰）。
+   现在反过来做：12px 网格、墨色 14% 透明度、再用 radial 遮罩
+   只在右下角留一片（约半张卡的范围），向左上完全淡出。
+   远看是纸的颗粒，近看才是点 —— 这是印刷感正确的量级。 */
+.tile::before{content:'';position:absolute;inset:0;z-index:0;pointer-events:none;
+  background-image:radial-gradient(rgba(27,27,47,.5) 1.1px,transparent 1.2px);
+  background-size:12px 12px;
+  opacity:.3;
+  -webkit-mask-image:radial-gradient(120% 120% at 100% 100%,#000 0%,#000 34%,transparent 72%);
+          mask-image:radial-gradient(120% 120% at 100% 100%,#000 0%,#000 34%,transparent 72%)}
+/* 六格配色（v1201.17 第三版：纸底 + 线色薄染）
+   ------------------------------------------------------------
+   玩家原话：「是不是纯白底色有视觉疲劳？看起来不是很美漫风」。
+
+   v1201.15 把六格压成纯白（#ffffff）是为了解决「像色卡一样乱」，
+   但纯白在米色页面上一压六块，反而变成六扇日光灯：
+     · 白 #fff 与页面 --bg #fdf6e3 的明度差太大，卡片边缘在发光；
+     · 白是"屏幕色"不是"纸色"，美漫的底子是印刷纸，不是背光板。
+
+   这一版给每格一层 3~6% 的**本线色薄染**，压在同一张暖纸上：
+     属性 淡蓝 / 训练 淡橙 / 现状 冷灰 / 数据 淡绿 / 生涯 淡红 / 赛程 淡紫
+   薄染的饱和度只有旧「实心色块」的十分之一，白字变墨字，
+   所以它不会被读成"色卡"，只会被读成"六种纸"。
+   脚注暗带同步换成本线色的 10~16% —— 那是漫画分格里
+   "对话框下沿阴影"的位置，一直用中性灰反而和卡片脱节。
+
+   一色一语义的规则没变：--tcap（标签底）/ --dot（色点）仍是唯一的
+   高饱和色块，卡片本体只负责"这是哪一种纸"。 */
+.tile.t-attr  {--tc:#e8efff; --tcap:#2f62e0; --tcapt:#fff; --dot:#2f62e0; --tband:rgba(47,98,224,.22); --tsh:rgba(47,98,224,.34)}
+.tile.t-train {--tc:#fff2dc; --tcap:var(--pop); --tcapt:var(--ink); --dot:var(--pop); --tband:rgba(255,159,28,.28); --tsh:rgba(240,115,0,.30)}
+.tile.t-play  {--tc:#edeef5; --tcap:var(--ink); --tcapt:#fff; --dot:var(--ink); --tband:rgba(27,27,47,.13); --tsh:rgba(27,27,47,.18)}
+.tile.t-data  {--tc:#e6f6ec; --tcap:var(--grass-d); --tcapt:#fff; --dot:var(--grass-d); --tband:rgba(14,122,62,.22); --tsh:rgba(14,122,62,.30)}
+.tile.t-career{--tc:#fde9ec; --tcap:var(--comic-red-d); --tcapt:#fff; --dot:var(--comic-red-d); --tband:rgba(214,52,71,.20); --tsh:rgba(214,52,71,.28)}
+.tile.t-fixture{--tc:#f0e8ff; --tcap:#5b2fa8; --tcapt:#fff; --dot:#5b2fa8; --tband:rgba(91,47,168,.21); --tsh:rgba(91,47,168,.30)}
+.tile.t-league{--tc:#fffdf5; --tcap:var(--ink); --tcapt:#fff; --dot:var(--ink); --tband:rgba(27,27,47,.07); --tsh:rgba(27,27,47,.18)}
 .tile.t-play{cursor:pointer}
 .tile.t-play:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--ink)}
 /* 赛程方格（v1201.11：从通栏三段式拆成标准半格「对战卡」）
@@ -294,81 +376,63 @@ body{
      .fx-who 主/客小胶囊 + 大字号对手名（这一格真正的主角）
      .fx-meta 难度胶囊
    格子空出来的高度全部让给对手名 —— 它是唯一需要"一眼读完"的内容。 */
-.tile.t-fixture{--tcap:#5b2fa8;--tcapt:#fff;--dot:#5b2fa8;--tband:rgba(27,27,47,.07)}
 
-/* 对手区：纵向两行（主客胶囊 / 对手名）。
-   纵向而不是横向，是因为对手名最长 7 个字（女王公园巡游者），
-   横向排要把胶囊挤到一边，队名只剩 120px 会频繁省略。 */
-/* 主/客：与队名同一行（v1201.16）
+/* 对手区（v1201.17 重排：对手名在上，主/客胶囊在下）
    ------------------------------------------------------------
-   玩家原话：「主客场的这个位置不好，应该和队名放到同一行，
-             然后主客场的配色要稳定，现在紫色不明确，
-             要么就红蓝，要么就白黑区分主客场」。
+   玩家原话：「赛程卡片主客场胶囊放到对手名称下面」。
+   v1201.16 曾把胶囊放到队名同一行当小前缀，玩家复看后否掉了 ——
+   胶囊贴着队名读起来像队名的一部分（「主场 阿森纳」会读成一个词组），
+   而且胶囊和 18px 封面字同行时高度对不齐，视觉上在"挤"队名。
 
-   ① 位置：上一版 .fx-who 是 column，胶囊单独占一行，
-      于是「主场」两个字先读，队名再读 —— 那块横向空间本该让给队名。
-      改成 row 之后，胶囊变成队名前面的一个小前缀（像「@」或「vs」），
-      视线一次扫到「客场 阿森纳」。
-      队名本身保留两行兜底（女王公园巡游者），所以 align-items 用 center
-      而不是 baseline —— 队名换行时胶囊跟着块的垂直中心走，不贴顶。
+   现在：column，队名独占上面整行（封面字待遇），
+   胶囊作为独立一行沉在下面（注脚待遇），左对齐。
+   正方形卡片多出来的纵向空间正好让这两行摊开：
+   队名 line-height 1.1，胶囊与队名间距 6px。 */
+/* 难度胶囊：队名正下方（v1201.19 提级）
+   ------------------------------------------------------------
+   玩家原话：「赛程里的重要性反了，玩家应该更关注对手的难度，而非主客场，
+             所以主客场应该放在下面，颜色用小点显示，难度放在球队名下面，
+             用胶囊显示」。
 
-   ② 配色：紫（#5b2fa8）是赛程格的标题色，又是一个需要解释的颜色。
-      玩家给了两个明确选项，选**红蓝**：
-        · 主场 = 红（--comic-red-d）—— "在自家地盘"
-        · 客场 = 蓝（#1e4fa8）—— 冷、远、别人的地盘
-      红蓝在全世界体育转播里就是「主/客」「我方/对方」的通用编码，
-      不需要图例。白黑那套的问题是和整块棋盘的墨描边撞色 ——
-      「白底黑字」和普通文字看起来一样，反而读不出"这是一个标记"。
-      两个色都带墨描边 + 硬投影，与六格里的其他小签同一套物理感。
-
-      取色注意：红必须用 --comic-red-d (#d63447) 而不是 --comic-red
-      (#ff4757) —— 后者是给 3px 粗描边和色块用的亮红，白字压上去
-      只有 3.34:1，9px 小字远不够 AA；深一档后 5.4:1。
-      客场蓝 #1e4fa8 白字 7.3:1，两者都过。 */
-.tile.t-fixture .fx-who{position:relative;z-index:1;display:flex;flex-direction:row;
-  align-items:center;gap:6px;margin-top:2px;min-width:0;flex:1 1 auto;
-  justify-content:flex-start}
-.tile.t-fixture .fx-ha{flex:0 0 auto;font-size:9px;font-weight:900;letter-spacing:.5px;
-  color:#fff;background:var(--comic-red-d);
-  border:2px solid var(--ink);border-radius:6px;padding:1.5px 6px;line-height:1.1;
-  box-shadow:1.5px 1.5px 0 var(--ink);white-space:nowrap}
-/* 客场：蓝。JS 给元素挂 .away 类切换（不给两条 CSS 各写一遍颜色，
-   否则以后改色要改两处，必有一处漏掉）。 */
-.tile.t-fixture .fx-ha.away{background:#1e4fa8;color:#fff}
-/* 对手名：这一格的封面字。18px 在 155px 内容区里能放 8 个汉字，
+   上一版把主/客做成队名下面的胶囊、难度缩成左下角一个色点 ——
+   信息权重排反了：主/客只是"在哪踢"，难度才是"这场值不值得重视"。
+   现在两者换位：
+     队名（封面字）→ 难度胶囊（本格最重要的判断）→ 底栏小色点 + 主客小字
+   胶囊用实心难度色 + 白字 + 墨描边 + 硬投影，是这一格唯一的彩色块；
+   主客场退成 7px 色点 + 10px 墨字，扫到就行，不抢视线。 */
+.tile.t-fixture .fx-who{position:relative;z-index:1;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:9px;margin-top:2px;min-width:0;flex:1 1 auto}
+/* 对手名：这一格的封面字。21px 在内容区里能放 7 个汉字，
    7 字队名（女王公园巡游者）一次读完不省略；两行兜底给极端长名。
-   白卡上用墨字 —— 白底上墨字对比度 16.9:1，紫字只有 7.6，
-   而对手名是整格最大字号的内容字，必须用最重的墨。 */
-.tile.t-fixture .fx-opp{font-size:18px;font-weight:900;color:var(--ink);line-height:1.1;
+   白卡上用墨字 —— 白底上墨字对比度 16.9:1。 */
+.tile.t-fixture .fx-opp{font-size:21px;font-weight:900;color:var(--ink);line-height:1.1;
   letter-spacing:.2px;max-width:100%;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
   overflow:hidden;word-break:break-word}
-/* 难度签（v1201.15 第三版：色点 + 文字，票根方案作废）
-   ------------------------------------------------------------
-   玩家 v1201.14 复看后原话：「赛程和积分榜的左下角还是丑」。
-   票根的两段式结构（色标 + 文字）在 22px 高度里始终是「两个零件」，
-   拼缝感去不掉。这一版把形状问题整个绕开：
-   **左下角不再放"一个块"，而是放"一句话 + 一个色点"。**
-
-     · 色点：9px 圆点，底色 = 难度三档色（JS 写 --dot），带 1.5px 墨描边
-     · 文字：10.5px 墨字，直接坐在白卡上，无底色无描边
-
-   为什么这样反而更贴美漫：白卡 + 描边的世界里，
-   小色块再怎么设计都像「贴上去的补丁」；而「圆点 + 文字」
-   是图例的原型 —— 颜色负责表态（红=麻烦/橙=对拼/绿=拿分），
-   文字负责读数，各干各的，不再互相迁就。
-   三档色从「整签底色」降为「9px 色点」后，红标一多也不再整行泛红。 */
-.tile.t-fixture .fx-meta{display:flex;align-items:center;gap:6px;margin-top:auto;
-  position:relative;z-index:1;padding-bottom:1px}
+/* 难度胶囊：底色由 JS 写到元素的 --dot 上（三档难度色），白字。
+   三档色与白字的对比度都过 AA：强敌 #cf2330 5.86 / 旗鼓相当 #b35200 5.13 /
+   弱旅 #0e7a3e 5.42。（弱旅的绿不能被读成"好事"——它是"这场好打"，
+   和积分榜的绿同义；强敌的红读成"麻烦"，与结果框的失球红同源。） */
 .tile.t-fixture .fx-diff{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;
-  font-size:10.5px;font-weight:900;letter-spacing:.4px;
-  color:var(--ink);line-height:1;white-space:nowrap;
-  padding:2px 4px 2px 0}
-/* 色点：底色由 JS 写到元素的 --dot 变量上（三档难度色）。
-   描边 1.5px 墨圈 —— 白卡上裸色点会显得轻飘飘，墨圈把它钉住。 */
-.tile.t-fixture .fx-diff::before{content:'';width:9px;height:9px;flex:0 0 auto;
-  border-radius:50%;background:var(--dot,#b35200);
-  border:1.5px solid var(--ink);box-sizing:border-box}
+  font-size:11px;font-weight:900;letter-spacing:.6px;
+  color:#fff;background:var(--dot,#b35200);
+  line-height:1;white-space:nowrap;
+  padding:4px 10px 4px 8px;border:2px solid var(--ink);border-radius:8px;
+  box-shadow:2px 2px 0 var(--ink)}
+/* 胶囊左边一个小菱形 —— 漫画里"标签"的记号，比纯文字更有贴纸感 */
+.tile.t-fixture .fx-diff::before{content:'';width:7px;height:7px;flex:0 0 auto;
+  background:#fff;transform:rotate(45deg);border-radius:1.5px;opacity:.92}
+/* 底栏：主/客 = 小色点 + 小字（v1201.19 降级）。
+   客场蓝 #1e4fa8 / 主场红 #d63447 —— 与比分徽章、失球红同一套语义。
+   色点只有 7px，所以底色对比度按「与纸底的可见度」要求，不按文字标准。 */
+.tile.t-fixture .fx-meta{display:flex;align-items:center;justify-content:center;gap:6px;margin-top:auto;
+  position:relative;z-index:1;padding-bottom:1px}
+.tile.t-fixture .fx-ha{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;
+  font-size:10.5px;font-weight:900;letter-spacing:.4px;color:var(--ink-2);
+  line-height:1;white-space:nowrap}
+.tile.t-fixture .fx-ha::before{content:'';width:7px;height:7px;flex:0 0 auto;
+  border-radius:50%;background:var(--comic-red-d);border:1.5px solid var(--ink)}
+.tile.t-fixture .fx-ha.away::before{background:#1e4fa8}
 /* 标题右边是轮次（第 N 轮）而不是「详情 ›」，字号更小、更淡 */
 .tile.t-fixture .t-more{font-size:9px;opacity:.72;letter-spacing:.5px}
 
@@ -386,15 +450,14 @@ body{
    既不知道榜首是谁，也不知道榜尾，信息量为零而占满半格。
    v1201.12 删掉迷你榜，把整格让给两个真正的外露信息：
    名次（大字号）+ 集团（胶囊）。 */
-.tile.t-league{--tcap:var(--ink);--tcapt:#fff;--dot:var(--ink);--tband:rgba(27,27,47,.07)}
 /* 名次：封面字。格子里只剩两块内容，字号从 24 提到 28 —— 
    它是玩家在这一格里最想知道的数字，值得占满视觉重量。 */
-.tile.t-league .t-main{font-size:28px;line-height:1;margin-top:0;
-  font-variant-numeric:tabular-nums;letter-spacing:-.5px}
-/* 名次单位「名」比数字小一号，贴在数字右下 —— 28px 的「3」后面跟 28px 的「名」
+.tile.t-league .t-main{font-size:38px;line-height:1;margin-top:auto;
+  font-variant-numeric:tabular-nums;letter-spacing:-1px}
+/* 名次单位「名」比数字小一号，贴在数字右下 —— 38px 的「3」后面跟 38px 的「名」
    会把格子撑宽，也会让数字本身失去"封面字"的分量。 */
-.tile.t-league .t-main small{font-size:12px;font-weight:900;margin-left:2px;
-  letter-spacing:0;vertical-align:2px;opacity:.62}
+.tile.t-league .t-main small{font-size:14px;font-weight:900;margin-left:2px;
+  letter-spacing:0;vertical-align:4px;opacity:.62}
 /* 集团签（v1201.15 第三版：色点 + 文字，与难度签同一套图例语言）
    ------------------------------------------------------------
    和赛程格左下角完全同构：9px 色点（底色 = 四档集团色）+ 墨字。
@@ -405,8 +468,8 @@ body{
    写死才能被 tools/check-tile-colors.js 精确校验 ΔE 与对比度。
    白卡上色点只占 9px，四档色的对比度要求从「白字 on 底色」
    转为「底色 vs 纸白的可见度」（ΔE ≥ 25 保留，字色一律墨字）。 */
-.tile.t-league .lg-band{display:inline-flex;align-items:center;gap:5px;align-self:flex-start;
-  margin-top:auto;font-size:10.5px;font-weight:900;letter-spacing:.4px;color:var(--ink);
+.tile.t-league .lg-band{display:inline-flex;align-items:center;gap:5px;align-self:center;
+  margin-top:auto;font-size:11px;font-weight:900;letter-spacing:.4px;color:var(--ink);
   line-height:1;white-space:nowrap;
   position:relative;z-index:1;padding:2px 4px 2px 0}
 .tile.t-league .lg-band::before{content:'';width:9px;height:9px;flex:0 0 auto;
@@ -450,7 +513,8 @@ body{
 .t-name{display:inline-block;font-size:12px;font-weight:900;letter-spacing:1px;
   color:var(--tcapt);background:var(--tcap);
   padding:3px 11px;border-radius:8px;line-height:1.2;
-  box-shadow:1.5px 1.5px 0 var(--ink)}
+  box-shadow:0 0 0 1.5px #fff,2px 2px 0 var(--ink);
+  transform:rotate(-1.5deg)}
 /* 主数字：浮雕（v1201.14 引入，v1201.15 随白卡调参）
    ------------------------------------------------------------
    「浮雕」在这套设计里指**两层反向投影**，不是发光也不是 inset：
@@ -463,23 +527,31 @@ body{
   --emboss:rgba(27,27,47,.22);
   --emboss-hi:rgba(255,255,255,.9);
 }
-.t-main{font-size:27px;font-weight:900;color:var(--tct);margin-top:3px;line-height:1;
+.t-main{font-size:31px;font-weight:900;color:var(--tct);margin-top:auto;line-height:1;
   position:relative;z-index:1;letter-spacing:-.4px;
-  text-shadow:0 2px 0 var(--emboss),0 -1px 0 var(--emboss-hi)}
-.t-main.small{font-size:16px;line-height:1.2;margin-top:5px;letter-spacing:.1px;
-  text-shadow:0 2px 0 var(--emboss),0 -1px 0 var(--emboss-hi)}
+  text-shadow:2.5px 2.5px 0 var(--tsh,rgba(27,27,47,.14))}
+/* v1201.17：主数字上边距 auto —— 正方形卡片比 5/3 高近 70%，
+   内容若全部贴顶会露出一大块空腔。让主数字自己吸收上方余量、
+   副文吸收下方余量（下方 auto 在 .t-sub），主内容就落在
+   标题与脚注之间的视觉中心，而不是吊在顶上。 */
+.t-main.small{font-size:19.5px;line-height:1.2;margin-top:auto;letter-spacing:.1px;
+  text-shadow:2px 2px 0 var(--tsh,rgba(27,27,47,.14))}
 /* 副文：紧贴主数字下沿，行高收到 1.25，字重从 700 提到 800。
    旧版 10px/700/opacity .82 —— 在浮雕大字下面显得又细又虚，
    像是一行「说明」而不是「这一格的第二句话」。 */
-.t-sub{font-size:10.5px;color:var(--tct);opacity:.9;margin-top:4px;line-height:1.25;
+.t-sub{font-size:11px;color:var(--tct);opacity:.9;margin-top:4px;line-height:1.3;
   position:relative;z-index:1;font-weight:800;letter-spacing:.2px;
+  margin-bottom:auto;
   overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-/* 脚注：压进底部暗带（v1201.10）
+/* 脚注：压进底部暗带（v1201.10，v1201.17 随底边距调整）
    白卡上暗带只是一层很浅的墨（--tband: rgba(27,27,47,.07)），
    脚注字用墨色本体，只靠透明度分层。
-   暗带通栏（负 margin 抵消 padding），这样它贴到卡片底边。 */
-.t-foot{margin:auto calc(var(--pad) * -1) 0;
-  padding:4px var(--pad) 5px;font-size:10px;font-weight:900;
+   暗带通栏（左右负 margin 抵消 padding），并向下舔到卡片底边 ——
+   v1201.17 起卡片新增 --pad-b 底边距，暗带要用同一条负 margin
+   吃掉它，否则暗带会悬在离底边 12px 的地方，像一条没贴住的胶带。 */
+.t-foot{margin:auto calc(var(--pad) * -1) calc(var(--pad-b) * -1);
+  padding:4px var(--pad) 5px;font-size:10.5px;font-weight:900;
+  border-top:1.5px solid rgba(27,27,47,.14);
   color:var(--tct);opacity:.92;
   background:var(--tband);
   position:relative;z-index:1;letter-spacing:.2px;
@@ -493,12 +565,14 @@ body{
 .t-foot.warn{color:var(--tct)}
 .t-foot.off{opacity:.6}
 .t-col{position:relative;display:flex;flex-direction:column;gap:12px;
-  /* 默认值（JS 未跑时的兜底）：三排、每排高度 = 宽度*3/5，
-     故 max宽 = (可用高 - 两条行距 - chrome) / 3 / 0.6。
-     chrome 取 300px（顶栏 112 + 底栏 76 + 上下留白 112），是三排布局的实测值。 */
-  width:100%;max-width:var(--tile-max,calc((100dvh - 420px)/3/0.6));justify-self:center;
-  aspect-ratio:5/3;min-height:0}
-.tile.t-half{aspect-ratio:auto;flex:1 1 0;min-height:0;--pad:12px;padding:var(--pad) var(--pad) 9px}
+  /* 默认值（JS 未跑时的兜底）：三排、正方形，故 max宽 = (可用高 - 两条行距 - chrome) / 3。
+     chrome 取 420px（顶栏 + 底栏 + 上下留白），是三排布局的实测值。
+     v1201.17：aspect-ratio 5/3 → 1/1，与 .tile 同步回正方形。 */
+  width:100%;max-width:var(--tile-max,calc((100dvh - 420px)/3));justify-self:center;
+  aspect-ratio:1/1;min-height:0}
+/* 半格（赛程/积分榜）：高度由 t-col 的 flex 分配，不用 aspect-ratio；
+   底边距跟整卡走 --pad-b，两格左下角的签才有呼吸。 */
+.tile.t-half{aspect-ratio:auto;flex:1 1 0;min-height:0;--pad:12px;padding:var(--pad) var(--pad) var(--pad-b)}
 .tile.t-half .t-name{font-size:10.5px;letter-spacing:1px}
 .tile.t-half .t-line{margin-top:6px;white-space:normal;display:-webkit-box;
   -webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
@@ -558,60 +632,40 @@ body{
 .t5{background:#d6d9de;color:var(--ink)}
 
 /* ---- 训练 ---- */
-/* v1201.16：选中态换「本线淡底」（玩家原话「训练的身体/技术/精神
-   选中后的颜色有点不好看」）。
+/* v1201.17：三条线的选中态只动「孔洞」（玩家原话：
+   「训练中的身体/技术/精神选中时，只要前面的孔洞从白色改为对应的颜色即可，
+     卡片不再改变颜色」）。
    ------------------------------------------------------------
-   v1201.15 的做法是：选中一律套 --sun 黄底，再把标题字染成线色深变体。
-   问题出在**黄底 + 青字**这一对 —— 黄（#ffd23f）与青（#0091a1）在色轮上
-   跨了 160°，是最刺眼的一组互补撞色；黄底上压橙字、绿字也同样脏。
-   也就是说，那套方案的底色和字色属于两个不同的语义系统
-   （底色说"你选中了"，字色说"这是哪条线"），必然互撞。
-
-   v1201.16 把两者合成一个系统：**底色就是这条线自己的淡色**
-     · 技术 → --cyan-bg  (#dff6fb)
-     · 精神 → --pop-bg   (#fff4d6)
-     · 身体 → --grass-bg (#e8f5ee)
-   字色用同族的深变体（--cyan-d / --pop-d / --grass-d）。
-   同色相族内的"淡底 + 深字"天然和谐，并且一眼就能看出选的是哪条线，
-   不需要再读标题字是什么色。
-   「练习性质」组没有 data-line（它不属于任何一条线），
-   继续用 --sun 黄底 —— 黄是 :root 里定义的唯一强调色，用在这里不歧义。 */
+   v1201.16 给选中卡换淡底 + 深描边 + 深投影，三张卡各自变色后，
+   训练面板从「一排白卡」变成「三块色卡」，玩家嫌花、嫌卡片在跳。
+   现在卡片本体（白底 / 墨边 / 墨投影）选中前后完全一致，
+   唯一变化是标题前那颗 9px 孔洞：
+     未选中 = 白孔（空的，等你填）
+     选中   = 填上本线颜色（技术青 / 精神黄 / 身体绿）
+   和属性面板的「打孔」是同一套语言：孔是空的还是满的，一眼可辨。
+   尺寸也不再放大 —— 只变颜色，是玩家点名的唯一信号。 */
 .cat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
 .cat-btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:9px 10px;
   border:2.5px solid var(--ink);background:#fff;border-radius:12px;cursor:pointer;
   font-family:inherit;text-align:left;font-weight:700;box-shadow:var(--hard-sh-sm);
   transition:transform .1s,background .12s;position:relative}
-/* 兜底：没有 data-line 的（练习性质组）用黄底 */
+/* 兜底：没有 data-line 的（练习性质组）用黄底 —— 它们没有孔洞可填，
+   仍靠整卡换色表态；三条线的卡走下面的「只填孔」规则。 */
 .cat-btn.active{background:var(--sun);transform:rotate(-1deg)}
-/* 标题前的线色圆点：未选中时是一枚 9px 实心点，选中时放大到 11px
-   （与属性面板「打孔」圆点是同一套语言，只是这里填色、那边空心） */
+/* 标题前的孔洞：白底 + 墨圈，空心状态 */
 .cat-btn[data-line="tech"] .cat-name::before,
 .cat-btn[data-line="mind"] .cat-name::before,
 .cat-btn[data-line="body"] .cat-name::before{
   content:'';display:inline-block;width:9px;height:9px;margin-right:5px;
   border-radius:50%;border:1.5px solid var(--ink);vertical-align:-1px;
-  transition:width .12s,height .12s}
-.cat-btn[data-line="tech"] .cat-name::before{background:var(--cyan)}
-.cat-btn[data-line="mind"] .cat-name::before{background:var(--pop)}
-.cat-btn[data-line="body"] .cat-name::before{background:var(--grass)}
-/* 三条线各自的选中态：本线淡底 + 本线深字 + 描边投影压深 */
-.cat-btn[data-line="tech"].active{background:var(--cyan-bg);border-color:var(--cyan-d);
-  box-shadow:3px 3px 0 var(--cyan-d);transform:rotate(-1deg)}
-.cat-btn[data-line="mind"].active{background:var(--pop-bg);border-color:var(--pop-d);
-  box-shadow:3px 3px 0 var(--pop-d);transform:rotate(-1deg)}
-.cat-btn[data-line="body"].active{background:var(--grass-bg);border-color:var(--grass-d);
-  box-shadow:3px 3px 0 var(--grass-d);transform:rotate(-1deg)}
-.cat-btn[data-line="tech"].active .cat-name{color:var(--cyan-d)}
-.cat-btn[data-line="mind"].active .cat-name{color:var(--pop-d)}
-.cat-btn[data-line="body"].active .cat-name{color:var(--grass-d)}
-/* 选中时圆点放大并换成本线深色 —— 尺寸变化是最强的"选中"信号，
-   颜色负责回答"是哪条线"，两件事分开做。 */
-.cat-btn[data-line="tech"].active .cat-name::before,
-.cat-btn[data-line="mind"].active .cat-name::before,
-.cat-btn[data-line="body"].active .cat-name::before{width:11px;height:11px}
-.cat-btn[data-line="tech"].active .cat-name::before{background:var(--cyan-d)}
-.cat-btn[data-line="mind"].active .cat-name::before{background:var(--pop-d)}
-.cat-btn[data-line="body"].active .cat-name::before{background:var(--grass-d)}
+  background:#fff;box-sizing:border-box;
+  transition:background .12s}
+/* 选中：只把孔洞填成本线颜色，卡片本体一毫不动。
+   特异性 (0,3,0) 压过 .cat-btn.active 的黄底 (0,2,0)，
+   transform 不在此处声明 —— 沿用 .active 的轻微倾斜作为非色彩信号，
+   按下位移仍由 .cat-btn:active 接管。 */
+.cat-btn[data-line].active{background:#fff}
+.cat-btn[data-line].active .cat-name::before{background:var(--ln)}
 .cat-btn:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--ink)}
 #train-lines .cat-btn,#train-natures .cat-btn{grid-column:span 1}
 .cat-name{font-size:13px;font-weight:800;color:var(--ink)}
@@ -626,7 +680,7 @@ body{
 #day-row .int-btn{padding:7px 0;font-size:12px}
 .train-preview{background:var(--bg);border:2.5px solid var(--ink);border-radius:12px;
   padding:11px 13px;font-size:13px;line-height:1.6;margin-bottom:10px;min-height:44px;box-shadow:var(--hard-sh-sm)}
-.train-preview .tp-focus{font-size:12px;color:var(--grass-d);font-weight:900;margin-bottom:4px}
+.train-preview .tp-focus{font-size:12px;color:var(--ln-d,var(--grass-d));font-weight:900;margin-bottom:4px}
 .train-preview .tp-fit{display:flex;align-items:center;gap:8px}
 .train-preview .tp-label{font-size:11px;color:var(--muted);letter-spacing:1px;font-weight:700}
 .train-preview b{color:var(--pop-d);font-size:16px;font-weight:900}
@@ -695,14 +749,21 @@ body{
    换字号时不会因阴影不占位而错位。 */
 .lg-dot{width:14px;height:14px;border-radius:50%;box-sizing:border-box;
   background:#fff;border:2.5px solid var(--ink);display:inline-block;flex:0 0 auto}
-.line-tech .lg-dot{border-color:var(--cyan-d)}
-.line-mind .lg-dot{border-color:var(--pop-d)}
-.line-body .lg-dot{border-color:var(--grass-d)}
-/* 吃饭线（dom-line）：孔环再压深一档 + 一圈极淡的同色外晕，
+/* 打孔环 = 基色 + 1px 墨色外描边。
+   ------------------------------------------------------------
+   基色直接当环（而不是压深一档）是为了"统一"：属性页的环、
+   训练面板的孔洞、日历的格子必须是同一个颜色，不能一个是亮青、
+   一个是深青。但纯亮环压在白卡上没有边界 —— 尤其是黄（1.57:1），
+   会读成"没上色"。所以借一圈 1px 的极淡墨边把形状框住：
+   颜色仍然是本线基色，边界由墨线提供，这也是漫画描边的做法。 */
+.attr-group[data-line] .lg-dot{border-color:var(--ln);
+  box-shadow:0 0 0 1px rgba(27,27,47,.38)}
+/* 吃饭线（dom-line）：孔环加粗到 3px + 一圈本线浅色的外晕，
    让「这条线是你的饭碗」只在这一枚点上体现，卡片本身不变色。
    v1136 删掉了「吃重 %」「效率 %」两枚标签（连 HTML 一起），
    dom-line 只剩这一个纯视觉用途。 */
-.attr-group.dom-line .lg-dot{border-width:3px;box-shadow:0 0 0 2px rgba(27,27,47,.10)}
+.attr-group.dom-line .lg-dot{border-width:3px;
+  box-shadow:0 0 0 1px rgba(27,27,47,.38),0 0 0 4px var(--ln-bg)}
 .attr-group h4 .lg-avg{margin-left:auto;font-size:10px;letter-spacing:.5px;color:var(--muted);font-weight:800}
 /* 属性列表：两列，行高压到 3.5px —— 4 行属性约 4×22px ≈ 88px，
    三张卡连标题各 112px 左右，三条线 336px + 摘要两行 ≈ 92px，一屏放得下。 */
@@ -752,55 +813,63 @@ body{
   padding:3px 0;border-top:1.5px dashed rgba(27,27,47,.15)}
 .ft-row b{font-weight:900;color:var(--pop-d)}
 
-/* 半场战术选择（v1132：全定位可选 + 量化展示）
-   旧版只有核心球员能选，且选项只有一句模糊描述，玩家无法判断划不划算。
-   现在每个选项直接摊开「镜头数 / 成功率 / 体能」三项后果。 */
+/* 半场战术选择（v1201.26 重排：左三键 + 右共用解释区）
+   ------------------------------------------------------------
+   玩家原话：「半场的主动调整美化，去掉上下三角与原点，加快节奏用红色按钮，
+             保持现状用绿色，保持耐心用蓝色，布局改成类似开始界面的
+             左边三个按钮，右边共用同一个解释区，并且此时把下面的
+             跳过改为'确认'」。
+
+   旧版是一列三张横幅：每张前面一枚 ▲/●/▼，后面跟标题、副题、三项标记。
+   三角和圆点是"排序"的语汇（升/平/降），可这三档不是一条轴上的刻度，
+   是三种并列的打法；而且三张横幅重复占了三遍"镜头/成功率/体能"，
+   信息密度低、纵向又长。
+   新版借用开档页的「左边列表 + 右边说明」：
+     左列三个实色按钮（红=加快 / 绿=保持 / 蓝=耐心），只写名字；
+     右列一块共用说明区，点谁就换谁的解释 —— 空间只花一次。
+   按钮颜色即语义：红=冒险、绿=维持、蓝=收着踢，和比赛里的
+   失球红、助攻绿、客场蓝是同一套色觉习惯。 */
 .ht-stage{gap:10px}
 .ht-score-line{font-size:11px;font-weight:800;opacity:.7;letter-spacing:.5px}
 .ht-title{font-size:15px;font-weight:900;letter-spacing:1px;display:flex;
   flex-direction:column;align-items:center;gap:3px}
 .ht-sub{font-size:10px;font-weight:700;opacity:.55;letter-spacing:0}
-.ht-opts{display:flex;flex-direction:column;gap:8px;width:100%;max-width:340px;margin-top:4px}
-.ht-opt{display:flex;align-items:flex-start;gap:10px;text-align:left;padding:10px 12px;
-  background:#fff;border:2.5px solid var(--ink);border-radius:12px;cursor:pointer;
-  box-shadow:var(--hard-sh-sm);transition:transform .1s,box-shadow .1s,background .15s}
-.ht-opt:active{transform:translate(2px,2px);box-shadow:none}
-.ht-opt.picked{background:var(--pop-d);color:#fff;transform:translate(2px,2px);box-shadow:none}
-.ht-ico{font-size:15px;line-height:1;margin-top:1px;flex:0 0 auto}
-.ht-main{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-width:0}
-.ht-main>em{font-style:normal;font-size:10.5px;font-weight:700;opacity:.7;line-height:1.45}
-.ht-opt.picked .ht-main>em{opacity:.92}
-.ht-main>b{font-size:13.5px;letter-spacing:.5px;font-weight:900}
-/* 半场调整（v1135）：把「10 次镜头 / -7% / +12%」换成一把尺子的定性标记。
-   玩家选的是战术，不该在这里做算术 ——「镜头+ 成功率- 体能--」一眼就懂。 */
-.ht-marks{display:flex;gap:8px;margin-top:3px;flex-wrap:wrap}
-.ht-marks>span{display:inline-flex;align-items:center;gap:3px;
-  font-size:9.5px;font-weight:800;letter-spacing:.3px;opacity:.62}
+/* 左列 104px：三个按钮刚好在 320px 屏上也留得下右侧说明区 */
+.ht-pick{display:flex;gap:12px;width:100%;max-width:352px;margin-top:6px;align-items:stretch}
+.ht-list{display:flex;flex-direction:column;gap:8px;width:104px;flex:0 0 104px}
+.ht-btn{border:2.5px solid var(--ink);border-radius:12px;padding:12px 6px;
+  font-family:inherit;font-size:13.5px;font-weight:900;letter-spacing:1px;line-height:1.25;
+  color:#fff;cursor:pointer;box-shadow:var(--hard-sh-sm);text-align:center;
+  transition:transform .1s,box-shadow .12s}
+/* 三个实色：白字对比 4.73 / 5.42 / 7.30，全部过 AA */
+.ht-btn[data-tac="tempo"]{background:var(--comic-red-d)}
+.ht-btn[data-tac="normal"]{background:var(--grass-d)}
+.ht-btn[data-tac="cautious"]{background:#1e4fa8}
+.ht-btn:active{transform:translate(2px,2px);box-shadow:none}
+/* 选中：一圈太阳黄外环 + 轻微抬起。颜色不再变（它已经是语义色），
+   靠"被框住"表示当前选择，和六格的贴纸语言一致。 */
+.ht-btn.active{box-shadow:0 0 0 3px var(--sun),4px 4px 0 var(--ink);transform:translateY(-1px)}
+/* 右侧共用说明区：高度与左列三键对齐，内容随选择切换 */
+.ht-desc{flex:1 1 auto;min-width:0;min-height:150px;background:#fff;
+  border:3px solid var(--ink);border-radius:14px;padding:11px 13px;
+  box-shadow:var(--hard-sh-sm);display:flex;flex-direction:column;gap:5px;text-align:left}
+.ht-desc h4{font-size:15px;font-weight:900;letter-spacing:.5px;margin:0;color:var(--ink)}
+.ht-desc .ht-lead{font-size:11px;font-weight:800;color:var(--muted);margin:0}
+.ht-desc p.ht-body{font-size:11.5px;line-height:1.65;font-weight:700;
+  color:var(--ink-2);margin:0}
+/* 三项定性标记（沿用 v1135/v1137 的语义色：绿好 / 橙差 / 红很差）。
+   窄屏说明区只有 ~150px，nowrap 锁住每一项 —— 不能让「体能 −−」
+   从中间断成「体」/「能 −−」。 */
+.ht-marks{display:flex;gap:4px 9px;margin-top:auto;padding-top:5px;flex-wrap:wrap}
+.ht-marks>span{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;
+  font-size:9.5px;font-weight:800;letter-spacing:.3px;opacity:.78}
 .ht-marks b{font-size:12px;font-weight:900;letter-spacing:0;font-style:normal}
-/* 半场标记用与体能牌同一套语义色（v1137）：
-   好 = 绿 #0c7341，差 = 橙 #ab5700，很差 = 红 #c03d3d。
-   这样玩家在体能牌上学会的「绿好红差」可以直接搬到战术标记上，
-   不用重新记一套颜色。 */
 .ht-marks b.up{color:#0c7341}
 .ht-marks b.down{color:#ab5700}
 .ht-marks b.down2{color:#c03d3d}
 .ht-marks b.flat{color:var(--muted)}
-.ht-opt.picked .ht-marks>span{opacity:.95}
-.ht-opt.picked .ht-marks b.up,.ht-opt.picked .ht-marks b.down,
-.ht-opt.picked .ht-marks b.down2,.ht-opt.picked .ht-marks b.flat{color:#fff}
 .ht-coach-line{font-size:15px;font-weight:900;letter-spacing:1px;margin-top:6px;
   animation:tcPop .35s cubic-bezier(.2,1.5,.4,1) both}
-.ht-stats{display:flex;gap:6px;margin-top:2px}
-.ht-stats>span{display:flex;flex-direction:column;align-items:center;gap:1px;
-  background:rgba(27,27,47,.06);border-radius:6px;padding:3px 6px;flex:1 1 0;min-width:0}
-.ht-opt.picked .ht-stats>span{background:rgba(255,255,255,.22)}
-.ht-stats i{font-style:normal;font-size:8.5px;font-weight:800;opacity:.6;letter-spacing:.5px}
-.ht-stats b{font-size:12px;font-weight:900;letter-spacing:0}
-.ht-note{font-size:10px;font-weight:700;opacity:.55;line-height:1.4;margin-top:1px}
-.ht-opt.picked .ht-note{opacity:.85}
-/* 更快 / 更稳 的视觉暗示 */
-.ht-hot{border-color:#c2410c}
-.ht-cool{border-color:#1d4ed8}
 /* 选项确认后的量化反馈卡 */
 .ht-feedback{display:flex;flex-direction:column;gap:0;background:#fff;border:3px solid var(--ink);
   border-radius:14px;padding:10px 14px;min-width:230px;box-shadow:var(--hard-sh-sm);margin-top:8px}
@@ -862,29 +931,45 @@ body{
    验证过）：实色块 + 绝对定位在右上角时，会和 kicker 抢位置，
    所以旧版才要 padding-right:74px 给字让路 —— 那是被形状逼出来的补丁。
    改成行内小签后，这块补丁可以删掉。 */
-.fx-next{background:#fff;border:3px solid var(--ink);border-radius:16px;
-  padding:13px 15px;box-shadow:4px 4px 0 var(--ink);position:relative;margin-bottom:10px}
+.fx-next{background:var(--paper);border:3px solid var(--ink);border-radius:16px;
+  padding:12px 15px 14px;box-shadow:4px 4px 0 var(--ink);position:relative;margin-bottom:10px}
+/* 顶部一行：轮次（左）+ 主客（右，色点小字）。
+   v1201.19：主客从「队名前面的实心胶囊」降级成右侧注脚 ——
+   这一屏的主角是难度，主/客只回答"在哪踢"。 */
+.fxn-top{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .fxn-kicker{display:flex;align-items:center;gap:6px;
   font-size:9.5px;font-weight:900;letter-spacing:2px;color:var(--muted)}
 /* kicker 前面的小竖条：给"下一场"一个视觉起点，不是装饰 */
 .fxn-kicker::before{content:'';width:3px;height:11px;border-radius:2px;
   background:var(--comic-red-d);flex:0 0 auto}
-.fxn-main{display:flex;align-items:center;gap:9px;margin-top:7px}
-.fxn-ha{flex:0 0 auto;font-size:10px;font-weight:900;letter-spacing:.5px;
-  color:#fff;background:var(--comic-red-d);border:2px solid var(--ink);
-  border-radius:7px;padding:2px 7px;line-height:1.1;box-shadow:1.5px 1.5px 0 var(--ink)}
-/* 客场：蓝。与主界面赛程格的 .fx-ha.away 同一套红蓝语义 */
-.fxn-ha.away{background:#1e4fa8}
-.fxn-opp{font-size:22px;font-weight:900;color:var(--ink);line-height:1.15;
-  min-width:0;letter-spacing:-.2px;word-break:break-word}
-/* 难度：色点 + 文字，行内落在队名下面一行，不再绝对定位抢右上角。
-   色点底色由 JS 写 --dot（三档难度色），文字是墨字。 */
-.fxn-verdict{display:inline-flex;align-items:center;gap:5px;margin-top:9px;
-  font-size:10.5px;font-weight:900;letter-spacing:.4px;color:var(--ink);
-  line-height:1;padding:2px 4px 2px 0;background:none;border:none;box-shadow:none}
-.fxn-verdict::before{content:'';width:9px;height:9px;flex:0 0 auto;
-  border-radius:50%;background:var(--dot,#b35200);
-  border:1.5px solid var(--ink);box-sizing:border-box}
+.fxn-ha{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;
+  font-size:10px;font-weight:900;letter-spacing:.5px;color:var(--ink-2);line-height:1}
+.fxn-ha i{width:7px;height:7px;border-radius:50%;flex:0 0 auto;
+  background:var(--comic-red-d);border:1.5px solid var(--ink)}
+.fxn-ha.away i{background:#1e4fa8}
+/* 队名：这一屏唯一的大字 */
+.fxn-opp{font-size:27px;font-weight:900;color:var(--ink);line-height:1.12;
+  margin:5px 0 11px;letter-spacing:-.2px;word-break:break-word}
+/* 难度：实心胶囊 + 三段刻度（v1201.19 提级）
+   ------------------------------------------------------------
+   玩家原话：「赛程里的重要性反了……难度放在球队名下面，用胶囊显示；
+             包括点进去也是，这个赛程的页面设计现在有些粗糙」。
+   所以点进来以后难度不再是一个「色点 + 10.5px 文字」，
+   而是：实心胶囊（三档色 + 白字 + 墨描边 + 硬投影）+ 右边的三段刻度。
+   刻度把「强敌 / 旗鼓相当 / 弱旅」这条轴画出来 —— 光一个词只能说明档位，
+   三段条能说明「离下一档有多远」，也和主界面胶囊的颜色一一对应。 */
+.fxn-diff{display:flex;align-items:center;gap:10px}
+.fxn-pill{display:inline-flex;align-items:center;gap:5px;
+  background:var(--dot,#b35200);color:#fff;
+  font-size:12px;font-weight:900;letter-spacing:.8px;line-height:1;
+  padding:5px 12px 5px 10px;border:2px solid var(--ink);border-radius:9px;
+  box-shadow:2px 2px 0 var(--ink)}
+.fxn-pill::before{content:'';width:7px;height:7px;background:#fff;
+  transform:rotate(45deg);border-radius:1.5px;opacity:.92}
+.fxn-meter{display:flex;align-items:center;gap:4px}
+.fxn-meter i{width:18px;height:9px;border-radius:3px;
+  background:rgba(27,27,47,.10);border:1.5px solid rgba(27,27,47,.22)}
+.fxn-meter i.on{background:var(--dot,#b35200);border-color:var(--ink)}
 .fxn-done{font-size:13px;font-weight:800;color:var(--ink-2);text-align:center;padding:6px 0}
 /* ---------- 赛程面板：双方近况（v1201.12 拆分，v1201.16 减重） ----------
    ------------------------------------------------------------
@@ -1017,7 +1102,14 @@ body{
 .mh-center b{font-size:23px;color:var(--sun);letter-spacing:2px}
 .mh-center span{max-width:170px;margin-left:auto;margin-right:auto}
 .match-panel .panel-body{display:flex;flex-direction:column;justify-content:flex-start;
-  min-height:250px;overflow-y:auto;padding:22px 20px}
+  min-height:min(250px,38vh);overflow-y:auto;padding:18px 16px}
+/* v1201.17：min-height 250 → min(250px,38vh)，内边距 22/20 → 18/16。
+   面板本身有 max-height（82vh 与 100dvh-40 取小），body 是唯一的伸缩项。
+   旧值给了 body 一条 250px 的硬底线，同时左右各 20px 的内边距把可用宽度
+   又削掉 40px —— 竖屏下「撑高」和「变窄」同时发生，一句话多折一行就
+   顶出纵向滚动条。现在底线改成 min(250px,38vh)：高屏保留 250 的稳定感
+   （每一拍的面板高度一致，镜头不会上下跳），矮屏自动退到 38vh，
+   不会把「继续」按钮顶出面板；内边距收到的 16px 全给文字宽度。 */
 .stage{width:100%;text-align:center;margin:auto 0;animation:popIn .3s cubic-bezier(.2,1.4,.4,1) both}
 .stage.center{display:flex;flex-direction:column;align-items:center;gap:10px}
 .stage-sub{font-size:11px;color:var(--muted);font-weight:600}
@@ -1058,17 +1150,30 @@ body{
 .km-narr{font-size:16px;line-height:1.6;font-weight:800;margin:10px auto 2px}
 .km-waiting{display:flex;justify-content:center;align-items:center;gap:8px;
   font-size:11px;color:var(--muted);margin-top:12px;font-weight:700}
-.km-outcome{margin-top:14px;padding:11px 12px;border-radius:14px;font-size:15px;font-weight:800;
+.km-outcome{margin-top:20px;padding:18px 12px 11px;border-radius:14px;font-size:15px;font-weight:800;
   line-height:1.5;background:var(--bg);color:var(--ink);border:2.5px solid var(--ink);
   animation:outcomeSlam .35s cubic-bezier(.2,1.5,.4,1) both;
   display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px;
   min-height:56px;
   box-shadow:var(--hard-sh-sm);position:relative}
-/* position:relative 只有一个用途：给 .bg-score 当定位父级。
+/* v1201.17 结果框改版：徽章全部变成「贴在框顶边的贴纸」，文案独占整行
+   ------------------------------------------------------------
+   玩家原话：「比赛现在会有长文本显示为2行……尽量都控制在1行能够显示；
+             或者保留丰富多行文本逻辑，但是显示要做优化」。
+
+   旧版把「进球/助攻/扑救」徽标和文案挤在同一条 flex 行里，
+   又给带比分的框留了 68px 右侧槽位 —— 两笔加起来吃掉了 290px 里的
+   110px，15px 正文只剩 14 个字的宽度，18 字以上的句子必然折行。
+
+   现在两枚贴纸都从布局流里拿出来，钉在结果框顶边的左右两角：
+     左上 = 事件徽标（进球 / 助攻 / 扑救 / 关键防守 / 失误 / 队友进球 / 失球）
+     右上 = 比分徽章（只在进球 / 助攻时出现，位置与动画不变）
+   文案独占整条 324px：15px 正文一行能放 21 个汉字。
+   这不是单纯为了省宽度 —— 贴纸压边本来就是美漫分格的排版语言，
+   和六格主界面、比分徽章是同一套物理感。 */
+/* position:relative 只有一个用途：给 .km-chip 当定位父级。
    它必须相对「结果框」定位，而不是相对 .key-moment ——
-   否则弹出徽章会挂在整块镜头的角落，而不是钉在这一个结果框上。
-   比分改成绝对定位后不再占据布局行，这正是「文字只占一行」的来源：
-   旧写法 flex-basis:100% 把它挤到第二行，结果框被撑高、整块镜头往下顶。 */
+   否则弹出的贴纸会挂在整块镜头的角落，而不是钉在这一个结果框上。 */
 
 /* 文案：允许两行，单行时垂直居中（v1201.13）
    ------------------------------------------------------------
@@ -1093,14 +1198,17 @@ body{
    ——而这个位移发生在结果揭晓那一拍，本来就有弹入动画盖着，感知不到。
    反倒是强行等高会留下一块扎眼的空白：单行框里多出 22px 死区。
    宁可框高有差，不要框里空一块。 */
-/* 单行居中 / 两行居中：两种都要。text-align:center 管第二行之后的行内居中，
-   align-items:center 管整体在框高里的垂直居中。
-   v1201.7 的 flex:0 1 auto 换成 flex:1 1 auto —— 让 span 占满可用宽度，
-   换行点由浏览器按标点自然决定，而不是被压到刚好卡在边界。 */
-.km-outcome>span:not(.event-badge){min-width:0;flex:1 1 auto;text-align:center}
-/* 带徽标的两行文案：徽标本身不高（约 18px），两行文字时它会浮在行间偏上的位置。
-   给徽标一个 align-self:center，让它跟着文字块的垂直中心走，不贴顶。 */
-.km-outcome>.event-badge{align-self:center}
+/* 文案：现在是结果框里**唯一**的 flex 子元素（两枚贴纸都绝对定位了）。
+   flex:1 1 100% 让它拿满整行；text-align:center 管两行时第二行的行内居中；
+   align-items:center 管整体在框高里的垂直居中。 */
+.km-outcome>span:not(.km-chip){min-width:0;flex:1 1 100%;text-align:center}
+/* 没有胶囊的框（射失 / 无徽标）要垂直居中（v1201.19）
+   玩家原话：「当没有胶囊的时候需要垂直对齐」。
+   有胶囊时 padding-top:18 是为了把首行压到贴纸下沿之下；
+   没有贴纸还留着这 18px，文字就比水平中线下沉 3.5px ——
+   单独看还好，和旁边带胶囊的框并排时就明显"矮了一截"。
+   所以射失这一档把上内边距收回 11px，上下对称，靠 flex 的居中收尾。 */
+.km-outcome.no-chip{padding-top:11px}
 @keyframes outcomeSlam{0%{opacity:0;transform:scale(.6) rotate(-2deg)}70%{transform:scale(1.06) rotate(1deg)}100%{opacity:1;transform:scale(1) rotate(0)}}
 /* ---------- 结果框配色：一色一事件，全部去闪光（v1201.6 / 1201.8 定稿） ----------
    玩家定的方案：
@@ -1110,9 +1218,9 @@ body{
    既然只有底色这一个信息通道，就必须做到「一色一事件」，不允许两件事共用一色。
 
    由此产生两处让位：
-   ① 青色原本是扑救的。青让给队友进球后，扑救退到极浅青（--cyan-bg）+
-      深青字。同色系内部靠**饱和度**分层：队友进球是实心饱和色块
-      （我方得分，要看得见），扑救是几乎白的浅青（防守动作，不该抢眼）。
+   ① 青色原本是扑救的。扑救这一档在 v1201.19 随「门将角色移除」一起删掉
+      （引擎不再产出 save 事件），青就整块让给队友进球 ——
+      现在是唯一的青色，不存在同色相要分层的问题。
    ② 关键失败原本是红（--comic-red）。红让给对手进球（失球是全局最坏的事），
       失败先退到橙、再退到紫（--grape）。
       为什么最后没用橙：橙与金只差 ΔE 28.3，而「我进球」和「我失误」
@@ -1120,10 +1228,9 @@ body{
       紫离金 169，一步解决。 */
 .km-outcome.goal{background:var(--sun);animation:goalSlam .5s cubic-bezier(.2,1.6,.4,1) both}
 .km-outcome.assist{background:var(--lime)}
-/* 扑救字色用 #006c79 而非 --cyan-d（#0091a1）：
-   浅青底上 #0091a1 只有 3.36:1，不达标；#006c79 是 5.47:1。
-   （不新增全局变量 —— 这个深青只服务这一处浅青底，属局部搭配。） */
-.km-outcome.save{background:var(--cyan-bg);color:#006c79}
+/* v1201.19：删掉 .km-outcome.save（浅青底那档）。
+   游戏没有门将角色，引擎也不再产出 save 事件 —— 见 js/engine.js 的说明。
+   保留这一档只会让人以为"扑救"还是一条真规则。 */
 .km-outcome.block{background:var(--grass-bg);color:var(--grass-dd)}
 /* 关键失败用紫（--grape #7c3aed），v1201.8 从橙换过来。
    ① 橙的问题不是不好看，是「离金太近」：
@@ -1136,11 +1243,53 @@ body{
       配白字 5.70:1，达标。（橙上墨字 8.2 也很清楚，所以换色的理由
       从头到尾只是「和金分不开」，不是可读性。） */
 .km-outcome.bad{background:var(--grape);color:#fff}
-/* 徽标收紧一档（v1201.7）：padding 8→7、间距 6→5、字距 1→0.5。
-   省下的大约 8px 全给文案 —— 徽标是用来分类的，不是用来占地方的；
-   结果框 290px 里，每一像素都该让给那句要读的话。 */
-.event-badge{display:inline-block;background:var(--ink);color:#fff;padding:2px 7px;border-radius:7px;
-  margin-right:5px;font-size:10px;letter-spacing:.5px;font-weight:800;flex:0 0 auto}
+/* 事件 + 比分：合并成**一枚**胶囊（v1201.19）
+   ------------------------------------------------------------
+   玩家原话：「现在左右各一个胶囊有点太乱了，需要调整这里的设计逻辑」。
+   v1201.17 是「左上事件徽标 + 右上比分徽章」两枚贴纸，各自带旋转和投影：
+   一屏两处高饱和块，视线在左上和右上之间来回跳，而且两者是**同一条信息**
+   （发生了什么 + 变成几比几），分开摆反而要读者自己合并。
+
+   现在合成一颗胶囊，钉在结果框左上角：
+     墨底白字 · 事件名（进球 / 助攻 / 失球 / 关键防守 / 失误）
+
+   v1201.25 起不再带比分。玩家原话：「胶囊里的比分太小了，且不必要
+   （上面已经有记分牌了），去掉比分，但是把胶囊的标签字放大一点」。
+   比分本来就有两处更好的归宿：顶部记分牌（持续状态）和结果框底色
+   （谁进的）。夹在胶囊里既读不清、又和记分牌重复，删掉之后
+   省下的宽度全部给事件名 —— 10px → 13px，一眼就能读完。
+
+   位置仍然是「压框顶边」：top:-13px 只盖住 2.5px 墨线，
+   正文有 padding-top:18 兜着，横向再长也不会被压。
+
+   v1201.24：拆掉胶囊自己的动画和右段自己的动画。
+   ------------------------------------------------------------
+   玩家原话：「看起来是分体式的，导致动画不自然，而且怎么成了手绘风」。
+
+   病根有两处，都在"分体"：
+     ① .chip-v 带着 scoreStamp，而且终帧写的是 rotate(-4deg) ——
+        动画结束后右段**永久**比左段歪 4°，接缝处当然裂成两块；
+        它的起始帧又是 opacity:0，前 0.1s 右段整块是空的，
+        画面先出现一颗"半截白胶囊"，再弹出一块歪的数字。
+     ② .km-chip 自己从 rotate(-14deg) 转到 -2.5deg，
+        外框在转、内段也在转，两个轴不同步，观感像手绘拼贴。
+
+   现在胶囊不带 transform、不带动画：它是结果框的子节点，
+   跟着 .km-outcome 的 outcomeSlam 一起弹入 —— **一个物体，一次动画**，
+   接缝在任何一帧都不会张开。
+   那圈 2px 白描边也去掉（`0 0 0 2px #fff`）：白边是"剪下来贴上去"
+   的语汇，压在这一格上就是玩家说的手绘感；改成和六格一致的墨色硬投影，
+   读起来是印刷标签，不是贴纸。 */
+.km-chip{position:absolute;top:-13px;left:-8px;z-index:3;
+  display:inline-flex;align-items:stretch;overflow:hidden;
+  border:2.5px solid var(--ink);border-radius:9px;
+  box-shadow:2px 2px 0 var(--ink);
+  pointer-events:none;white-space:nowrap}
+/* 13px：比原来的 10px 大 30%，四个字的「关键防守」在手机上也能一眼扫完。
+   字距给到 1px —— 汉字在 13px 这个尺寸上，紧排会糊成一团墨。 */
+.chip-k{display:flex;align-items:center;background:var(--ink);color:#fff;
+  font-size:13px;font-weight:900;letter-spacing:1px;line-height:1;
+  padding:4px 11px}
 @keyframes goalSlam{0%{opacity:0;transform:scale(.5) rotate(-3deg)}60%{transform:scale(1.12) rotate(1.5deg)}100%{opacity:1;transform:scale(1) rotate(0)}}
 /* v1201.6：闪光整组删除。
    旧版结果框有 .flash-goal / .flash-assist / .flash-save / .flash-conceded /
@@ -1155,19 +1304,22 @@ body{
    这样「铺垫 → 揭晓」的节奏和你自己的关键镜头完全一致 ——
    同一个球场上发生的事，表现力不该差一截。
 
-   这里只补三样 key 镜头没有的东西：
-     ① .bg-side  顶部一行小标签，说明这是队友还是对手在进攻
-     ② 结果配色：队友进球（青）/ 对手进球（红）/ 射失（中性）
-     ③ .bg-score 比分徽章（v1201.7 起为弹出的贴纸，v1201.9 移到左上角，不再占布局行）
+   v1201.17：删掉「队友进攻 / 对手进攻」那枚方向签。
+   玩家原话：「这个队友进攻和对手进攻其实可以去掉了，因为结果的颜色
+             可以很好区分，时间还是要居中」。
+   这枚签是 v1201.2 给「铺垫阶段还不能剧透」补的说明 —— 但铺垫文案本身
+   已经写明「对手在禁区弧顶起脚」「队友抢在防守球员之前顶到球」，
+   签只是把同一句话说第二遍；而结果框的底色（青=队友 / 红=对手 / 中性=射失）
+   才是真正干活的那一层。删掉之后背景镜头和关键镜头的版式完全一致：
+   分钟居中 → 铺垫 → 结果，也不再额外占一行高度。
+
+   仍然保留的差异只有两样：
+     ① 结果配色：队友进球（青）/ 对手进球（红）/ 射失（中性）
+     ② .km-chip 事件+比分胶囊（贴在框顶边，不占布局行）
 
    为什么射失用中性色而不是绿或红：
    它既不是好事也不是坏事，是比赛的底色。给颜色会让玩家误判
    局势（绿=赚了？红=亏了？），灰调才是「这次没成」的正确重量。 */
-.bg-side{display:inline-block;font-size:10px;font-weight:800;letter-spacing:2px;
-  padding:3px 10px;border-radius:20px;margin-top:8px;
-  border:2px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
-.bg-side.team{background:var(--grass-bg);color:var(--grass-dd)}
-.bg-side.opp{background:#ffe9e9;color:#8e1b12}
 
 /* 结果框：复用 .km-outcome 的弹入动画与边框，只覆盖底色。
    ------------------------------------------------------------
@@ -1177,7 +1329,7 @@ body{
    一个是「队友打进的」，两件完全不同的事长得像，就还是要读字。
 
    青色是这张表里唯一还没被占用的高频色，而它原本属于扑救 ——
-   扑救已退到极浅青（见上方 .km-outcome.save 的说明）。
+   扑救这一档已在 v1201.19 删除（无门将角色，引擎不产出 save 事件）。
    于是现在：饱和青 = 队友进球，浅青 = 扑救，同色相不同重量，不会混。 */
 .km-outcome.bg-scored{background:var(--cyan);color:var(--ink);
   animation:goalSlam .5s cubic-bezier(.2,1.6,.4,1) both}
@@ -1190,7 +1342,6 @@ body{
    v1201.8 之前失败还是橙时这一步是 47.9 —— 换紫之后距离更宽裕了。 */
 .km-outcome.bg-conceded{background:var(--comic-red-d);color:#fff;
   animation:outcomeSlam .4s cubic-bezier(.2,1.5,.4,1) both}
-.km-outcome.bg-conceded .event-badge{background:#fff;color:var(--comic-red-d)}
 /* 射失的字色用 --ink-2（#4a5060），不是 --muted（#6b7280）：
    --muted 配 --bg 底只有 4.48:1，刚好卡在 4.5 线下 0.02 —— 属于「测出来
    差一点点」的典型。加深到 --ink-2 是 7.47:1，稳过。
@@ -1198,106 +1349,11 @@ body{
 .km-outcome.bg-missed{background:var(--bg);color:var(--ink-2);animation:outcomeSlam .38s cubic-bezier(.2,1.5,.4,1) both;
   box-shadow:3px 3px 0 rgba(27,27,47,.25)}
 
-/* 比分：从结果框右上角「弹出来」的一枚独立徽章（v1201.7）
-   ------------------------------------------------------------
-   旧写法 flex-basis:100% 把比分强行挤到下一行，结果框变成两行：
-   上面一句 outcome 文案、下面一个大比分。问题有两个：
-     ① 结果框被撑高，整块镜头往下顶，玩家视线要重新找位置；
-     ② 文案本身是居中的，比分另起一行也居中，两块并排看不出主次，
-        读起来像「两段话」，而不是「一句话 + 一个数字」。
-
-   现在改成绝对定位的贴纸：钉在结果框左上角、向外压出一点，
-   文字回到单行（.km-outcome 本来就是 flex 单行居中）。
-   加粗描边 + 硬投影 + 略微旋转，让它看起来是「啪」一下贴上去的，
-   而不是排版里的一行。pointer-events:none 防止它挡掉点击。
-   z-index 抬到 3，压过结果框自身的边框与阴影。
-
-   v1201.9：从右上角移到左上角。
-   结果框里文案是居中的，比分原来钉在右上角，视线读完句子要往
-   右上方回跳一次；移到左侧后，它落在「读句子之前」的位置 ——
-   先看到比分，再看到发生了什么，顺序和真实观赛一致
-   （先瞥记分牌，再听解说）。旋转方向也随之改成正值，
-   让贴纸朝框内倾，不朝屏幕外飘。 */
-/* 比分：从结果框右上角斜贴出来的一枚徽章（v1201.11 回退+去遮蔽）
-   ------------------------------------------------------------
-   往复史：v1201.7 右上角斜贴 → v1201.9 左上角 → v1201.10 正中不倾斜
-           → v1201.11 回到右上角斜贴（玩家要求）。
-
-   玩家原话：「比赛中弹出的徽章还是用最初版斜着放到右边吧，
-             注意减少对文本的遮蔽。」
-
-   所以这一版 = 最初版的形态（右上角、外压、负角度旋转）
-              + 两处专门为「别遮字」做的处理：
-
-   ① 给结果框腾一个右侧槽位。
-      徽章宽度约 56px（"3 - 1" 三个字符 + 两侧 padding）。
-      只在挂了比分的框上加 .has-score，给它 padding-right:62px，
-      文字就被压进左侧 200px 的可用区，徽章永远不压在字上。
-      代价是文字中心点左移 —— 但在漫画里"文本框被贴纸顶到一边"
-      本来就是正常排版，而且这比盖住半句话好得多。
-      62px 的余量是按最长文案量的：12 个 15px 汉字 = 180px，
-      290px 的框减去左右 padding 24 和槽位 62，还剩 204px，放得下。
-
-   ② 徽章往外扔得更狠：top:-19px / right:-9px。
-      -19px 让它有一大半在框外（徽章总高约 33px），
-      只压住框顶边那条 2.5px 墨线 —— 那本来就不是阅读区。
-      外压 9px 也让它的投影落在框外，不会横穿文字。
-
-   为什么旋转用负角度（逆时针）：
-   贴纸钉在右上角、向右上角歪，视觉上像"从框外面甩进来"；
-   正角度会朝左倒，看上去像被框内的字挤歪了。
-   transform-origin 取 70% 120%（右下方外侧）—— 缩放时像用手指按住
-   贴在框边的那个角往外弹，而不是整体原地膨胀。 */
-.bg-score{position:absolute;top:-19px;right:-9px;z-index:3;
-  padding:5px 11px 6px;border-radius:12px;
-  font-size:21px;font-weight:900;letter-spacing:1px;line-height:1;
-  background:var(--ink);color:#fff;
-  border:2.5px solid var(--ink);
-  /* 描边描白：墨底压在金/青/绿/紫各种结果框上时，靠一圈细白边把它「剪」出来，
-     否则墨块和深色框（紫/红）会粘成一片。 */
-  box-shadow:0 0 0 2px #fff,3px 3px 0 rgba(27,27,47,.4);
-  transform-origin:70% 120%;
-  animation:scoreStamp .58s cubic-bezier(.2,1.8,.35,1) .1s both;
-  pointer-events:none;
-  font-variant-numeric:tabular-nums}
-/* 比分徽章统一用墨底白字，不跟随框底色：
-   它跨在框内外的交界处 —— 如果跟着框底色走（青底黑字/红底白字），
-   压在框外米色背景上的那一半就会失去对比。墨底在任何底色上都成立。 */
-.bg-score.gain,.bg-score.lost{color:#fff}
-/* 挂了比分的结果框：右侧留出徽章槽位（见上方注释 ①）。
-   用 .has-score 而不是直接改 .km-outcome，是因为射失、扑救、防守这些
-   不弹比分的框不需要空出这 68px —— 它们要的是满宽排版。
-
-   这里连 justify-content 也一起改：从居中改成靠左。
-   原因：只加 padding-right 的话，flex 的居中会把内容区的中心当作框中心，
-   而内容区已经被右侧槽位吃掉一块 —— 文字看起来会"整体往左歪 25px"，
-   但又不是真的左对齐，属于"看不出哪里不对，就是别扭"。
-   改成 flex-start 之后，文字是明确的左对齐，徽章明确占据右上角，
-   读起来是漫画分格的标准排法（文本框被贴纸顶到一边），不是排版事故。
-   68px 的余量按徽章实测宽度定：21px 的 "3 - 1" 约 39px + 左右内边距 22 + 边框 5
-   ≈ 66px，再留 2px 呼吸。 */
-.km-outcome.has-score{justify-content:flex-start;text-align:left;padding-right:68px}
-/* v1201.13：正文 span 自己带了 text-align:center，会盖掉上面容器的 left。
-   带徽章 + 两行时，居中会让第二行翘到徽章底下去 ——
-   必须把 span 也压回左对齐，两行的左边缘才对齐。 */
-.km-outcome.has-score>span:not(.event-badge){text-align:left}
-/* 徽章与两行文字并排时，徽章不该跟着第一行贴顶（flex 默认 stretch/start）。
-   给它 align-self:center，落在两行文字块的垂直中心 —— 视觉上像
-   「标签贴在文本框左侧中央」，这是漫画里标签的标准位置。 */
-
-/* 弹出的旋转节奏（最初版）：
-   0%   缩到 0.2 + 逆时针 22° —— 从"还没贴上去"的位置翻进来；
-   55%  过冲到 1.18 / -7°   —— 弹性；
-   78%  回落 0.96 / -2°      —— 一次小回弹；
-   100% 停在 1 / -4°         —— 最终是歪的，贴纸感就来自这 4°。
-   注意这里**不再有 translateX(-50%)** —— 定位从 left:50% 换回了 right 锚定，
-   倾斜 + 位移同时存在时，translateX 会让回弹轨迹向右飘。 */
-@keyframes scoreStamp{
-  0%{opacity:0;transform:scale(.2) rotate(-22deg)}
-  55%{opacity:1;transform:scale(1.18) rotate(-7deg)}
-  78%{transform:scale(.96) rotate(-2deg)}
-  100%{opacity:1;transform:scale(1) rotate(-4deg)}
-}
+/* v1201.19：比分不再有独立的右上角徽章。
+   它现在是 .km-chip 的右段（见上方），所以这一整段
+   「绝对定位 / right 锚定 / 68px 槽位 / 独立投影」的历史方案全部作废。
+   v1201.24：scoreStamp 关键帧也一并删除 —— 右段不再单独弹跳，
+   否则动画结束时会永久停在 rotate(-4deg)，把胶囊裂成两块。 */
 
 /* v1201.6：这一段（.flash-conceded / .flash-teammate + 两套关键帧）
    已删除，与上方 .flash-* 一起清空 —— 结果框不再有任何发光效果。 */
@@ -1432,107 +1488,70 @@ body{
 .confirm-btns{display:flex;gap:10px}
 .confirm-btns .btn{flex:1;margin:0;width:auto}
 
-/* ---- 训练过场动画（漫画风） ---- */
+/* ---- 训练过场动画：一周日历（v1201.21 回到网格版） ----
+   ------------------------------------------------------------
+   玩家原话：「因为比赛日不能大过容器，因此不可能直接放大到比赛日的大小，
+             那么你还是恢复成改为传送带之前的逻辑吧，然后把训练日的颜色
+             改为对应训练科目的颜色，休息日的颜色改为背景的米白色。
+             垂直居中，布局好看一点，别留大面积的空白」。
+
+   传送带被撤掉了：它把「一天的推进」演得很好，但收尾没法接缝 ——
+   比赛日那一格的最大边界就是带子的高度，放大到面板宽就已经被裁掉，
+   再放大只会变成一块没有边界的色块。与其硬凑一个假的过渡，
+   不如回到「一排日历逐格点亮」：它本来就够读，也没有过渡问题。
+
+   这一版在旧网格基础上做三件事：
+     · 颜色有了语义：训练日 = 当周科目的线色（技术青 / 精神橙 / 身体绿），
+       休息日 = 页面米白 --bg，比赛日 = 红。三种日子三种色相，不用读字；
+     · 去掉体能/成长两行摘要，面板高度只由标题 + 一排格子决定，
+       不再有 560px 里塞 100px 内容的大片空白；
+     · 格子用 aspect-ratio 撑成正方形、整排垂直居中，间距按容器均分。
+
+   为什么休息日用 --bg 而不是浅青：
+   玩家原话「休息日的颜色改为背景的米白色」。米白 = 这张纸的颜色，
+   语义上正好是"这天什么都不做，纸就空着"；而训练/比赛是往纸上盖章。
+   休息格靠 2.5px 墨边和投影保持形状，不会因为底色接近而消失。 */
 .train-cine{z-index:55}
-.tc-panel{position:relative;width:100%;max-width:420px;height:min(72vh,560px);
+.tc-panel{position:relative;width:100%;max-width:420px;height:auto;
   background:var(--paper);border:4px solid var(--ink);border-radius:20px;overflow:hidden;
   display:flex;flex-direction:column;box-shadow:8px 8px 0 rgba(0,0,0,.3);
   animation:panelSlam .4s cubic-bezier(.2,1.4,.4,1) both}
-.tc-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;
-  background:var(--pop);color:var(--ink);flex-shrink:0;border-bottom:3px solid var(--ink)}
+/* 标题栏用墨色而不是橙色：橙色顶栏和"精神"那档的琥珀色只差 ΔE 15，
+   同一屏里上下两块暖色互相糊；而橙色又是全局面板头的颜色，
+   留着会让这条过场看起来和别的面板一样"什么颜色都掺一点"。
+   墨色顶栏把彩色全部让给日历格子 —— 训练是哪条线，一眼就看那一排。 */
+.tc-head{display:flex;justify-content:space-between;align-items:center;padding:13px 18px;
+  background:var(--ink);color:#fff;flex-shrink:0;border-bottom:3px solid var(--ink)}
 .tc-head span:first-child{font-weight:900;font-size:14px;letter-spacing:1px}
-#tc-fit{font-size:11px;font-weight:800;display:inline-flex;align-items:center;gap:5px}
-#tc-fit b{font-size:13px}
-/* v1138：体能回到「71% → 52%」这种数值显示，但这块浅色衬底必须留着。
-   体能数字带三色提示（<50 红 / <70 橙 / 其余绿），而顶栏本身是橙色
-   （--pop #ff9f1c）—— 橙色数字压在橙底上等于没有提示，红色也会发闷。
-   衬底属于顶栏排版（给数字一个安静的底），不是给数值加装饰框。 */
-#tc-fit{background:var(--paper);color:var(--ink);padding:2px 10px;border-radius:20px}
-.tc-fit-note{font-size:11px;font-weight:800;opacity:.6;margin-left:6px;letter-spacing:0}
-.tc-body{flex:1;overflow-y:auto;padding:16px 18px 20px;background:var(--paper)}
-.tc-lines{display:flex;flex-direction:column;gap:10px}
-.tc-line{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:13px;
-  background:#fff;border:2.5px solid var(--ink);box-shadow:var(--hard-sh-sm);
-  animation:tcPop .35s cubic-bezier(.2,1.5,.4,1) both;transition:opacity .3s}
-.tc-line.done{opacity:.45}
-@keyframes tcPop{0%{opacity:0;transform:translateY(-14px) rotate(-2deg) scale(.9)}
-  100%{opacity:1;transform:translateY(0) rotate(0) scale(1)}}
-.tc-day{font-size:11px;font-weight:900;letter-spacing:1px;color:var(--grass-d);min-width:44px}
-.tc-text{flex:1;font-size:14px;font-weight:800;color:var(--ink);line-height:1.4}
-.tc-rest .tc-day{color:var(--cyan-d)}
-.tc-rest .tc-text{color:var(--ink-2)}
-.tc-match{border-color:var(--comic-red-d);background:var(--comic-red);color:#fff;
-  animation:goalSlam .45s cubic-bezier(.2,1.6,.4,1) both}
-.tc-match .tc-day{color:#fff}
-.tc-match .tc-text{color:#fff;font-weight:900}
-.tc-up{border-color:var(--pop-d);background:var(--sun)}
-.tc-up .tc-day{color:var(--pop-d)}
-.tc-up .tc-text{color:var(--ink)}
-.tc-ellipsis{display:inline-flex;gap:4px;align-items:center}
-.tc-ellipsis i{width:6px;height:6px;border-radius:50%;background:var(--grass);
-  border:1.5px solid var(--ink);animation:dotBounce 1s infinite}
-.tc-ellipsis i:nth-child(2){animation-delay:.15s}
-.tc-ellipsis i:nth-child(3){animation-delay:.3s}
-
-/* ---------- 训练日历（v1131）----------
-   一周 7 格（6 天 + 比赛日），一天一格。
-   v1136：删掉图标（原 ◆ ~ ★），三种日子只靠颜色区分 —— 训练橙 / 休息蓝绿 / 比赛红。
-   日历本来就是一层色块，读「哪几天是橙的」比读符号快；
-   而且符号一旦去掉，格子里只剩星期几，视觉噪音少一半。
-
-   v1201.9：配色改成美漫风。
-   原来的训练日是 #ffe0b8 —— 一块淡粉橙，属于「马卡龙」那一挂，
-   压在同样淡的休息色旁边，三者全是低饱和，整排日历读起来是
-   「三块差不多淡的色斑」，只能靠辨色名去分。
-   美漫的做法正好相反：**高饱和实色 + 同一支笔勾粗线 + 硬阴影**。
-   所以这里三件事一起做：
-     ① 训练日换成饱和橙 --pop（#ff9f1c）—— 出汗、用力，该是全周最重的一块
-     ② 三种日子统一用 3px 墨色描边（原来是各配各的深色描边）。
-        美漫里所有物体都是同一根黑笔勾出来的，描边一统一，色块就有了
-        「印刷品」的硬边，而不是网页渐层
-     ③ 字一律用墨色（比赛日反白）—— 黑字压在饱和色上才是漫画对话框的做法
-   休息日保留淡青：它是「什么都没发生」的一天，本来就该轻。
-   但描边同样归到墨色，这样它再淡也还是同一套线条里的一个格子。 */
-.tc-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;margin:4px 0 16px}
-.tc-day-cell{position:relative;aspect-ratio:1;border:3px solid var(--ink);border-radius:12px;
+/* 日历本体：7 等分、正方形、整排垂直居中 */
+.tc-body{display:flex;align-items:center;justify-content:center;padding:20px 18px 22px}
+.tc-cal{width:100%;display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+.tc-day-cell{position:relative;aspect-ratio:1;border:2.5px solid var(--ink);border-radius:12px;
   background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;
-  gap:3px;box-shadow:var(--hard-sh-sm);opacity:.25;transform:scale(.86);
-  transition:opacity .18s,transform .18s}
+  gap:2px;box-shadow:2px 2px 0 var(--ink);
+  opacity:.26;transform:scale(.86);
+  transition:opacity .2s,transform .2s,box-shadow .2s}
 .tc-day-cell.on{opacity:1;transform:scale(1)}
-/* 三种日子的颜色语言（v1135 定语义，v1201.9 提饱和度）：
-     训练 = 橙（出汗、用力）
-     休息 = 蓝绿（放松、恢复）
+/* 三种日子的颜色语言（v1135 定语义，v1201.21 按科目上色）：
+     训练 = 当周科目的线色（见下面三档 data-line）
+     休息 = 页面米白 --bg（纸本身）
      比赛 = 红（最高强度）
-   语义梯度不变：橙 < 青 < 红 的视觉重量递增，正好对上三天的强度。
-   v1201.9 之前训练是 #ffe0b8 淡橙，视觉重量反而最轻，与「最用力的一天」
-   矛盾；现在提到饱和 --pop，梯度才和语义一致。 */
-.tc-day-cell.training{background:var(--pop);border-color:var(--ink)}
-.tc-day-cell.resting{background:#c9eef0;border-color:var(--ink)}
-/* 比赛日用 --comic-red-d（#d63447）而不是 --comic-red（#ff4757）：
-   亮红上的白字只有 3.34:1，10px 的「比赛」两字会糊；深一档后 4.73:1。
-   与结果框「对手进球」用的是同一个压深逻辑 —— 同一个红，同一套理由。
-   顺带说：训练橙 8.22:1、休息淡青 13.64:1，格子里那点小字都够清楚。 */
-.tc-day-cell.matchday{background:var(--comic-red-d);border-color:var(--ink)}
-.tc-dc-label{font-size:10px;font-weight:900;letter-spacing:.5px;color:var(--ink);line-height:1}
+   训练三色的字色一律用墨 #1b1b2f：青 7.23 / 黄 10.72 / 绿 7.90，
+   全部过 AAA（10px 加粗属 small text，标准 4.5:1，7:1 即 AAA）。
+   比赛红用 --comic-red-d 而不是 --comic-red：亮红上的白字只有 3.34:1。 */
+.tc-day-cell.resting{background:var(--bg)}
+.tc-day-cell.training[data-line]{background:var(--ln)}
+.tc-day-cell.matchday{background:var(--comic-red-d)}
 .tc-day-cell.matchday .tc-dc-label{color:#fff}
-.tc-day-cell.matchday{animation:tcMatchPulse .5s cubic-bezier(.2,1.5,.4,1) both}
+.tc-dc-label{font-size:10px;font-weight:900;letter-spacing:.5px;color:var(--ink);line-height:1}
+/* 比赛日点亮时先"跳"一下：它是这一周的落点，也是下一屏的入口。
+   v1201.21：去掉旋转，只做缩放 —— 和玩家「无旋转」的要求一致。 */
+.tc-day-cell.matchday.on{animation:tcMatchPulse .5s cubic-bezier(.2,1.5,.4,1) both}
+@keyframes tcMatchPulse{
+  0%{transform:scale(.72)}
+  60%{transform:scale(1.14)}
+  100%{transform:scale(1)}}
 
-/* v1201.4：训练过场的「教练评价」区块已整体移除 —— 模板文案鸡肋，
-   且每多一段就多一次入场动画，把「练完→出战」拖得更长。 */
-@keyframes tcMatchPulse{0%{transform:scale(.7) rotate(-6deg)}60%{transform:scale(1.12) rotate(2deg)}100%{transform:scale(1) rotate(0)}}
-/* 成长摘要：一次性展示，不再逐条弹 */
-.tc-summary{opacity:0;transition:opacity .25s}
-.tc-summary.on{opacity:1}
-.tc-sum-row{display:flex;align-items:center;gap:10px;padding:9px 13px;border-radius:11px;
-  background:var(--sun);border:2.5px solid var(--pop-d);box-shadow:var(--hard-sh-sm);margin-bottom:8px}
-.tc-sum-row.fit{background:#fff;border-color:var(--ink)}
-.tc-sum-k{font-size:10px;font-weight:900;letter-spacing:.5px;color:var(--pop-d);min-width:36px}
-.tc-sum-row.fit .tc-sum-k{color:var(--ink-2)}
-.tc-sum-v{flex:1;font-size:13px;font-weight:800;color:var(--ink);line-height:1.35}
-.tc-sum-v b{color:var(--grass-d)}
-.tc-dot{width:8px;height:8px;border-radius:50%;background:#fff;
-  border:2px solid #fff;animation:dotBounce .8s infinite}
-.tc-scan{position:absolute;left:0;right:0;height:0;top:0;z-index:2;pointer-events:none}
 /* 底部主操作条 */
 #bottombar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;
   background:#fff;border-top:3px solid var(--ink);padding:10px 14px;display:flex;gap:8px;z-index:30}
@@ -1657,31 +1676,58 @@ body{
 /* 面板标题：倾斜贴纸感 */
 .panel-head{letter-spacing:2px}
 
+/* ---------- 比赛镜头的窄屏 / 矮屏压缩（v1201.17） ----------
+   玩家原话：「遇到队友进攻/对手进攻，行数多会导致出现滚动条」。
+
+   滚动条不是「内容太多」这么简单，它是两个约束叠出来的：
+     · 面板 max-height 取 82vh 与 100dvh-40 的较小值，body 是唯一的伸缩项；
+     · 竖屏时 panel 只有 420 宽，body 左右各 16px 内边距后，
+       结果框可用宽度只剩 ~310px —— 15px 正文放 21 字（315px）刚好放不下，
+       折一行 → 结果框长高 22px → 顶出滚动条。
+
+   所以分两档收：
+     ≤440px  正文 14px（21 字 = 294px，稳进 310px），铺垫 15px；
+     ≤660px高 分钟 46→36、结果框上下内边距各收 3px、徽章小一号。
+   两档都是「缩排版」，不动文案 —— 靠减字号换回一行/几像素，
+   比删句子可靠：句子长度以后还会变，版式余量不会。 */
+@media (max-width:440px){
+  .km-outcome{font-size:14px;padding:16px 11px 10px}
+  .km-narr{font-size:15px;line-height:1.55}
+}
+@media (max-height:660px){
+  .km-minute{font-size:36px}
+  .km-narr{margin:6px auto 0}
+  .km-outcome{margin-top:10px;padding:15px 12px 9px;min-height:48px}
+}
+
 /* ---------- 手机适配 ---------- */
 @media (max-width:420px){
   #topbar{padding:10px 12px 8px}
   .home-body{padding:10px 10px 84px}
   .tiles{gap:9px}
   /* v1201.10：--pad 必须跟着改 —— 脚注的负 margin 是拿它算的，
-     只改 padding 不改变量，暗带会横向溢出、贴不到卡片边。 */
-  .tile{border-width:2.5px;border-radius:16px;--pad:11px;padding:var(--pad) var(--pad) 9px}
-  .tile.t-half{padding:8px 11px 7px}
+     只改 padding 不改变量，暗带会横向溢出、贴不到卡片边。
+     v1201.17：底边距同样走 --pad-b 变量，窄屏收到 10px。 */
+  .tile{border-width:2.5px;border-radius:16px;--pad:11px;--pad-b:10px;
+    padding:var(--pad) var(--pad) var(--pad-b)}
+  .tile.t-half{--pad:11px;--pad-b:9px;padding:8px var(--pad) var(--pad-b)}
   /* v1201.15：标签回格内胶囊，窄屏只收字号与字距，不再需要贴角圆角。 */
   .t-name{font-size:11.5px;letter-spacing:.8px;padding:3px 10px;border-radius:7px}
-  .t-main{font-size:25px}
-  .t-main.small{font-size:15.5px}
-  .t-sub{font-size:10px}
-  .t-foot{font-size:9.5px}
+  .t-main{font-size:26px}
+  .t-main.small{font-size:16px}
+  .t-sub{font-size:10.5px}
+  .t-foot{font-size:10px}
   .t-line{font-size:11px}
   /* v1201.12：赛程格外面只剩「踢谁 + 难度」，所以缩窄屏不用再压缩两列队名，
      只需要把封面字（对手名）和名次各收一号。
      420px 屏：格宽 198 - padding 22 = 176px 内容区，
-     17px 的对手名一行能放 9 个汉字，7 字队名照样一次读完。 */
-  .tile.t-fixture .fx-opp{font-size:17px}
-  .tile.t-fixture .fx-ha{font-size:8.5px;padding:1.5px 5px}
-  .tile.t-fixture .fx-diff{font-size:10px}
-  .tile.t-league .t-main{font-size:26px}
-  .tile.t-league .lg-band{font-size:10px;letter-spacing:.3px}
+     19px 的对手名一行能放 9 个汉字，7 字队名照样一次读完。 */
+  .tile.t-fixture .fx-opp{font-size:19px}
+  .tile.t-fixture .fx-ha{font-size:10px}
+  .tile.t-fixture .fx-diff{font-size:10.5px;padding:4px 9px 4px 7px}
+  .tile.t-league .t-main{font-size:33px}
+  .tile.t-league .t-main small{font-size:13px}
+  .tile.t-league .lg-band{font-size:11px;letter-spacing:.3px}
   .home-hint{font-size:11px}
   #bottombar .btn{font-size:13px;padding:10px 6px}
   .btn.small{font-size:12px;padding:7px 11px}
@@ -1699,15 +1745,22 @@ body{
   .coach-say{font-size:12px}
   .scene-text{font-size:15px}
 }
+@media (max-width:400px){
+  /* 360 屏：左列 104 → 92，右侧说明区多出 12px；按钮字收半号仍放得下 */
+  .ht-pick{gap:10px}
+  .ht-list{width:92px;flex:0 0 92px}
+  .ht-btn{font-size:12.5px;padding:11px 4px}
+}
+
 @media (max-width:360px){
-  .t-main{font-size:22px}
+  .t-main{font-size:24px}
   .t-name{font-size:11px;letter-spacing:.6px;padding:2.5px 9px;border-radius:6px}
-  /* 360px：内容区只剩约 152px。16px 对手名一行放 9 个汉字，
+  /* 360px：内容区只剩约 152px。18px 对手名一行放 8 个汉字，
      7 字队名仍然不省略 —— 再往下就要跌破可读线了，所以止步于此。 */
-  .tile.t-fixture .fx-opp{font-size:16px}
-  .tile.t-fixture .fx-diff{font-size:9.5px}
-  .tile.t-league .t-main{font-size:23px}
-  .tile.t-league .lg-band{font-size:9.5px}
+  .tile.t-fixture .fx-opp{font-size:18px}
+  .tile.t-fixture .fx-diff{font-size:10px}
+  .tile.t-league .t-main{font-size:28px}
+  .tile.t-league .lg-band{font-size:10px}
   #bottombar .btn{font-size:12px;padding:9px 4px}
 }
 

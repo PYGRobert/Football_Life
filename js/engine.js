@@ -568,7 +568,7 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId){
     salary:25,
     marketValue:60,
     roleId:null, rolePrev:null,
-    idleWeeks:0,    seasonStats:{apps:0,goals:0,assists:0,keyPasses:0,tackles:0,ratings:[],motm:0,impact:0,impactAtk:0,impactOrg:0,impactDef:0},
+    idleWeeks:0,    seasonStats:{apps:0,minutes:0,goals:0,assists:0,keyPasses:0,tackles:0,ratings:[],motm:0,impact:0,impactAtk:0,impactOrg:0,impactDef:0},
     careerStats:{apps:0,goals:0,assists:0,cleanSheets:0,motm:0,ratings:[],seasons:0},
     trophies:[],
     achievements:{},
@@ -1538,7 +1538,7 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
             outcome=pick([
               '定位球被对方前点顶出了禁区。',
               '这脚球开得太靠近门将，直接被摘走。',
-              '你的传球意图被看穿，防守球员提前卡住了位置。']);
+              '你的传球意图被看穿，防守球员提前卡位。']);
           }
         }else{
         const convKeys=kind==='header'?['heading','jumping','composure']
@@ -1619,7 +1619,7 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
               '你的传球落点极佳，队友头球顶进！']);
           }else{
             keyPasses++; delta=rules.created||.12; highlight='good';
-            outcome='这脚球从两名后卫之间穿了过去，队友拿到就是单刀！';
+            outcome='球从两名后卫之间穿过，队友拿到就是单刀！';
           }
         }else{
           delta=rules.bad||0; highlight=delta<0?'bad':'good';
@@ -1653,7 +1653,7 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
           outcome=pick([
             '你一个变向摆脱了防守球员，把球带出包围圈。',
             '你护住皮球转身，甩开了贴在你身后的那个人。',
-            '球从防守球员两腿之间漏了过去，你继续向前推进。']); }
+            '球从防守球员两腿间漏过，你继续向前推进。']); }
         else{ delta=rules.bad||-.1; highlight='bad';
           outcome=pick([
             '球被对手从侧面捅走，这次进攻就此中断。',
@@ -1675,10 +1675,10 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
         delta=good?(rules.good||.06):(rules.bad||-.06);
         highlight=good?'good':'bad';
         outcome=good
-          ?pick(['你的跑动把一名后卫带走了，队友那边空了出来。',
+          ?pick(['你的跑动带走一名后卫，队友那边空了出来。',
                  '你突然前插，为持球的队友拉出了传球线路。',
                  '你在边路扯开宽度，球队的进攻有了出口。'])
-          :pick(['盯防的球员始终贴着你，你一整段跑动都没拿到球。',
+          :pick(['盯防的人始终贴着你，一整段跑动都没拿到球。',
                  '你伸手要球，但队友把球传去了另一边。',
                  '你跑出了空当，可传球慢了半拍，机会过去了。']);
       }else if(type==='defend'||type==='tackle'){
@@ -1688,7 +1688,7 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
           delta=keyDef?(rules.block||.22):(rules.good||.06);
           highlight=keyDef?'block':'good';
           outcome=keyDef
-            ?pick(['你抢先一步把球断了下来，对手的进攻就此终止！',
+            ?pick(['你抢先一步把球断下，对手的进攻就此终止！',
                    '你卡住位置，把球从对方脚下捅走！',
                    '你一次干净的铲断，皮球滚到队友脚下！'])
             :pick(['你贴上去干扰，对方的传球线路被压窄了。',
@@ -1696,7 +1696,7 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
                    '你封住了正面，对手被迫横传重新组织。']);
         }else{
           if(rnd()<clamp(0.22-(defEff-defLm)*0.02,0.08,0.35)){
-            score[1]++; concededPersonal++; delta=rules.concede||-.3;
+            score[1]++; concededPersonal++; delta=rules.concede||-.3; highlight='conceded';
             outcome=pick([
               '你被对手一步过掉，对方直接把球送进球门。',
               '你伸腿去拦却扑了个空，对手从容推射得分。',
@@ -1720,44 +1720,19 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
           :pick(['对方的重心压得更稳，你被顶开，球权易主。',
                  '这次争顶你起跳晚了，球被对手顶走。',
                  '你在对抗中失去平衡，皮球被对手抢了去。']);
-      }else if(type==='claim'){
-        if(good){ saves++; delta=rules.save||.1; highlight='save';
-          outcome=pick(['你在人群里高高跃起，双手把球稳稳摘下。',
-                        '你抢在所有人之前把球抱进怀里，进攻被终结。',
-                        '你判断准确，出击一步就把球摘了下来。']); }
-        else{
-          if(rnd()<0.28){ score[1]++; concededPersonal++; delta=rules.concede||-.25;
-            outcome=pick(['你出击到一半停下了脚步，对手抢在你身前把球顶进空门。',
-                          '你冲出了门线却没碰到球，对手轻松头球破门。']); }
-          else{ delta=rules.bad||-.2;
-            outcome=pick(['你出击扑了个空，好在后卫回收到门线上把球解围。',
-                          '你判断错了落点，球队门前一片混乱，最后被队友踢出边线。']); }
-        }
-      }else if(type==='command'){
-        delta=good?(rules.good||.06):(rules.bad||-.08);
-        highlight=good?'good':'bad';
-        outcome=good
-          ?pick(['你大声喊着把防线整体前移，对手的进攻撞在越位陷阱上。',
-                 '你指挥队友补位，对方的这次推进被化解在中场。',
-                 '你挥手让整条防线压上，对手只能把球回传。'])
-          :pick(['你的喊声没传到队友耳朵里，防线中间露出了空当。',
-                 '你示意队友上抢，但队友慢了半步，对手从缝隙里钻了进来。',
-                 '防线前后脱节，对手在你身后找到了空间。']);
-      }else if(type==='save'){
-        if(good){ saves++; delta=rules.save||.18; highlight='save';
-          outcome=pick(['你横身飞了出去，用手指把球捅出立柱！',
-                        '你判断准确，倒地一扑把球按在身下！',
-                        '你腾空而起，单掌把球托出横梁！']); }
-        else{
-          if(rnd()<clamp(0.30-(conversionProb(['reflexes','handling','positioning'])-0.12)*0.8,0.12,0.42)){
-            score[1]++; concededPersonal++; delta=rules.concede||-.3;
-            outcome=pick(['球从你手边窜了过去，你回头看着它撞进网窝。',
-                          '你扑到了方向，可这脚射门力量太大，还是进了。',
-                          '你倒地太早，对手把球挑过你头顶落入球门。']);
-          }else{ delta=rules.bad||-.18;
-            outcome=pick(['你的扑救脱手了，皮球在门线上滚，好在后卫一脚踢走。',
-                          '球从你手里滑了出去，门前的队友抢先把球解围。']); }
-        }
+      /* v1201.19：删掉 claim / save 两个分支。
+         ------------------------------------------------------------
+         玩家问：「现在已经没有门将角色了，检查一下这些扑救标签是给谁用的」。
+         查的结果：MATCH_EVENTS 里五个位置（前锋/边锋/中场/后卫/边后卫）
+         能产出的事件类型只有 pass / dribble / offball / shot / keypass /
+         cross / defend / tackle / duel / header / setpiece，
+         **没有任何事件会产出 type==='claim' 或 'save'** ——
+         这两个分支是「游戏曾经有门将」时期留下的死代码：
+         它们里面的文案（出击摘球、横身扑救、扑救脱手…）、
+         saves++ 计数、以及 UI 上的「扑救」徽标，永远不会被执行。
+         死代码比缺失更危险：它让「扑救」这个标签在样式中存在、
+         在徽标映射里存在，看起来像一条真规则。
+         所以整段删掉，UI 侧的 save 徽标/配色一并移除。 */
       }else if(type==='setpieceHeader'){
         /* 定位球抢点：good = 抢到点；随后掷头球转化 */
         if(good){
@@ -1769,7 +1744,7 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
           }else{
             delta=.10; highlight='good';
             outcome=pick(['你抢到了第一点，可惜头球顶偏，球滑出底线。',
-                          '你在空中把球顶向球门，可它擦着立柱飞了出去。']);
+                          '你在空中把球顶向球门，可它擦着立柱飞出。']);
           }
         }else{
           delta=rules.bad!=null?rules.bad:-.08; highlight='bad';
@@ -1989,6 +1964,9 @@ function recordMatch(m){
   const rt=isFinite(m.rating)?m.rating:6.0;
   m.rating=rt;
   G.seasonStats.apps++;
+  /* v1201.19：累加出场分钟，供「现状」格显示场均出场。
+     老存档没有 minutes 字段，用 ||0 兜底。 */
+  G.seasonStats.minutes=(G.seasonStats.minutes||0)+(m.minutes||0);
   G.seasonStats.goals+=m.goals;
   G.seasonStats.assists+=m.assists;
   G.seasonStats.keyPasses=(G.seasonStats.keyPasses||0)+(m.keyPasses||0);   /* 赛季打分用：策应贡献 */

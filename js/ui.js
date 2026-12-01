@@ -60,7 +60,12 @@ document.addEventListener('DOMContentLoaded',()=>{
   bindCoachUI();
   bindDemoteUI();
   $('#btn-match-close').onclick=()=>{
-    if(matchState && matchState.playing) skipMatchPlayback();
+    if(matchState && matchState.playing){
+      /* 半场选择阶段按钮显示「确认」：点它是交战术，不是跳过整场。
+         halfConfirm 只在这一屏存在，resolve 后立刻置空。 */
+      if(matchState.halfConfirm){ matchState.halfConfirm(); return; }
+      skipMatchPlayback();
+    }
     else closeMatchLayer();
   };
   refreshMenuButtons();
@@ -563,15 +568,12 @@ function doWeek(){
   if(!G.trainPlan){ openPanel('ov-train'); toast('先确认本周的训练安排'); return; }
 
   const p=G.trainPlan;
-  const module=findTrainModule(p.line,p.nature)||currentModule();
-  /* 先算好「训练前 → 训练后」的体能预览，过场动画要用 */
-  const peek=weekFitnessPreview(module,p.days);
   const res=doTraining(p.line,p.nature,p.days,p.picks||[]);
   if(!res.ok){ toast(res.msg); return; }
   /* 同步 UI 选择，保证过场里显示的模块名与玩家确认的一致 */
   trainLine=p.line; trainNature=p.nature;
   /* 逐日推进的训练过场，结束后自动进入比赛 */
-  playTrainingCinematic(p.days,[],{peek,autoMatch:true});
+  playTrainingCinematic(p.days,{autoMatch:true});
 }
 
 /* ---------- 比赛流程 ---------- */
@@ -1120,31 +1122,16 @@ function renderAll(){
 
 /* 主界面方格按可视高度收缩，保证整屏不出现纵向滚动。
 
-   v1201.9：格子从正方（aspect-ratio 1/1）压到 5/3 —— 高度只剩原来的 60%。
-   这里必须跟着改，否则两条约束会打架：
-     旧写死 max=(avail-10)/2，那是「两排正方形」的宽度上限；
-     现在一排只有 0.6 个宽那么高，同样的可用高度能塞下更宽的格子，
-     写死正方就等于自己把宽度卡住，60% 的高度省下来的空间全浪费。
-   现在按真实宽高比反算：width = height * (5/3)，两排各分一半高度。
-   另外 --tile-max 这个变量同时约束 .tile 和 .t-col，所以单位是「宽度」，名字没变。
+   v1201.17：卡片改回正方形（aspect-ratio 1/1）—— 用户要求「拉高卡片、变方形」。
+   一排三格、三排：每格可用高度 perRow=(avail-24)/3（3 排 + 两条 12px 行距）。
+   正方形下 width == height，所以 max 直接取 perRow，不再乘 5/3。
+   --tile-max 单位仍是「宽度」，同时约束 .tile 与 .t-col。
 
-   v1201.10：额外输出 --tile-h（半格的真实高度）。
-   赛程格当时是通栏的（grid-column:1/-1），它不能靠 aspect-ratio 定高 ——
-   aspect-ratio 是按**自身宽度**算的，通栏宽 362px 会算出 217px 高。
-   所以把半格解开后的真实高度算出来，赛程格直接 height:var(--tile-h)。
-
-   v1201.11：赛程格拆成「赛程 + 积分榜」两个半格，方格从 5 个变 6 个，
-   排列从「2 + 2 + 1（通栏）」变成「3 行 × 2 列」。
-   —— 所以这里的行数常量必须从 2 改成 3，否则算出来的 max 宽是
-   「两排高度反推的宽度」，三排就会溢出屏幕。
-   perRow 从 (avail-12)/2 改成 (avail-24)/3（3 排 + 2 条 12px 行间距）。
-
-   v1201.11 还删掉了 --tile-h 的输出。
-   它是 v1201.10 为「通栏赛程格需要显式高度」才加的 ——
-   通栏格不能用 aspect-ratio 定高（会按自身 362px 宽度算成 217px）。
-   现在赛程格回到标准半格，aspect-ratio:5/3 重新成立，
-   六格靠同一个 aspect-ratio 自动等高，这个变量没有使用者了。
-   留着它会有害：一个不生效的变量最容易让人以为"它在管高度"。 */
+   沿革（供后续排查）：
+   - v1201.9：格子从正方压到 5/3，fitTiles 改成 width = height*(5/3)。
+   - v1201.11：赛程格拆成「赛程 + 积分榜」两个半格，5 格变 6 格，
+     排列 3 行 × 2 列；行数常量 2→3，perRow=(avail-24)/3。
+   - v1201.10 曾输出 --tile-h（通栏赛程格用），v1201.11 赛程格回半格后删除。 */
 function fitTiles(){
   const tiles=$('.tiles'); if(!tiles) return;
   const r=tiles.getBoundingClientRect();
@@ -1152,7 +1139,7 @@ function fitTiles(){
   const reserve=88;
   const avail=window.innerHeight-r.top-reserve;
   const perRow=(avail-24)/3;               /* 三排 + 两条 12px 行间距 */
-  const max=Math.max(96,Math.floor(perRow*(5/3)));
+  const max=Math.max(96,Math.floor(perRow)); /* v1201.17 正方形：宽 == 高 */
   tiles.style.setProperty('--tile-max',max+'px');
 }
 window.addEventListener('resize',()=>{ if(G) fitTiles(); });
@@ -1220,15 +1207,25 @@ function renderTiles(){
   }else{
     $('#tile-role').textContent=appr.role;
     $('#tile-minutes').textContent=`预期上场 ${appr.expectMinutes} 分钟`;
-    /* 脚注改成「体能状态」—— 它是现状格里唯一"会变、且影响能不能上场"的量，
-       比名次更贴这一格的语义。（名次在积分榜格里。）
-       ⚠️ 必须走 fitPctOf(G)，不能直接读 G.fitness：
-       后者是体能的**绝对值**（0~fitMax(G)，fitMax 随体质成长而变大），
-       Math.round 后是 23 这样的原始值，当成百分比会显示成 "23%"——
-       而真实体能可能是 78%（见 js/engine.js:47 的 fitPctOf）。 */
-    const fitPct=fitPctOf(G);
-    const fitLab=fitPct<50?'体能告急':fitPct<70?'体能吃紧':'体能可用';
-    $('#tile-play-foot').innerHTML=`${fitLab} <span class="t-pill" style="color:${fitNumColor(fitPct)}">${fitPct}%</span>`;
+    /* 脚注改「赛季场均出场」（v1201.19）
+       ------------------------------------------------------------
+       玩家原话：「现状中下边的体能显示有些多余，因为显然训练下面的
+                 预期体能更有用，这里要么显示赛季场均出场时间，要么不显示」。
+       确实重复：训练格的脚注已经是「预期体能 86%」，那是下周的开场体能；
+       现状格再报一个当前体能，是同一个量在相邻两格里说两遍，
+       而且「当前体能」对"我现在踢得怎么样"这个问题没有回答力。
+
+       场均出场才是这一格该有的读数 —— 它讲的是"教练到底用不用我"，
+       和上面的定位（轮换球员）、预期上场时间构成一条完整的线：
+       定位 → 这周给多少分钟 → 赛季实际场均多少分钟。
+       分母用 apps（出场次数）而不是轮次数：替补登场 5 分钟的比赛
+       也要按一场算，否则赛季初的数字会虚高。 */
+    const st=G.seasonStats||{apps:0,minutes:0};
+    const apps=st.apps||0;
+    const avgMin=apps?Math.round((st.minutes||0)/apps):0;
+    $('#tile-play-foot').innerHTML = apps
+      ? `场均出场 <b>${avgMin}</b> 分钟`
+      : '本赛季还没有出场';
   }
 
   /* 数据方格：本赛季核心数据 */
@@ -1291,31 +1288,31 @@ function renderFixtureTile(){
     /* 赛季结束 / 退役：四个位置都写兜底文案。
        不整格清空 —— 那样格高会塌，和旁边五格对不齐。
 
-       主客胶囊这里有个坑：胶囊是"白底小块"，里面只放一个「—」
-       会变成一个空胶囊，看起来像元素坏了。所以直接把胶囊藏起来
-       （display:none），而不是往里面塞个破折号。 */
+       v1201.19：难度胶囊现在是实心底色块，兜底态不能再写
+       `--dot:transparent`（会变成一颗透明胶囊 + 白字，等于消失）。
+       所以整颗藏掉，底栏改写成一句灰色说明。 */
     oppEl.textContent=G.retired?'已退役':'赛季结束';
     if(haEl){
-      haEl.textContent='';
-      haEl.style.display='none';
+      haEl.textContent=G.retired?'运动员生涯已结束':'下赛季再来';
+      haEl.classList.remove('away');
+      haEl.style.display='';
     }
     if(rdEl) rdEl.textContent='—';
     if(diffEl){
-      /* v1201.15：色点 + 文字结构。色点是 ::before 画的，
-         底色走 --dot 变量；兜底态没有档位，色点藏掉只留文字。 */
-      diffEl.innerHTML='<span>无赛程</span>';
-      diffEl.style.setProperty('--dot','transparent');
+      diffEl.innerHTML='';
+      diffEl.style.display='none';
     }
     return;
   }
-  /* 有赛程时把胶囊恢复显示（它可能被上一轮藏过） */
+  /* 有赛程时把两处都恢复显示（可能被上一轮藏过） */
   if(haEl) haEl.style.display='';
+  if(diffEl) diffEl.style.display='';
 
-  /* 主/客：队名前面的小胶囊（v1201.16）。
-     v1201.16 玩家原话：「应该和队名放到同一行，然后主客场的配色要稳定，
-     现在紫色不明确，要么就红蓝，要么就白黑区分主客场」。
-     位置由 CSS 的 .fx-who 改 flex-direction:row 解决；
-     配色选红蓝：主场红 / 客场蓝，挂/摘 .away 类切换（颜色只写在 CSS）。 */
+  /* 主/客：底栏的**小色点 + 小字**（v1201.19 降级）。
+     玩家原话：「主客场应该放在下面，颜色用小点显示，难度放在球队名下面」。
+     v1201.17 曾是队名下面的胶囊 —— 那样主/客的分量压过了难度，反了。
+     现在它退回底栏：7px 色点（主场红 / 客场蓝）+ 10.5px 墨字，
+     JS 只管文字与 .away 类（颜色只写在 CSS）。 */
   if(haEl){
     haEl.textContent=fx.home?'主场':'客场';
     haEl.classList.toggle('away', !fx.home);
@@ -1324,11 +1321,9 @@ function renderFixtureTile(){
 
   if(rdEl) rdEl.textContent=`第 ${fx.round} 轮`;
   const d=fixtureDifficulty(fx);
-  /* v1201.15：难度签改成「色点 + 文字」（CSS 见 .fx-diff）。
-     三档红/橙/绿来自 fixtureDifficulty，写到元素的 --dot 变量上 ——
-     色点是 ::before 画的，底色走 var(--dot)；文字包在 span 里。
-     不再给整签写 background：白卡上难度色只占 9px 的点，
-     红标一多也不会把整行染红。 */
+  /* 难度胶囊（v1201.19 提级）：队名正下方的实心胶囊。
+     三档色来自 fixtureDifficulty，写到 --dot 上，CSS 用它当底色；
+     白字 + 墨描边 + 硬投影，是这一格唯一的彩色块。 */
   if(diffEl){
     diffEl.style.setProperty('--dot',d.color);
     diffEl.innerHTML=`<span>${d.label}</span>`;
@@ -1502,18 +1497,25 @@ function renderFixturePanel(){
       box.innerHTML=`<div class="fxn-done">${G.retired?'你已经退役了。':'本赛季联赛已全部结束。'}</div>`;
     }else{
       const d=fixtureDifficulty(fx);
-      /* v1201.16：难度签从「绝对定位的实色块」改成「色点 + 文字」。
-         实色块钉在右上角时会和 kicker 抢位置，旧版只好给 .fxn-main
-         加 padding-right:74px 给文字让路 —— 那是被形状逼出来的补丁。
-         改成行内小签后，那块补丁删掉了，队名可以用满整行宽度。
-         三档色写进 --dot，色点由 CSS ::before 画。 */
+      /* v1201.19：难度提级成「实心胶囊 + 三段刻度」，主客降成右上角小字。
+         玩家原话：「赛程里的重要性反了，玩家应该更关注对手的难度，
+                   而非主客场……包括点进去也是，这个赛程的页面设计现在有些粗糙」。
+         旧版队名前面挂一个实心主客胶囊，难度只有一个色点 ——
+         点进来第一眼看到的是"在哪踢"，而不是"这场难不难"。
+         现在顶部只有轮次 + 小号主客，队名独占一行，
+         下面是这一屏唯一的实心色块（难度胶囊）和一条三段刻度。 */
+      const lv=d.label==='强敌'?3:d.label==='弱旅'?1:2;
+      const meter=[1,2,3].map(i=>`<i class="${i<=lv?'on':''}"></i>`).join('');
       box.innerHTML=`
-        <div class="fxn-kicker">下一场 · 第 ${fx.round} 轮</div>
-        <div class="fxn-main">
-          <span class="fxn-ha${fx.home?'':' away'}">${fx.home?'主场':'客场'}</span>
-          <b class="fxn-opp">${fx.opp}</b>
+        <div class="fxn-top">
+          <span class="fxn-kicker">下一场 · 第 ${fx.round} 轮</span>
+          <span class="fxn-ha${fx.home?'':' away'}"><i></i>${fx.home?'主场':'客场'}</span>
         </div>
-        <div class="fxn-verdict" style="--dot:${d.color}">${d.label}</div>`;
+        <div class="fxn-opp">${fx.opp}</div>
+        <div class="fxn-diff" style="--dot:${d.color}">
+          <span class="fxn-pill">${d.label}</span>
+          <span class="fxn-meter">${meter}</span>
+        </div>`;
     }
   }
   renderFixtureDuel(fx);
@@ -1672,7 +1674,7 @@ function renderTrainUI(){
   const attrTxt=targets.map(k=>ATTR_LABEL[k]+plusStr).join('  ');
   /* v1138：回退成百分比数值，配色沿用「<50 红 / <70 橙 / 其余绿」 */
   $('#train-preview').innerHTML=
-    `<div class="tp-focus">${attrTxt}</div>
+    `<div class="tp-focus" data-line="${module.line}">${attrTxt}</div>
      <div class="tp-fit"><span class="tp-label">预计体能</span><b style="color:${fitNumColor(peek.afterPct)}">${peek.afterPct}%</b></div>`;
 
   const over=viewRound>=fixtures.length;
@@ -1940,7 +1942,7 @@ function renderData(){
        dom-line 保留 —— 它是配色（边框染色 + 标题加重），
        不显示任何数字，只是让吃饭线看起来更「亮」一点。 */
     return `
-    <div class="attr-group line-${ln}${dom}">
+    <div class="attr-group line-${ln}${dom}" data-line="${ln}">
       <h4><i class="lg-dot"></i>${g.name}
         <span class="lg-avg">${ATTR_KEYS_CN(g.keys)}</span></h4>
       <div class="attr-list">${g.keys.map(k=>`
@@ -2109,7 +2111,7 @@ function startMatchPlayback(m,fx,roundNo,ups,unl){
    ------------------------------------------------------------
    full     完整：过场(kickoff/scene) + 非关键(bg/sub/benchOn) + 关键(key)
    extended 加长：非关键 + 关键（去掉过场铺垫）
-   key      关键：只播关键镜头（进球/助攻/扑救/关键防守）+ 半场 + 终场
+   key      关键：只播关键镜头（进球/助攻/关键防守/失球）+ 半场 + 终场
    档位存在 G.camMode，跨存档保留；播放中切换立即生效。
 
    v1136 重要修正：档位只决定「播哪些镜头」，不再决定「每个镜头放多慢」。
@@ -2165,76 +2167,27 @@ function setCamMode(mode){
   if(G) G.camMode=mode;
   renderCamSwitch();
   saveGame();
-  /* 播放中切档：从「下一拍」续播，不重播当前这一拍。
+  /* 播放中切档：**只影响还没播的镜头，当前这一拍一定播完**（v1201.17）
      ------------------------------------------------------------
-     v1201.4 修正：旧实现从 matchState.beatIdx 续播 —— 那是「正在播的
-     这一拍」，于是切档瞬间当前镜头会被打断、然后从头再演一遍。
-     玩家的观感是「我改了设置，结果这段又放了一次」。
-     现在 +1 从下一拍开始：切档只影响后面还没播的内容，当前这一拍
-     让它自然播完（旧 token 失效后它会自行 return，不会再改画面）。
-     唯一例外：如果当前这一拍在新档位下本来就会被裁掉，
-     那就没必要等它播完，直接跳到下一拍。
+     玩家原话：「比赛过程中改变镜头会跳过当前的镜头。我需要播放完当前的
+               镜头之后，后面的镜头再改变」。
 
-     注意 beats 挂在 matchState.m 上（matchState 本身只有
-     m / fx / roundNo / ups / unl / playing），别写成 matchState.beats。 */
-  if(matchState && matchState.playing && matchState.m){
-    const beats=matchState.m.beats||[];
-    const keepNow=CAM_KEEP[mode]||CAM_KEEP.full;
-    const idx=clamp(matchState.beatIdx||0,0,Math.max(0,beats.length-1));
-    const cur=beats[idx];
-    const skipCurrent=!!(cur && keepNow.indexOf(beatKind(cur))<0);
-    const resume=idx+(skipCurrent?0:1);
-    /* 当前这一拍被新档位裁掉时，它携带的时间/比分/评分不能丢 ——
-       否则切到关键档后，比分牌会停在更早的状态，看起来像比分倒退。 */
-    if(skipCurrent){
-      setHud(
-        (typeof cur.minute==='number')?cur.minute:null,
-        cur.score||null,
-        (typeof cur.rating==='number')?cur.rating:null
-      );
-    }
-    matchToken++;                 /* 让旧的 await 立即失效 */
-    const t=matchToken;
-    resumeMatchBeats(t,resume);
-  }
-}
-/* 从指定下标续播（镜头切换专用）：不重播已经看过的镜头 */
-async function resumeMatchBeats(token,from){
-  if(!matchState) return;
-  matchState.playing=true;
-  $('#btn-match-close').textContent='跳过';
-  const m=matchState.m;
-  const beats=m.beats;
-  let i=clamp(from,0,beats.length);
-  let lastScore=[0,0], lastRating=(m.startRating||6.4), lastMin=0;
-  while(i<beats.length){
-    const b=beats[i];
-    if(token!==matchToken) return;
-    matchState.beatIdx=i;
-    const keep=CAM_KEEP[camMode()]||CAM_KEEP.full;
-    if(keep.indexOf(beatKind(b))<0){
-      if(typeof b.minute==='number') lastMin=b.minute;
-      if(b.score) lastScore=b.score;
-      if(typeof b.rating==='number') lastRating=b.rating;
-      i++;
-      continue;
-    }
-    try{
-      const jumped=await renderBeat(b,token,i,beats);
-      if(jumped==='switch-tempo'||jumped==='switch-cautious'){
-        const nb=matchState.m.beats;
-        i=nb.findIndex(x=>typeof x.minute==='number' && x.minute>45);
-        if(i<0) i=nb.length;
-        continue;
-      }
-    }catch(err){
-      console.warn('beat render failed',b,err);
-    }
-    if(token!==matchToken) return;
-    i++;
-  }
-  renderFinal(matchState.m);
-  finishPlayback();
+     旧实现（v1201.4）走的是「打断 + 续播」：
+       matchToken++  →  正在 await 的 renderBeat 下一次 token 检查立刻 return
+                     →  resumeMatchBeats(idx+1) 从下一拍重开循环
+     看起来「只影响后面」，实际观感是**当前镜头被当场掐断**：
+     进球那一下刚弹出结果框就被切走，球员名还没读完就跳下一拍。
+
+     真正需要做的事只有一件：**改 G.camMode**。
+     runMatchBeats 的循环每一拍都会重新读 `CAM_KEEP[camMode()]`，
+     所以新档位天然从「下一拍」开始生效，不需要另起一条播放链路，
+     也就不需要换 token —— 当前这一拍继续按原节奏演完。
+
+     代价：切到「关键」档时，正在播的过场镜头会多停留一两秒。
+     这是玩家明确选择的取舍：宁可多等这一下，也不要画面被切断。
+     顺带删掉 resumeMatchBeats（只有这里在调用，留着就是死代码），
+     以及为「换 token 会丢待推比分」而加的 hudScorePending 机制 ——
+     token 不再因切档而变，比分不会再被拦掉。 */
 }
 function renderCamSwitch(){
   const cur=camMode();
@@ -2260,16 +2213,20 @@ function setHud(minute,score,rating){
   if(rt && typeof rating==='number' && isFinite(rating)) rt.textContent=rating.toFixed(1);
 }
 
-/* 延迟推比分（v1201.10）
+/* 延迟推比分（v1201.10 引入，v1201.17 延到 1100ms）
    ------------------------------------------------------------
    用途：结果框里有比分徽章弹入时，HUD 记分牌要等徽章落定再变，
    否则「上面的数字先跳，下面的比分后弹」，进球失去揭晓感。
    （玩家原话：上边的比分比动画出来的早。）
 
-   ⚠️ 必须带 token 校验。这一拍是 async 的，玩家完全可能在这 700ms 内
+   ⚠️ 必须带 token 校验。这一拍是 async 的，玩家完全可能在这 1.1s 内
    点「跳过」或比赛结束 —— 那时 matchToken 已经换了，
    迟到的回调会把**上一场**的比分写到新一场的记分牌上。
-   这类 bug 只在快速点击时出现，肉眼极难复现，所以从一开始就拦掉。 */
+   这类 bug 只在快速点击时出现，肉眼极难复现，所以从一开始就拦掉。
+
+   v1201.17 删掉了 v1201.17 早期加的 hudScorePending 快照机制：
+   它是为「切镜头会换 token、待推比分被拦掉」准备的；现在切镜头
+   根本不换 token（见 setCamMode），这条备用链路就是死代码。 */
 function hudScoreAfter(score,ms){
   if(!score) return;
   const t=matchToken;
@@ -2358,10 +2315,22 @@ async function runMatchBeats(token){
       i++;
       continue;
     }
-    /* 补上被跳过时段的 HUD 状态：只在本拍没有自带比分时补，避免覆盖 */
+    /* 补上被跳过时段的 HUD 状态。
+       v1201.17：**只补分钟与评分，比分绝不能在这里推。**
+       b.score 是这一拍**已经算完**的新比分（引擎 push 前就 +1 了），
+       在 renderBeat 之前 setHud(b.minute, b.score) 就等于
+       「结果动画还没播，上面记分牌先跳」—— 玩家复测仍在报的正是这个。
+       v1201.10 修过渲染分支里的那条路，但这条「追赶」路径
+       绕过了 hudScoreAfter 的延迟，所以在镜头裁剪（加长/关键档）下
+       问题会原样复现。
+       比分一律交给 renderBeat：进球走 hudScoreAfter(1100) 等徽章落定，
+       非进球的拍子比分本来就没变，不需要推。
+       另外：会改比分的拍子（key / bgGoal / halftime / fulltime）
+       在三档镜头里都永不裁剪，所以跳过的拍子永远不携带比分变化 ——
+       这里不推比分不会丢状态。 */
     if(b.type==='key' && lastMin && !b.__hudCaught){
       b.__hudCaught=true;
-      setHud(b.minute,b.score||lastScore,(typeof b.rating==='number')?b.rating:lastRating);
+      setHud(b.minute,null,(typeof b.rating==='number')?b.rating:lastRating);
     }
     try{
       const jumped=await renderBeat(b,token,i,beats);
@@ -2403,7 +2372,7 @@ async function renderBeat(b,token,idx,beats){
       <div class="waiting"><i></i><i></i><i></i></div>
     </div>`);
     setHud(0,[0,0],matchState.m.startRating||6.0);
-    await wait(750);
+    await wait(640);
   } else if(b.type==='benchOn'){
     setHud(b.minute,[0,0],matchState.m.startRating||6.4);
     stage(`<div class="stage center">
@@ -2412,10 +2381,10 @@ async function renderBeat(b,token,idx,beats){
       <div class="waiting"><i></i><i></i><i></i></div>
     </div>`);
     /* 进球要有「回神」的时间：比分变化先落地，再继续下一分钟 */
-    await wait(700);
+    await wait(600);
     if(token!==matchToken) return;
     setHud(b.minute,b.score,(typeof b.rating==='number')?b.rating:null);
-    await wait(900);
+    await wait(780);
   } else if(b.type==='scene'){
     /* 非关键时刻不报时间：文字逐字错峰波动，代替一块静止的文本。
        v1136：时长按字数给，不再按档位给。一屏 20 个字和 40 个字
@@ -2425,7 +2394,7 @@ async function renderBeat(b,token,idx,beats){
     stage(`<div class="stage center scene-stage">
       <div class="scene-text">${b.text}</div>
     </div>`);
-    await wait(900+clamp(textLen(b.text)*55,0,700));
+    await wait(760+clamp(textLen(b.text)*47,0,600));
   } else if(b.type==='halftime'){
     setHud(45,b.score,null);
     /* 半场战术（v1135 改版）
@@ -2437,6 +2406,10 @@ async function renderBeat(b,token,idx,beats){
           这种一把尺子的定性表达：玩家做的是战术选择，不是解方程
        ③ 选完也不再给「比常规多 2 次」的对比卡，只留教练一句话
        半场解锁条件保持原样（只有核心球员能改战术）。 */
+    /* v1201.19：半场镜头整体放缓 —— 玩家要求「半场的延时稍长一点」。
+       这里的 900/1500 是「半场只有一句话」时代的节奏，
+       现在半场有比分徽标 + 标题 + 三个选项 + 每个选项两行注解，
+       读完再点的时间明显更长，停顿跟着加。 */
     /* 半场改战术的解锁条件：核心球员。
        v1135：按玩家要求保持「只有核心球员能解锁」不变。
        判定用 G.roleId（球队给你的定位），这是唯一权威来源 ——
@@ -2452,48 +2425,64 @@ async function renderBeat(b,token,idx,beats){
         <div class="half-badge">半场 ${b.score[0]}-${b.score[1]}</div>
         <div class="ht-coach-line">中场休息，你听着教练布置，没有说话的位置。</div>
       </div>`);
-      await wait(900);
+      await wait(1100);
       if(token!==matchToken) return;
       return;
     }
+    /* 半场战术选择（v1201.26）：左三键 + 右共用说明区。
+       玩家原话：「去掉上下三角与原点，加快节奏用红色按钮，保持现状用绿色，
+                 保持耐心用蓝色，布局改成类似开始界面的左边三个按钮，
+                 右边共用同一个解释区，并且此时把下面的跳过改为'确认'」。
+       旧版一列三张横幅，每张前面一枚 ▲/●/▼，三张各写一遍三项标记；
+       现在颜色承担语义（红=冒险 / 绿=维持 / 蓝=收着踢），
+       说明区只开一块，点谁换谁。 */
+    const TACTICS={
+      tempo:{name:'加快节奏',lead:'压上去打对攻',
+        body:'阵线整体前压，进攻镜头更多，但成功率下降、体能掉得最快。',
+        marks:[['镜头','+','up'],['成功率','−','down'],['体能','−−','down2']]},
+      normal:{name:'保持现状',lead:'照上半场继续',
+        body:'不改站位与节奏，镜头、成功率、体能都维持上半场的水平。',
+        marks:[['镜头','=','flat'],['成功率','=','flat'],['体能','=','flat']]},
+      cautious:{name:'保持耐心',lead:'收着踢，等对手露出破绽',
+        body:'回收阵线、减少冒险传球。镜头会变少，但成功率和体能更稳。',
+        marks:[['镜头','−','down'],['成功率','+','up'],['体能','+','up']]}
+    };
     stage(`<div class="stage center ht-stage">
       <div class="half-badge">半场 ${b.score[0]}-${b.score[1]}</div>
       <div class="ht-title">下半场怎么踢？<span class="ht-sub">你是核心球员，这一嗓子由你喊</span></div>
-      <div class="ht-opts">
-        <button class="ht-opt ht-hot" data-tac="tempo">
-          <span class="ht-ico">▲</span>
-          <span class="ht-main">
-            <b>加快节奏</b>
-            <em>压上去打对攻</em>
-            <span class="ht-marks"><span>镜头 <b class="up">+</b></span><span>成功率 <b class="down">−</b></span><span>体能 <b class="down2">−−</b></span></span>
-          </span>
-        </button>
-        <button class="ht-opt ht-mid" data-tac="normal">
-          <span class="ht-ico">●</span>
-          <span class="ht-main">
-            <b>保持现状</b>
-            <em>照上半场继续</em>
-            <span class="ht-marks"><span>镜头 <b class="flat">=</b></span><span>成功率 <b class="flat">=</b></span><span>体能 <b class="flat">=</b></span></span>
-          </span>
-        </button>
-        <button class="ht-opt ht-cool" data-tac="cautious">
-          <span class="ht-ico">▼</span>
-          <span class="ht-main">
-            <b>保持耐心</b>
-            <em>收着踢，等对手露出破绽</em>
-            <span class="ht-marks"><span>镜头 <b class="down">−</b></span><span>成功率 <b class="up">+</b></span><span>体能 <b class="up">+</b></span></span>
-          </span>
-        </button>
+      <div class="ht-pick">
+        <div class="ht-list">
+          <button class="ht-btn" data-tac="tempo">加快节奏</button>
+          <button class="ht-btn" data-tac="normal">保持现状</button>
+          <button class="ht-btn" data-tac="cautious">保持耐心</button>
+        </div>
+        <div class="ht-desc" id="ht-desc"></div>
       </div>
     </div>`);
+    let pick='normal';
+    const desc=$('#ht-desc');
+    const tacBtns=$$('.ht-btn');
+    const setPick=id=>{
+      pick=id;
+      tacBtns.forEach(btn=>btn.classList.toggle('active',btn.dataset.tac===id));
+      const t=TACTICS[id];
+      desc.innerHTML=`<h4>${t.name}</h4>`
+        +`<p class="ht-lead">${t.lead}</p>`
+        +`<p class="ht-body">${t.body}</p>`
+        +`<span class="ht-marks">${t.marks.map(([k,v,c])=>
+            `<span>${k} <b class="${c}">${v}</b></span>`).join('')}</span>`;
+    };
+    tacBtns.forEach(btn=>{ btn.onclick=()=>setPick(btn.dataset.tac); });
+    setPick('normal');
+    /* 这一屏没有「跳过」可选 —— 下方的按钮变成「确认」，
+       点它才把选择交出去（默认停在保持现状，一路确认也不会误改战术）。 */
+    $('#btn-match-close').textContent='确认';
     const chosen=await new Promise(res=>{
-      $$('.ht-opt').forEach(btn=>{
-        btn.onclick=()=>{
-          $$('.ht-opt').forEach(x=>x.classList.remove('picked'));
-          btn.classList.add('picked');
-          setTimeout(()=>res(btn.dataset.tac),180);
-        };
-      });
+      matchState.halfConfirm=()=>{
+        matchState.halfConfirm=null;
+        $('#btn-match-close').textContent='跳过';
+        res(pick);
+      };
     });
     matchState.tactic=chosen;
     /* 引擎仍按原来的三档参数跑，只是不再把这些数字摊给玩家看 */
@@ -2511,7 +2500,11 @@ async function renderBeat(b,token,idx,beats){
       <div class="half-badge">下半场 · ${info.name}</div>
       <div class="ht-coach-line">${coachLine}</div>
     </div>`);
-    await wait(1500);
+    /* v1201.19：半场停顿加长（玩家原话「比赛半场的延时也稍长一点」）。
+       1.5s 只够读一遍「下半场 · 加快节奏」+ 教练的那句话，
+       而这两行是半场唯一的叙事。v1201.26 整体提速后收到 1.6s：
+       这一屏是"确认之后"的转场，不是需要细读的战术页。 */
+    await wait(1600);
     /* 切换到对应的下半场版本（评分/比分/事件全套） */
     if(chosen==='tempo' && matchState.m.altTempo){
       matchState.m=matchState.m.altTempo;
@@ -2526,7 +2519,7 @@ async function renderBeat(b,token,idx,beats){
       <div class="km-minute ev-minute">${b.minute}'</div>
       <div class="scene-text warn-text">${b.text}</div>
     </div>`);
-    await wait(1500);
+    await wait(1250);
   } else if(b.type==='bg'){
     /* 背景进攻（队友 / 对手）：v1201.2 改成和关键镜头同一套两段式。
        ------------------------------------------------------------
@@ -2547,22 +2540,22 @@ async function renderBeat(b,token,idx,beats){
              对手进球 → 红色，站在「被打进」的立场
        比分片只在进球时出现（射失没有比分可变），避免比分牌反复抖动。 */
     const isGoal=!b.near;
-    const side=b.side===1?'opp':'team';            /* 对手 / 我方 */
-    const openMs=1000+clamp(textLen(b.narrative)*45,0,500);
+    const openMs=860+clamp(textLen(b.narrative)*38,0,420);
     /* v1201.13：停留时长跟着文案长度走，不再是一个固定值。
        旧值 1900 / 1400 是按「结果框只有一行、每句 12~14 字」配的。
        文案放宽到两行之后，最长的一句有 23 个汉字，1900ms 只够扫两眼 ——
        而玩家的阅读节奏差异很大，固定值无论取多少都会有人嫌快或嫌慢。
        这里按字数递推：基础时长 + 每多一个字加一点，
        并给一个上限，避免极长的句子把比赛节奏拖垮。
-         进球：1500 + 字数×40，封顶 2600（进球值得多停）
-         其余：1150 + 字数×40，封顶 2100
-       23 字的结果句 → 进球 2420ms / 其余 2070ms，两行文字读得完。
-       短句（13 字）→ 2020 / 1670，比旧值略长一点点，不拖。 */
+         进球：1280 + 字数×34，封顶 2300（进球值得多停）
+         其余： 980 + 字数×34，封顶 1850
+       v1201.26 整体再收 15%（玩家原话「镜头之间的延时降低一点」）：
+       23 字的结果句 → 进球 2062ms / 其余 1762ms，两行仍读得完；
+       短句（13 字）→ 1722 / 1422，比原来快 300ms 左右。 */
     const ocLen=textLen(b.outcome||'');
     const resultMs=isGoal
-      ?Math.min(2600,1500+ocLen*40)
-      :Math.min(2100,1150+ocLen*40);
+      ?Math.min(2300,1280+ocLen*34)
+      :Math.min(1850,980+ocLen*34);
 
     /* v1201.3 时序修正：第 1 段（铺垫）绝不能推新比分。
        旧实现在 stage() 之前就 setHud(b.minute, b.score) ——
@@ -2575,12 +2568,19 @@ async function renderBeat(b,token,idx,beats){
        v1201.4 修正：旧实现写的是 isGoal?'危险…':'看看这脚…'，
        于是「队友进球」这一拍显示「危险…」—— 队友进球对我方是好事，
        说危险完全反了。现在只分立场：对手进攻才是危险，队友进攻是机会。 */
+    /* v1201.17：删掉「队友进攻 / 对手进攻」那枚方向签，分钟回到居中。
+       玩家原话：「这个队友进攻和对手进攻其实可以去掉了，因为结果的颜色
+                 可以很好区分，时间还是要居中」。
+       这枚签是 v1201.2 补的「铺垫阶段不剧透」说明，但铺垫文案本身已经
+       写了是谁在进攻，签只是复述；真正区分双方的是结果框底色
+       （青=队友 / 红=对手 / 中性=射失）。删掉之后背景镜头与关键镜头
+       版式完全一致，也顺带把这一拍的高度又降下来 ——
+       之前「行数多就出滚动条」的根源正是它多占的那一行。 */
     const waitText=b.side===1?'危险…':'机会来了…';
     setHud(b.minute,null,(typeof b.rating==='number')?b.rating:null);
     stage(`<div class="stage key-stage">
       <div class="key-moment" id="km">
         <div class="km-minute">${b.minute}'</div>
-        <div class="bg-side ${side}">${b.side===1?'对手进攻':'队友进攻'}</div>
         <div class="km-narr">${b.narrative}</div>
         <div class="km-waiting"><span class="waiting"><i></i><i></i><i></i></span><span>${waitText}</span></div>
         <div class="km-outcome-slot"></div>
@@ -2602,14 +2602,19 @@ async function renderBeat(b,token,idx,beats){
     const cls=isGoal?(b.side===1?'bg-conceded':'bg-scored'):'bg-missed';
     const badge=isGoal?(b.side===1?'失球':'队友进球'):'';
     if(slot){
-      /* v1201.11：挂了比分徽章的框要额外加 .has-score ——
-         它给结果框右侧留 62px 的槽位（CSS .km-outcome.has-score），
-         徽章钉在右上角时才不会压在最后几个字上。
-         玩家原话：「注意减少对文本的遮蔽。」 */
-      slot.innerHTML=`<div class="km-outcome ${cls}${isGoal?' has-score':''}">`
-        +(badge?`<span class="event-badge">${badge}</span>`:'')
+      /* 胶囊只装事件名（v1201.25）。
+         玩家原话：「胶囊里的比分太小了，且不必要（上面已经有记分牌了），
+                   去掉比分，但是把胶囊的标签字放大一点」。
+         旧版一颗胶囊两段：左段事件名、右段比分。比分在这里是第三种重复
+         （顶部记分牌 + 结果框底色已经说清楚了），而且 15px 的数字
+         压在 10px 的标签旁边，主次正好反了。删掉之后标签升到 13px，
+         胶囊也短了一截，不再横着占掉半个框顶。 */
+      const hasChip=!!badge;
+      slot.innerHTML=`<div class="km-outcome ${cls}${hasChip?'':' no-chip'}">`
+        +(hasChip
+          ? `<span class="km-chip"><span class="chip-k">${badge}</span></span>`
+          : '')
         +`<span>${b.outcome}</span>`
-        +(isGoal?`<div class="bg-score ${b.side===1?'lost':'gain'}">${b.score[0]} - ${b.score[1]}</div>`:'')
         +`</div>`;
     }
     /* v1201.6：不再挂任何闪光类。
@@ -2623,28 +2628,38 @@ async function renderBeat(b,token,idx,beats){
        旧实现是「插完 HTML 立刻 setHud」，徽章虽然带着 680ms 的入场动画
        （.58s + .1s 延迟），但上面的比分是当帧就变的 ——
        于是观感是「数字先跳，徽章后弹」，揭晓感被拆成两拍。
-       现在把比分单独延后到徽章基本落定（徽章在 100% 帧停稳约 680ms，
-       这里取 700ms），分钟数/评分仍即时更新 —— 那两项不是这段动画的主角，
-       跟着等只会让整块镜头僵住。 */
+       现在把比分单独延后到徽章基本落定，分钟数/评分仍即时更新 ——
+       那两项不是这段动画的主角，跟着等只会让整块镜头僵住。
+
+       v1201.17 把 700ms 提到 1100ms（玩家复测：「实测依旧有类似问题」）。
+       700 只比徽章标称总时长 680ms 多 20ms —— 而 CSS 动画的起跑点是
+       「插入后第一次渲染机会」，主线程忙时会比 setTimeout 的时钟晚
+       几十毫秒起跑，20ms 的余量根本挡不住，徽章还在弹、回调已经到了，
+       问题原样复现。
+       1100ms 留出 ~420ms 容错：动画哪怕晚起跑半帧到一帧也追不上；
+       同时仍短于结果框最短停留 1500ms，比分在结果框还在屏上时就跳完，
+       读起来还是「徽章落定 → 记分牌确认」同一拍，不会拖到下一个镜头。 */
     setHud(b.minute,null,(typeof b.rating==='number')?b.rating:null);
-    if(isGoal) hudScoreAfter(b.score,700);
+    if(isGoal) hudScoreAfter(b.score,1100);
     await wait(resultMs);
   } else if(b.type==='key'){
     setHud(b.minute,null,null);
-    /* 关键镜头：铺垫 900ms、结果进球 1900ms / 其余 1500ms。
-       v1136：这三个数是固定值，不再随档位缩放。
+    /* 关键镜头：铺垫 780ms；结果停留按字数给（见 tGoal）。
+       v1201.26 把整场节奏加快约 15% —— 玩家原话「镜头之间的延时降低一点」。
+       v1136：这几个数是固定值，不随档位缩放。
        旧版 key 档把铺垫砍到 420ms、结果砍到 950ms —— 那不是在「省镜头」，
        是在加速播放，读文字的人根本跟不上。档位要省时间就少播几拍，
        不该让留下的每一拍都变得仓促。 */
-    const tOpen=900;
+    const tOpen=780;
     /* v1201.13：结果停留时长也跟文案字数走（和 bg 分支同一套口径）。
        旧值是 1900 / 1500 的固定数，是按「一行、12~14 字」配的；
+       v1201.26 的系数收紧到 1280+34n / 980+34n，比上一版快 15%；
        文案放宽到两行之后最长的一句有 23 字，固定值读不完。
        goal/assist 多留一点（进球与助攻是本场的高光）。 */
     const kcLen=textLen(b.outcome||'');
     const tGoal=(b.highlight==='goal'||b.highlight==='assist')
-      ?Math.min(2600,1500+kcLen*40)
-      :Math.min(2100,1150+kcLen*40);
+      ?Math.min(2300,1280+kcLen*34)
+      :Math.min(1850,980+kcLen*34);
     stage(`<div class="stage key-stage">
       <div class="key-moment" id="km">
         <div class="km-minute">${b.minute}'</div>
@@ -2659,40 +2674,56 @@ async function renderBeat(b,token,idx,beats){
     const km=$('#km');
     const waitRow=km && km.querySelector('.km-waiting');
     if(waitRow) waitRow.remove();
-    const cls=b.highlight==='goal'?'goal':b.highlight==='assist'?'assist':b.highlight==='save'?'save':b.highlight==='block'?'block':b.highlight==='bad'?'bad':'good';
+    /* v1201.19：补上 conceded（自己的失误导致失球）。
+       引擎里「防守被过」这条会真的丢球（后卫/边后卫/中场的 defend），
+       但以前没有设 highlight，UI 落进 'good' 默认分支 ——
+       绿框 + 没有徽标 + 比分即时跳，而文案写着「对手攻入一球」。
+       这是「表述和画面对不上」最严重的一处，现在给了独立语义。 */
+    const cls=b.highlight==='goal'?'goal':b.highlight==='assist'?'assist'
+      :b.highlight==='block'?'block'
+      :b.highlight==='conceded'?'bg-conceded'
+      :b.highlight==='bad'?'bad':'good';
     /* v1201.6：bad 补上徽标「失误」。
        它原来是空字符串 —— 因为旧版 bad 是实心红，红本身就在喊「出事了」，
        不需要额外标签。现在 bad 变成橙色，橙是「警示」而不是「灾祸」，
        同一屏里还有真正的红色（对手进球），不就着标签说明，
        玩家会以为橙框也是某种失球。 */
-    const badge=b.highlight==='goal'?'进球':b.highlight==='assist'?'助攻':b.highlight==='save'?'扑救':b.highlight==='block'?'关键防守':b.highlight==='bad'?'失误':'';
+    const badge=b.highlight==='goal'?'进球':b.highlight==='assist'?'助攻'
+      :b.highlight==='block'?'关键防守'
+      :b.highlight==='conceded'?'失球'
+      :b.highlight==='bad'?'失误':'';
     const slot=km && km.querySelector('.km-outcome-slot');
-    /* v1201.10：自己进球 / 助攻也弹比分徽章。
-       玩家原话：「这个比分弹出的动画没有适配自己的进球与助攻」。
-       旧实现只有背景进攻（bg）分支插 .bg-score —— 也就是说，
-       **别人的进球有比分弹出，自己的进球没有**，恰恰是最该有存在感的
-       那一下是空的。而自己进球/助攻正是 score[0] 变化的那一拍
-       （engine 里 goals/assists 都跟着 score[0]++），不弹反而更奇怪。
-       只给 goal / assist 两个分支挂：扑救、关键防守、失误都不改比分，
-       在这些事件上弹一个不动的数字，是在骗玩家"刚刚进球了"。 */
-    const scoreUp=(b.highlight==='goal'||b.highlight==='assist');
+    /* scoreUp 的来龙去脉（v1201.10 引入，v1201.25 收窄职责）
+       ------------------------------------------------------------
+       最初它是「这一拍要不要弹比分徽章」的开关：自己进球/助攻也弹，
+       因为旧实现只有背景进攻会弹，最该有存在感的一拍反而是空的。
+       胶囊去掉比分之后（v1201.25），它只剩一个用途：
+       **告诉 HUD「这一拍比分变了，要等结果动画落定再推记分牌」**。
+       关键防守、失误不改比分，所以不在此列。 */
+    const scoreUp=(b.highlight==='goal'||b.highlight==='assist'||b.highlight==='conceded');
     if(slot){
-      slot.innerHTML=`<div class="km-outcome ${cls}${scoreUp?' has-score':''}">`
-        +(badge?`<span class="event-badge">${badge}</span>`:'')
+      /* v1201.25：胶囊里只留事件名，比分交给上面的记分牌。 */
+      const hasChip=!!badge;
+      slot.innerHTML=`<div class="km-outcome ${cls}${hasChip?'':' no-chip'}">`
+        +((hasChip)
+          ? `<span class="km-chip"><span class="chip-k">${badge}</span></span>`
+          : '')
         +`<span>${b.outcome}</span>`
-        +(scoreUp?`<div class="bg-score gain">${b.score[0]} - ${b.score[1]}</div>`:'')
         +`</div>`;
     }
-    /* v1201.6：自己进球的 .flash-goal / 助攻 .flash-assist / 扑救 .flash-save
+    /* v1201.6：自己进球的 .flash-goal / 助攻 .flash-assist / 扑救（已随门将移除）
        也一并取消。四个事件现在各有专属底色（金 / 绿 / 浅青），
        底色本身就是最强的辨识信号，不需要再来一次发光强调。
        —— 而且旧版这边闪金、队友进球那边也闪金（同级），
        恰好是玩家最初抱怨「都发金光，分不清」的来源之一。 */
     /* v1201.10：同上一条 —— 有比分徽章的分支，HUD 比分等徽章弹完再改。
-       没有徽章的分支（射失/扑救/失误）不存在"谁先谁后"，即时更新即可。 */
+       没有徽章的分支（射失/扑救/失误）不存在"谁先谁后"，即时更新即可。
+       v1201.17：700 → 1100，理由同 bg 分支 —— 700 只比徽章标称 680ms
+       多 20ms，动画起跑晚几十毫秒就会被回调反超，玩家实测仍能撞见
+       「记分牌先跳」。1100 留足容错，且仍 < tGoal 最短 1500ms。 */
     if(scoreUp){
       setHud(b.minute,null,b.rating);
-      hudScoreAfter(b.score,700);
+      hudScoreAfter(b.score,1100);
     }else{
       setHud(b.minute,b.score,b.rating);
     }
@@ -2750,13 +2781,14 @@ function renderFinal(m){
 }
 
 function finishPlayback(){
-  if(matchState) matchState.playing=false;
+  if(matchState){ matchState.playing=false; matchState.halfConfirm=null; }
   $('#btn-match-close').textContent='继续';
 }
 
 function skipMatchPlayback(){
   if(!matchState) return;
   matchToken++;
+  matchState.halfConfirm=null;   /* 半场未确认就跳过：别让确认按钮留下悬挂回调 */
   const m=matchState.m;
   /* 跳过时未做半场选择 → 默认「围绕战术」 */
   if(!matchState.tactic) matchState.tactic='normal';
@@ -2819,101 +2851,70 @@ function buildWeekSchedule(days){
 
 function trainCineToken(){ return trainCineToken.n=(trainCineToken.n||0)+1; }
 
-/* 训练过场（v1131 日历滚动版）
+/* 训练过场：一周日历（v1201.21 回到网格版）
    ------------------------------------------------------------
-   旧版逐日滚动「今天练了什么」的文案，6 天 × 620ms + 成长 1100ms
-   ≈ 6 秒/周，一季 38 周就是 4 分钟纯等待，玩家必跳。
-   新版：一周 7 格（6 天 + 比赛日），训练/休息只用一个图标区分，
-   整周 1.4 秒翻完，然后一次性给出成长摘要。信息量不减，等待感大减。 */
-async function playTrainingCinematic(days,ups,opts){
+   玩家原话：
+     「因为比赛日不能大过容器，因此不可能直接放大到比赛日的大小，
+      那么你还是恢复成改为传送带之前的逻辑吧，然后把训练日的颜色
+      改为对应训练科目的颜色，休息日的颜色改为背景的米白色。
+      垂直居中，布局好看一点，别留大面积的空白」。
+
+   传送带的收尾是死路：比赛日那一格再大也大不过它的容器，
+   放大到面板宽度就已经被裁掉，做不出"无缝过渡"。
+   所以回到「一排 7 格、逐格点亮」——它本来就够读，也没有过渡问题。
+
+   这一版的三个改动：
+     ① 训练日按当周科目上色（技术青 / 精神橙 / 身体绿），
+        休息日是页面米白，比赛日是红 —— 三种日子三种色相；
+     ② 面板只剩标题 + 一排格子，高度自适应（旧版写死 72vh 留一片空白）；
+     ③ 节奏 330ms/天、比赛日 520ms，最后停一拍再进比赛。
+   成长/体能的摘要仍然不回来（玩家在 v1201.19 明确说不需要）。 */
+async function playTrainingCinematic(days,opts){
   opts=opts||{};
   const token=trainCineToken();
   const layer=$('#train-cine');
   const cal=$('#tc-cal');
-  const summary=$('#tc-summary');
+  if(!layer||!cal) return;
   layer.classList.add('show');
   $('#ov-train').classList.remove('show');   /* 关闭训练面板，突出过场 */
-  if(cal) cal.innerHTML='';
-  if(summary){ summary.innerHTML=''; summary.classList.remove('on'); }
+  cal.innerHTML='';
 
   const sched=buildWeekSchedule(days);
   const dayNames=['周一','周二','周三','周四','周五','周六'];
   const cat=currentModule();
-  const fitPeek=opts.peek||weekFitnessPreview(cat,days);
   $('#tc-title').textContent=`第 ${viewRound+1} 轮 · ${days>0?cat.name:'全周休整'}`;
-  /* 顶栏体能：v1138 回退成数值，形如「体能 71% → 52%」。
-     箭头表示这一周净变化的方向，比只报一个数更能说明「这周练亏了/养回来了」。
-     结束值用三色提示，训练前那个数不染色（避免两个彩色数字互相抢眼）。 */
-  $('#tc-fit').innerHTML=`体能 ${fitPeek.beforePct}% → `
-    +`<b style="color:${fitNumColor(fitPeek.afterPct)}">${fitPeek.afterPct}%</b>`;
 
-  /* 建格子：6 天 + 比赛日
-     v1136 按玩家要求去掉图标：训练日/休息日/比赛日只靠颜色区分，不写字、不放符号。
-     日历本来就是一排色块，读「哪几天是橙的」比读 ◆ ~ ★ 更快。 */
+  /* 建格子。训练日带上 data-line（tech / mind / body），
+     颜色由 CSS 按线色取 —— 技术青、精神橙、身体绿。
+     JS 只负责"这是哪条线的哪一天"，不写死色值。 */
   const cells=[];
-  if(cal){
-    sched.forEach((kind,i)=>{
-      const c=document.createElement('div');
-      c.className='tc-day-cell '+(kind==='train'?'training':'resting');
-      c.innerHTML=`<span class="tc-dc-label">${dayNames[i]}</span>`;
-      cal.appendChild(c);
-      cells.push({el:c,kind});
-    });
-    const mc=document.createElement('div');
-    mc.className='tc-day-cell matchday';
-    mc.innerHTML=`<span class="tc-dc-label">比赛</span>`;
-    cal.appendChild(mc);
-    cells.push({el:mc,kind:'match'});
-  }
+  sched.forEach((kind,i)=>{
+    const c=document.createElement('div');
+    c.className='tc-day-cell '+(kind==='train'?'training':'resting');
+    if(kind==='train') c.dataset.line=cat.line;
+    c.innerHTML=`<span class="tc-dc-label">${dayNames[i]}</span>`;
+    cal.appendChild(c);
+    cells.push({el:c,kind});
+  });
+  const mc=document.createElement('div');
+  mc.className='tc-day-cell matchday';
+  mc.innerHTML='<span class="tc-dc-label">比赛</span>';
+  cal.appendChild(mc);
+  cells.push({el:mc,kind:'match'});
 
-  /* 以「翻日历」的节奏点亮。v1135 放慢：
-     旧版 180ms/天，整周 1.4 秒——快到看不清有几格是训练。
-     现在 300ms/天、比赛日 460ms，整周约 2.4 秒，
-     玩家能真的读出「这周练了 3 天、休了 3 天」。 */
+  /* 逐格点亮。330ms/天：260 读起来像加载条，330 才够看清
+     「这天是练还是歇」；比赛日多停一拍（520ms）。 */
   for(let i=0;i<cells.length;i++){
     if(token!==trainCineToken.n) return;
     cells[i].el.classList.add('on');
-    await wait(cells[i].kind==='match'?460:300);
+    await wait(cells[i].kind==='match'?520:330);
   }
   if(token!==trainCineToken.n) return;
+  await wait(220);                            /* 停在整周亮起的画面上 */
 
-  /* 成长摘要：一次性展示（不再是逐条弹窗）。
-     v1138：体能一行回退成数值 + 趋势词。趋势用「回升 / 下滑 / 保持住了」
-     代替正负号，玩家不用做减法就能知道这周练得亏不亏。 */
-  if(summary){
-    const rows=[];
-    const trend=fitPeek.afterPct>fitPeek.beforePct?'状态回升'
-      :fitPeek.afterPct<fitPeek.beforePct?'状态下滑':'保持住了';
-    rows.push(`<div class="tc-sum-row fit"><span class="tc-sum-k">体能</span>
-      <span class="tc-sum-v"><b style="color:${fitNumColor(fitPeek.afterPct)}">${fitPeek.afterPct}%</b>
-      <span class="tc-fit-note">${trend}</span></span></div>`);
-    if(ups&&ups.length){
-      rows.push(`<div class="tc-sum-row"><span class="tc-sum-k">成长</span>
-        <span class="tc-sum-v">${ups.map(u=>`${ATTR_LABEL[u.k]} → <b>${u.level}</b>`).join(' · ')}</span></div>`);
-    }else if(days>0){
-      rows.push(`<div class="tc-sum-row"><span class="tc-sum-k">成长</span>
-        <span class="tc-sum-v">属性稳步积累</span></div>`);
-    }
-    summary.innerHTML=rows.join('');
-    summary.classList.add('on');
-  }
-  await wait(ups&&ups.length?620:420);
-  if(token!==trainCineToken.n) return;
-
-  /* v1201.4：教练评价整块删掉。
-     它原本是训练过场的收尾（v1135 新增），按「本周练了几天」给一句态度话。
-     实际玩下来是鸡肋：内容是固定六选一的模板，看两三次就腻；
-     而且每多一段就多 260ms 停顿 + 一次入场动画，
-     把「练完→出战」这一步拖得更长。玩家反馈「有点鸡肋」，删。
-     训练结果本身（体能 + 成长）已经在上面的 summary 里说清楚了。
-     下面这段等待保留，作为「看完摘要」的收尾留白。 */
-  await wait(1150);
-  if(token!==trainCineToken.n) return;
-  layer.classList.remove('show');
+  /* 先算好比赛，再把过场层撤掉（见下方注释），避免中间露出主界面 */
   renderAll();
-  /* 训练结束后直接出战（本周未比赛时） */
-  if(opts.autoMatch!==false && viewRound<fixtures.length && G && !G.retired && G.roundTrained===viewRound){
-    playMatch(false);
-  }
+  const nextMatch=opts.autoMatch!==false && viewRound<fixtures.length && G && !G.retired && G.roundTrained===viewRound;
+  if(nextMatch) playMatch(false);
+  layer.classList.remove('show');
 }
-

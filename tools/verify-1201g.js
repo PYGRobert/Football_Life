@@ -50,101 +50,79 @@ function ruleOf(src, sel){
 /* ============================================================
    一、比分不再是布局里的一行
    ============================================================ */
-section('比分改绝对定位（不再占布局行）');
+section('事件胶囊（v1201.25：只留事件名）');
 
-const scoreRule=ruleOf(css,'.bg-score');
-check('找到 .bg-score 规则', !!scoreRule);
+/* v1201.19 的改版：原来「左上事件徽标 + 右上比分徽章」两颗贴纸，
+   玩家嫌「左右各一个胶囊有点太乱了」。现在合成 .km-chip 一颗。
+   v1201.25 又把比分从胶囊里拿掉（顶部记分牌已有），只留 .chip-k 事件名，
+   字号从 10px 提到 13px。本节的断言随之改为：
+   「只有一颗胶囊」「它贴在框顶边」「胶囊里没有比分」。 */
 
-/* 这条是本次修复的根因 —— flex-basis:100% 会把兄弟元素挤到下一行 */
-check('不再使用 flex-basis:100%（换行的根因）',
-  !/flex-basis\s*:\s*100%/.test(scoreRule),
-  scoreRule.match(/flex-basis[^;}]*/)?.[0]||'');
+check('旧的 .bg-score 徽章已移除（不再有第二颗贴纸）',
+  !/\.bg-score\s*\{/.test(css),
+  (css.match(/\.bg-score[^{]*\{[^}]*\}/)||[''])[0].replace(/\s+/g,' ').slice(0,90));
 
-check('改为 position:absolute',
-  /position\s*:\s*absolute/.test(scoreRule),
-  scoreRule.match(/position[^;}]*/)?.[0]||'');
-
-/* 定位演变史（这个脚本要跟着事实走，不能一直钉在 v1201.10）：
-     v1201.7  右上角  → v1201.9  左上角 → v1201.10 正中
-     → v1201.11 回退到「最初版：斜着贴右上角」
-   玩家 1201.11 原话：「比赛中弹出的徽章还是用最初版斜着放到右边吧，
-   注意减少对文本的遮蔽。」所以本节断言在 v1201.11 之后是反向的：
-   现在**应该**用 right 定位、**应该**有 rotate、**不应该**有 translateX(-50%)。
-   减少遮蔽靠的不是位置，而是 `.has-score` 给结果框右侧留 68px 槽位
-   （见下面的「不遮蔽文字」小节与 verify-1213 的版式断言）。 */
-check('贴右上角（right 定位，v1201.11 回退）',
-  /(^|;)\s*right\s*:/.test(scoreRule),
-  scoreRule.replace(/\s+/g, ' ').slice(0,110));
-check('top 为负（向外压出框外）',
-  /top\s*:\s*-\d/.test(scoreRule),
-  scoreRule.replace(/\s+/g, ' ').slice(0,120));
-check('不再用 left:50% 居中（v1201.10 的居中已撤销）',
-  !/left\s*:\s*50%/.test(scoreRule),
-  scoreRule.replace(/\s+/g, ' ').slice(0,120));
-check('不用负 left 定位（v1201.9 的左贴已撤销）',
-  !/(^|;)\s*left\s*:\s*-\d/.test(scoreRule),
-  scoreRule.replace(/\s+/g, ' ').slice(0,120));
-
-check('z-index 抬高，压过相邻元素', /z-index\s*:\s*\d/.test(scoreRule));
+const chipRule=ruleOf(css,'.km-chip');
+check('找到 .km-chip 规则', !!chipRule);
+check('胶囊绝对定位（不占布局行）',
+  /position\s*:\s*absolute/.test(chipRule),
+  chipRule.match(/position[^;}]*/)?.[0]||'');
+check('top 为负（压框外沿）',
+  /top\s*:\s*-\d/.test(chipRule),
+  chipRule.match(/top[^;}]*/)?.[0]||'');
+check('left 为负（向左外压，与文字错开）',
+  /(^|;)\s*left\s*:\s*-\d/.test(chipRule),
+  chipRule.match(/left[^;}]*/)?.[0]||'');
+check('z-index 抬高，压过相邻元素', /z-index\s*:\s*\d/.test(chipRule));
 check('pointer-events:none（不挡点击）',
-  /pointer-events\s*:\s*none/.test(scoreRule));
+  /pointer-events\s*:\s*none/.test(chipRule));
+/* v1201.24：胶囊是**一个**物体，不带自己的 transform / animation。
+   它挂在结果框里，跟着 outcomeSlam 一起弹入 —— 这是「不分体」的根。 */
+check('胶囊本身不倾斜（无 transform）',
+  !/transform\s*:/.test(chipRule));
+check('胶囊不带独立动画（跟结果框一起弹入）',
+  !/animation\s*:/.test(chipRule));
+check('没有白色外描边（不再是剪贴贴纸）',
+  !/0 0 0 2px #fff/.test(chipRule),
+  (chipRule.match(/box-shadow[^;}]*/)||[''])[0]);
+check('有墨色硬投影（印刷标签）',
+  /box-shadow\s*:\s*2px 2px 0 var\(--ink\)/.test(chipRule),
+  (chipRule.match(/box-shadow[^;}]*/)||[''])[0]);
 
-/* 定位父级：必须是结果框本身，否则徽章会跑到整块镜头的角落 */
+/* 定位父级：必须是结果框本身，否则贴纸会跑到整块镜头的角落 */
 const outcomeRule=ruleOf(css,'.km-outcome');
 check('.km-outcome 有 position:relative（作为定位父级）',
   /position\s*:\s*relative/.test(outcomeRule));
 
-/* 必须有 transform-origin，弹出才有支点；否则缩放像气球 */
-check('有 transform-origin（弹起的支点）',
-  /transform-origin\s*:/.test(scoreRule));
+/* 胶囊是「两段」而不是两枚：左段墨底、右段白底，中间一道墨线 */
+const chipK=ruleOf(css,'.chip-k');
+check('胶囊 .chip-k 是墨底白字',
+  /background\s*:\s*var\(--ink\)/.test(chipK) && /color\s*:\s*#fff/.test(chipK));
+check('标签字号放大到 13px（原 10px）',
+  /font-size\s*:\s*13px/.test(chipK),
+  chipK.match(/font-size[^;}]*/)?.[0]||'无');
+check('不再有比分段 .chip-v（比分交给记分牌）',
+  !/\.chip-v\s*\{/.test(css));
 
 /* ============================================================
-   二、弹出效果：过冲 + 回弹，不是单调放大
+   二、单段动画：胶囊随结果框一起弹入，内部不再有第二套节奏
    ============================================================ */
-section('弹出动画');
+section('弹出动画（一个物体，一次动画）');
 
-check('使用 scoreStamp 动画', /animation\s*:\s*scoreStamp/.test(scoreRule));
-const kf=ruleOf(css,'@keyframes scoreStamp');
-check('scoreStamp 关键帧存在', !!kf);
-
-/* 取每一帧的 scale 值，验证「过冲 → 回弹 → 停」 */
-const frames=[...kf.matchAll(/(\d+)%\{([^}]*)\}/g)].map(m=>({
-  pct:+m[1],
-  scale:(m[2].match(/scale\(([\d.]+)\)/)||[])[1]
-}));
-check('至少 4 个关键帧（起-冲-回-停）', frames.length>=4, `实际 ${frames.length}`);
-
-const maxScale=Math.max(...frames.filter(f=>f.scale).map(f=>+f.scale));
-check('有过冲（峰值 scale > 1.1）', maxScale>1.1, `峰值 ${maxScale}`);
-
-const hasBack=frames.some(f=>f.scale && +f.scale<1 && f.pct>30 && f.pct<100);
-check('有回弹（中途 scale < 1）', hasBack, JSON.stringify(frames));
-
-const last=frames[frames.length-1];
-check('最终停在 scale(1)', last && last.scale==='1', JSON.stringify(last));
-
-/* 从 0 起：不从原点淡入，要有「蹦出来」的起点 */
-const first=frames[0];
-check('起点 scale 从 0.55 起（居中后不必从极小起）',
-  first && first.scale && +first.scale<=0.6, JSON.stringify(first));
-
-/* 角度的演变史，这个脚本要跟着事实走：
-     v1201.7 贴纸斜贴（负角）→ v1201.9 左贴（正角）
-     → v1201.10 居中（零角，理由：居中元素靠对称取得平衡，一歪就像没对齐）
-     → v1201.11 回退到最初版「斜着贴右上角」，旋转回来。
-   玩家 1201.11 原话：「比赛中弹出的徽章还是用最初版斜着放到右边吧」。
-   所以本节断言也是反向的：现在**应该**有 rotate、**不应该**有 translateX(-50%)。
-   v1201.10 那两个断言（每帧 translateX(-50%) / 一帧都不许 rotate）
-   是居中方案的伴生要求，居中方案已撤销，它们随之失效。 */
-check('关键帧有 rotate（斜着贴，v1201.11 回退）',
-  /rotate\(/.test(kf),
-  (kf.match(/rotate\([^)]*\)/g)||[]).join(',')||'无');
-check('终帧停在 -4°（最初版的斜角）',
-  /rotate\(-4deg\)/.test(kf),
-  (kf.match(/rotate\([^)]*\)/g)||[]).slice(-1)[0]||'无');
-check('关键帧不再需要 translateX(-50%)（居中方案已撤销）',
-  (kf.match(/translateX\(-50%\)/g)||[]).length===0,
-  (kf.match(/translateX\(-50%\)/g)||[]).length+' 处');
+/* 玩家原话：「看起来是分体式的，导致动画不自然，而且怎么成了手绘风」。
+   旧版是 chipIn（外框 -14°→-2.5°）+ scoreStamp（右段 -22°→**-4°**）两套，
+   右段终帧永久歪 4°，接缝在任何一帧都张着；起始帧 opacity:0，
+   前 0.1s 还会露出一颗「半截白胶囊」。
+   现在两层动画都删掉，只留结果框自己的 outcomeSlam。 */
+/* v1201.25 已把 .chip-v 整段删除，没有"右段"可查；
+   保留下面两条关键帧守卫，防止旧动画被重新加回来。 */
+check('scoreStamp 关键帧已删除（终帧 -4° 是分体的根源）',
+  !/@keyframes\s+scoreStamp/.test(css));
+check('chipIn 关键帧已删除（外框不再自己转）',
+  !/@keyframes\s+chipIn/.test(css));
+check('结果框仍有 outcomeSlam —— 胶囊作为子节点随之一起动',
+  /animation\s*:\s*outcomeSlam/.test(outcomeRule),
+  (outcomeRule.match(/animation[^;}]*/)||['无'])[0]);
 
 /* ============================================================
    三、文案不再重复报比分
@@ -224,17 +202,13 @@ const bgBranch=(function(){
   const j=ui.indexOf("} else if(b.type==='key'){");
   return (i>=0&&j>i)? ui.slice(i,j) : '';
 })();
-check('比分仍在结果框内部（作为其子节点）',
-  /bg-score/.test(bgBranch) && /slot\.innerHTML/.test(bgBranch));
-check('射失仍不显示比分',
-  /isGoal\?`<div class="bg-score/.test(bgBranch));
-check('比分徽章仍在结果框闭合标签之前',
-  /bg-score[^\n]*\$\{[^\n]*\}\s*<\/div>`/.test(bgBranch) ||
-  /score\[0\][^\n]*<\/div>`/.test(bgBranch));
-
-/* 比分徽章统一墨底白字：它跨在框内外边界上，跟随框底色会在框外失去对比 */
-check('比分徽章统一白字（不随框底色变）',
-  /\.bg-score\.gain,\.bg-score\.lost\{color:#fff\}/.test(css.replace(/\s+/g,'')));
+check('胶囊仍在结果框内部（作为其子节点）',
+  /km-chip/.test(bgBranch) && /slot\.innerHTML/.test(bgBranch));
+check('射失不生成胶囊（没有事件名就没有胶囊）',
+  /const hasChip=!!badge;/.test(bgBranch),
+  (bgBranch.match(/const hasChip=[^;]*/)||['无'])[0]);
+check('bg 分支的胶囊模板里没有比分',
+  !/chip-v/.test(bgBranch));
 
 /* ============================================================
    六、回归：配色与闪光结论未被破坏
@@ -278,15 +252,15 @@ const keyBlock=(()=>{
   return e>=0?rest.slice(0,e):rest;
 })();
 
-check('key 分支的模板串里真的有 <div class="bg-score"> 标签（不是只在注释里提过）',
-  /<div class="bg-score gain">/.test(keyBlock), (keyBlock.match(/<div class="bg-scor[^>]*>/g)||['无']).join(' | '));
-check('key 分支只在 goal / assist 上弹（扑救失误不弹）',
-  /highlight==='goal'\|\|b\.highlight==='assist'/.test(keyBlock)
+check('key 分支配了单胶囊模板（不是两颗贴纸）',
+  /<span class="km-chip">/.test(keyBlock) && !/class="bg-score/.test(keyBlock),
+  (keyBlock.match(/<span class="km-chip">/g)||['无']).join(' | '));
+check('key 分支仍把 goal / assist / conceded 标为比分变动（供 HUD 延迟）',
+  /highlight==='goal'\|\|b\.highlight==='assist'\|\|b\.highlight==='conceded'/.test(keyBlock)
   && /scoreUp/.test(keyBlock),
   (keyBlock.match(/const scoreUp=[^;]*/)||[''])[0]);
-check('key 分支弹的是当前比分 b.score[0] / b.score[1]',
-  /bg-score gain\">\$\{b\.score\[0\]\} - \$\{b\.score\[1\]\}/.test(keyBlock),
-  '找 bg-score gain 模板');
+check('key 分支的胶囊模板里没有比分',
+  !/chip-v/.test(keyBlock));
 
 /* HUD 延后 */
 check('定义 hudScoreAfter（延迟推比分）',
