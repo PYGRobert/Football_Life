@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=202612012045">
+<link rel="stylesheet" href="assets/style.css?v=202612020200">
 </head>
 <body>
 
@@ -161,12 +161,14 @@
           <span class="t-name">赛程</span>
           <span class="t-more" id="tile-fx-round">—</span>
         </div>
+        <!-- v1201.19：难度升到队名正下方（玩家真正关心的信息），
+             主客场降级为底栏的小色点 + 小字。 -->
         <div class="fx-who">
-          <span class="fx-ha" id="tile-fx-ha">—</span>
           <span class="fx-opp" id="tile-fx-opp">—</span>
+          <span class="fx-diff" id="tile-fx-diff">—</span>
         </div>
         <div class="fx-meta">
-          <span class="fx-diff" id="tile-fx-diff">—</span>
+          <span class="fx-ha" id="tile-fx-ha">—</span>
         </div>
       </button>
       <button class="tile t-league" data-panel="ov-league">
@@ -301,15 +303,12 @@
   <div class="tc-panel">
     <div class="tc-head">
       <span id="tc-title">本周训练</span>
-      <span id="tc-fit">体能 —</span>
     </div>
-    <div class="tc-body" id="tc-body">
-      <!-- 日历网格：6 天一天一格，训练 / 休息 / 比赛 用图标表示 -->
+    <!-- v1201.21：一周日历（6 天 + 比赛日），逐格点亮。
+         训练日 = 当周科目的线色，休息日 = 页面米白，比赛日 = 红。 -->
+    <div class="tc-body">
       <div class="tc-cal" id="tc-cal"></div>
-      <!-- 压缩后的成长摘要（不逐条播动画） -->
-      <div class="tc-summary" id="tc-summary"></div>
     </div>
-    <div class="tc-scan"></div>
   </div>
 </div>
 
@@ -643,10 +642,10 @@
 
 
 <!-- 依赖顺序：配置数据 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=202612012045"></script>
-<script src="js/data.js?v=202612012045"></script>
-<script src="js/league.js?v=202612012045"></script>
-<script src="js/engine.js?v=202612012045"></script>
-<script src="js/ui.js?v=202612012045"></script>
+<script src="js/leagues.js?v=202612020200"></script>
+<script src="js/data.js?v=202612020200"></script>
+<script src="js/league.js?v=202612020200"></script>
+<script src="js/engine.js?v=202612020200"></script>
+<script src="js/ui.js?v=202612020200"></script>
 </body>
 </html>

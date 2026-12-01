@@ -38,7 +38,7 @@ const tileHtml=`
       <div class="t-head"><span class="t-name">现状</span><span class="t-more">详情 ›</span></div>
       <div class="t-main small">轮换球员</div>
       <div class="t-sub">预期上场 62 分钟</div>
-      <div class="t-foot">体能可用 <span class="t-pill" style="color:#0e7a3e">78%</span></div>
+      <div class="t-foot">场均出场 <b>47</b> 分钟</div>
     </div>
     <div class="tile t-data">
       <div class="t-head"><span class="t-name">数据</span><span class="t-more">详情 ›</span></div>
@@ -49,11 +49,11 @@ const tileHtml=`
     <div class="tile t-fixture">
       <div class="t-head"><span class="t-name">赛程</span><span class="t-more">第 1 轮</span></div>
       <div class="fx-who">
-        <span class="fx-ha">客场</span>
         <span class="fx-opp">伯恩茅斯</span>
+        <span class="fx-diff" style="--dot:#cf2330">强敌</span>
       </div>
       <div class="fx-meta">
-        <span class="fx-diff" style="background:#cf2330">强敌</span>
+        <span class="fx-ha away">客场</span>
       </div>
     </div>
     <div class="tile t-league">
@@ -72,6 +72,26 @@ const bandSwatches=['title','upper','safe','releg'].map((id,i)=>{
       <div class="lg-band" data-band="${id}">${names[id]}</div>
     </div>`;
 }).join('\n');
+
+/* ---------- 三条线配色（v1201.23） ---------- */
+const LINES=[['tech','技术','#00b8e6'],['mind','精神','#ffc61a'],['body','身体','#2ecc40']];
+const paletteHtml=`
+  <div class="pal-grid">
+    ${LINES.map(([id,name,hex])=>`
+    <div class="pal-card" data-line="${id}">
+      <div class="pal-bar"></div>
+      <div class="pal-meta"><i class="lg-dot"></i><b>${name}</b><code>${hex}</code></div>
+    </div>`).join('')}
+  </div>
+  <div class="tc-cal" style="margin-top:12px">
+    <div class="tc-day-cell training on" data-line="tech"><span class="tc-dc-label">周一</span></div>
+    <div class="tc-day-cell resting on"><span class="tc-dc-label">周二</span></div>
+    <div class="tc-day-cell training on" data-line="tech"><span class="tc-dc-label">周三</span></div>
+    <div class="tc-day-cell training on" data-line="tech"><span class="tc-dc-label">周四</span></div>
+    <div class="tc-day-cell resting on"><span class="tc-dc-label">周五</span></div>
+    <div class="tc-day-cell training on" data-line="tech"><span class="tc-dc-label">周六</span></div>
+    <div class="tc-day-cell matchday on"><span class="tc-dc-label">比赛</span></div>
+  </div>`;
 
 /* ---------- 赛程面板：下一场 + 双方近况 ---------- */
 const nextHtml=`
@@ -119,21 +139,35 @@ const lgRow=r=>{
           <td>${pl}</td><td>${w}</td><td>${d}</td><td>${l}</td><td>${gd}</td><td class="lg-pts">${pts}</td></tr>`;
 };
 
-/* ---------- 结果框 + 比分徽章（模拟「自己进球」那一拍） ---------- */
+/* ---------- 结果框 + 事件胶囊（v1201.19：一颗贴纸，两段） ---------- */
 const outcomeHtml=`
-    <div class="km-outcome goal has-score">
-      <span class="event-badge">进球</span>
-      <span>禁区外起脚，皮球划过一道弧线钻进死角</span>
-      <div class="bg-score gain">1 - 0</div>
+    <div class="km-outcome goal">
+      <span class="km-chip"><span class="chip-k">进球</span></span>
+      <span>你判断错落点，门前混战，球被队友踢出边线。</span>
     </div>
     <div class="km-outcome assist">
-      <span class="event-badge">助攻</span>
-      <span>边路低平球传中，队友推射破门</span>
+      <span class="km-chip"><span class="chip-k">助攻</span></span>
+      <span>一脚横敲带走门将，跟上的队友推射空门得手。</span>
+    </div>
+    <div class="km-outcome bg-scored">
+      <span class="km-chip"><span class="chip-k">队友进球</span></span>
+      <span>这一脚抽在皮球外侧，绕过门将指尖钻进死角。</span>
+    </div>
+    <div class="km-outcome bg-conceded">
+      <span class="km-chip"><span class="chip-k">失球</span></span>
+      <span>你被对手一步过掉，对方直接把球送进球门。</span>
+    </div>
+    <div class="km-outcome bad">
+      <span class="km-chip"><span class="chip-k">失误</span></span>
+      <span>你的传球意图被看穿，防守球员提前卡位。</span>
+    </div>
+    <div class="km-outcome bg-missed no-chip">
+      <span>这脚射门被后卫用身体挡出，皮球弹回禁区外。</span>
     </div>`;
 
 const html=`<!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
-<title>方格样式快照 · v1201.12</title>
+<title>方格样式快照 · v1201.23</title>
 <link rel="stylesheet" href="../assets/style.css">
 <style>
   body{max-width:none;margin:0;padding:24px;background:#fdf6e3}
@@ -144,15 +178,29 @@ const html=`<!DOCTYPE html>
   .note{font-size:11px;color:#4a5060;line-height:1.6;margin:6px 0 0}
   .card{background:#fff;border:3px solid #1b1b2f;border-radius:14px;padding:14px;
     box-shadow:3px 3px 0 #1b1b2f}
+  .pal-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .pal-card{background:#fff;border:2.5px solid #1b1b2f;border-radius:12px;
+    overflow:hidden;box-shadow:3px 3px 0 #1b1b2f}
+  .pal-bar{height:34px;background:var(--ln)}
+  .pal-meta{display:flex;align-items:center;gap:6px;padding:7px 9px;font-size:11px;font-weight:900}
+  .pal-meta code{margin-left:auto;font-size:9.5px;font-weight:700;color:#6b7280}
 </style></head>
 <body><div class="wrap">
+
+  <h2>三条线配色<span>技术 / 精神 / 身体 —— 全站唯一色源（v1201.23）</span></h2>
+  ${paletteHtml}
+  <p class="note">技术 #00b8e6 电光青 / 精神 #ffc61a 漫画黄 / 身体 #2ecc40 荧光绿。
+  每一块都贴到 sRGB 的彩度边界；两两 ΔE 119 / 100 / 78，与比赛日红 108 / 84 / 134。
+  属性页的打孔环、训练面板的孔洞、日历格、选线按钮全部引用同一组变量，
+  改 :root 一处，四处同时变。</p>
 
   <h2>六格总览<span>① 赛程外=踢谁+难度 ② 积分榜外=第几名+集团</span></h2>
   <div class="tiles">${tileHtml}
   </div>
-  <p class="note">赛程格外面只剩两行：主客胶囊 + 对手名，底栏一个难度胶囊。
+  <p class="note">赛程格外面是三行：对手名 → 难度胶囊 → 底栏一个主客小签（色点 + 小字）。
   近 5 场、双方名次全部退进面板 —— 外面只回答「我要踢谁、有多难」。
-  积分榜格同理学：一个名次封面字 + 一个集团胶囊，不再有迷你榜。</p>
+  积分榜格同理：一个名次封面字 + 一个集团签，不再有迷你榜。
+  六格都是正方（aspect-ratio 1/1），内容居中，底边留 12px 呼吸。</p>
 
   <h2>集团胶囊四档<span>按当前名次分档，不是按球队 CA</span></h2>
   <div class="tiles">${bandSwatches}
@@ -183,14 +231,16 @@ ${ROWS.map(lgRow).join('\n')}
   <p class="note">升降级用一整条横向行底色（绿/红），主队黄底 + 2px 墨色内描边。
   这个面板里没有对手、没有难度、没有轮次 —— 它只讲榜。</p>
 
-  <h2>比分徽章<span>右上角斜贴 -4°，挂了比分的结果框右侧留 68px 槽位</span></h2>
+  <h2>结果框 · 事件胶囊<span>v1201.25：只留事件名（比分在记分牌）；没有胶囊的框垂直居中</span></h2>
   <div class="card">
     <div class="key-moment">${outcomeHtml}
     </div>
   </div>
-  <p class="note">「进球」框带 .has-score：文字左对齐并被压进左侧可用区，
-  徽章钉在右上角外压，只压住框顶那条 2.5px 墨线（那本来不是阅读区）。
-  「助攻」框没有徽章，仍是满宽居中排版 —— 槽位只给真正弹比分的框。</p>
+  <p class="note">胶囊只有一颗，钉在框顶左边，墨底白字只写「发生了什么」。
+  比分不再放进胶囊（顶部记分牌已有，且结果框底色已经说明是谁进的），
+  省下的宽度全给标签：10px → 13px，四个字的「关键防守」也一眼读完。
+  射失那档没有胶囊，上内边距收回 11px，文字靠 flex 垂直居中 ——
+  和带胶囊的框并排时不塌。</p>
 
 </div></body></html>
 `;

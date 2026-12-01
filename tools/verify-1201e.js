@@ -109,10 +109,12 @@ check('关键失败 = 紫（--grape）', gotBad==='--grape', gotBad);
 const allBg=[gotGoal,gotAssist,gotTeammate,gotConceded,gotBad];
 check('五个事件底色互不相同', new Set(allBg).size===5, allBg.join(' / '));
 
-/* 青色原本属于扑救：必须让位，否则队友进球与扑救同色 */
-const gotSave=bgOf('.km-outcome.save');
-check('扑救不再占用饱和青（已让位给队友进球）', gotSave!=='--cyan', gotSave);
-check('扑救退到极浅青（--cyan-bg）', gotSave==='--cyan-bg', gotSave);
+/* v1201.19：游戏没有门将角色，引擎不再产出 save 事件，
+   `.km-outcome.save` 这一档（原来的极浅青）随之删除。
+   青于是整块归「队友进球」一个使用者 —— 这里改成正向断言。 */
+const saveUsed=/\.km-outcome\.save\s*\{/.test(css);
+check('扑救档已删除（无门将角色，不再有 save 结果框）', !saveUsed);
+check('饱和青只被队友进球使用', allBg.filter(x=>x==='--cyan').length===1);
 
 /* 红色同理：关键失败让出红之后，红只剩对手进球一个使用者 */
 check('红只被对手进球使用', allBg.filter(x=>x==='--comic-red-d'||x==='--comic-red').length===1);
@@ -209,11 +211,13 @@ const keyBranch=(function(){
   const i=ui.indexOf("} else if(b.type==='key'){");
   return i>=0? ui.slice(i, i+4600) : '';
 })();
-/* key 分支：highlight → 类名映射必须覆盖 bad（紫）与 save（浅青） */
+/* key 分支：highlight → 类名映射必须覆盖 bad（紫）与 conceded（失球红） */
 check('key 分支把 bad 映射到 bad 类',
   /highlight==='bad'\?'bad'/.test(keyBranch));
-check('key 分支把 save 映射到 save 类',
-  /highlight==='save'\?'save'/.test(keyBranch));
+check('key 分支把 conceded 映射到失球红框',
+  /highlight==='conceded'\?'bg-conceded'/.test(keyBranch));
+check('key 分支不再有 save 映射（门将角色已移除）',
+  !/highlight==='save'/.test(keyBranch));
 check('key 分支 bad 有「失误」徽标',
   /highlight==='bad'\?'失误'/.test(keyBranch));
 check('key 分支不再挂闪光类', !/flash-/.test(stripComments(keyBranch)));
