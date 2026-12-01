@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=202612011340">
+<link rel="stylesheet" href="assets/style.css?v=202612012045">
 </head>
 <body>
 
@@ -132,6 +132,9 @@
         <div class="t-head"><span class="t-name">现状</span><span class="t-more">详情 ›</span></div>
         <div class="t-main small" id="tile-role">—</div>
         <div class="t-sub" id="tile-minutes">—</div>
+        <!-- v1201.11：删掉脚注里的「球队排名：第 N 名」。
+             排名已经独立成右边的「积分榜」格（外面就写着名次），
+             现状格再说一遍属于重复；这一格只讲「我这个人现在踢得怎么样」。 -->
         <div class="t-foot" id="tile-play-foot">—</div>
       </button>
       <button class="tile t-data" data-panel="ov-data">
@@ -140,11 +143,39 @@
         <div class="t-sub" id="m-data-sub">—</div>
         <div class="t-foot" id="m-data-foot">—</div>
       </button>
-      <button class="tile t-impact" data-panel="ov-impact">
-        <div class="t-head"><span class="t-name">个人影响</span><span class="t-more">详情 ›</span></div>
-        <div class="t-main" id="tile-impact-main">—</div>
-        <div class="t-sub" id="tile-impact-sub">—</div>
-        <div class="t-foot" id="tile-impact-foot">积分贡献</div>
+      <!-- v1201.9：这一格原本是「个人影响」，现在改成「赛程」。
+
+           v1201.11：通栏三段式拆成两个半格。
+           v1201.12：玩家指出分工错了 ——
+             「赛程外面就写踢谁，难度如何，点开里面才是最近状态以及排名，
+               并且把里面的积分榜删掉；积分榜外面也是只写第几名，属于哪个集团，
+               点开里面才是具体积分榜，且不要下一场的信息」
+
+           所以现在严格执行「外面是摘要，里面是细节」：
+             赛程格  外：踢谁 + 难度（+ 轮次角标）
+                     内：双方近 5 场 + 双方名次（赛程面板，不再有积分榜）
+             积分榜格 外：第几名 + 哪个集团
+                     内：完整积分榜（积分榜面板，不再有下一场） -->
+      <button class="tile t-fixture" data-panel="ov-fixture">
+        <div class="t-head">
+          <span class="t-name">赛程</span>
+          <span class="t-more" id="tile-fx-round">—</span>
+        </div>
+        <div class="fx-who">
+          <span class="fx-ha" id="tile-fx-ha">—</span>
+          <span class="fx-opp" id="tile-fx-opp">—</span>
+        </div>
+        <div class="fx-meta">
+          <span class="fx-diff" id="tile-fx-diff">—</span>
+        </div>
+      </button>
+      <button class="tile t-league" data-panel="ov-league">
+        <div class="t-head">
+          <span class="t-name">积分榜</span>
+          <span class="t-more">榜单 ›</span>
+        </div>
+        <div class="t-main" id="tile-lg-pos">—</div>
+        <div class="lg-band" id="tile-lg-band">—</div>
       </button>
     </div>
   </div>
@@ -161,11 +192,16 @@
   <div class="panel">
     <div class="panel-head"><span>属性</span><button class="panel-close" data-close="ov-attr">×</button></div>
     <div class="panel-body">
+      <!-- v1201.14：摘要从「3+2 五张独立卡」压成「一条横向仪表」。
+           旧版 5 张白卡排成 3 上 2 下，第二行永远空半格，
+           看着像表格没填满；而且每张卡自带 2.5px 描边 + 2px 硬投影，
+           五层壳叠起来 96px 高 —— 摘要比下面的正文还占地方。
+           现在只有一条外框，内部竖线分 5 格，高度压到 42px。 -->
       <div class="attr-summary">
         <div><span>能力</span><b id="data-ca">—</b></div>
         <div><span>潜力</span><b id="data-pot">—</b></div>
         <div><span>体能</span><b id="data-fit">—</b></div>
-        <div><span>场上角色</span><b id="data-edge">—</b></div>
+        <div><span>角色</span><b id="data-edge">—</b></div>
         <div><span>定位</span><b id="data-role">—</b></div>
       </div>
       <div id="attr-groups"></div>
@@ -203,7 +239,7 @@
         <div class="rh-unit">天</div>
       </div>
       <div class="report-line" id="rp-match">—</div>
-      <!-- 成长来源占比（v1135）：训练 vs 比赛，让玩家看清自己在靠什么变强 -->
+      <!-- 成长来源占比（v1201.3：按经验投入量统计）：训练 vs 比赛 -->
       <div class="report-src" id="rp-src" style="display:none">
         <div class="rs-head"><span>成长来源</span><b id="rp-src-total">—</b></div>
         <div class="rs-bar">
@@ -277,7 +313,7 @@
   </div>
 </div>
 
-<!-- ===== 数据面板 ===== -->
+<!-- ===== 数据面板（v1201.9：积分榜移出、个人影响并入） ===== -->
 <div class="overlay" id="ov-data">
   <div class="panel">
     <div class="panel-head"><span>数据 · 本赛季</span><button class="panel-close" data-close="ov-data">×</button></div>
@@ -288,17 +324,26 @@
         <div class="stat-card"><div class="num" id="v-seasonassists">0</div><div class="lab">助攻</div></div>
         <div class="stat-card"><div class="num" id="v-seasonrating">—</div><div class="lab">场均评分</div></div>
         <div class="stat-card"><div class="num" id="v-seasonmotm">0</div><div class="lab">全场最佳</div></div>
+        <!-- 个人影响：第 6 张卡，正好补满 3×2 的网格（放在「全场最佳」右边）。
+             v1201.9 一开始做成了半砖（半砖里还塞了「攻x·策y·守z」），
+             玩家要求「只显示分数和个人影响」—— 这块卡和其他五张一样，
+             就一个数字 + 一个标签。三维拆解和评价都在点开之后。
+             v1201.14 的无杆箭头玩家看完说「有点怪，去掉」。
+             v1201.15 的可点开提示改用**标签本身**：文案从「个人影响」
+             改成「个人影响 ›」—— 一个字符的改动，语义就是"点这里有下文"，
+             和六格里「详情 ›」的用法完全一致，玩家已经认识这个记号。 -->
+        <button class="stat-card stat-card-btn" id="btn-impact-open" type="button">
+          <div class="num" id="ibk-num">—</div>
+          <div class="lab">个人影响 ›</div>
+        </button>
       </div>
-      <h3>联赛 · <span id="lv-name">—</span><span class="h3-sub" id="lv-round">—</span></h3>
-      <div id="lv-summary"></div>
-      <button class="btn small" id="btn-league-full" style="width:100%;margin:8px 0 4px">查看完整积分榜</button>
       <h3>最近比赛</h3>
       <div id="season-log"></div>
     </div>
   </div>
 </div>
 
-<!-- ===== 个人影响 ===== -->
+<!-- ===== 个人影响（从数据面板的小砖点进来） ===== -->
 <div class="overlay" id="ov-impact">
   <div class="panel">
     <div class="panel-head"><span>个人影响</span><button class="panel-close" data-close="ov-impact">×</button></div>
@@ -307,10 +352,28 @@
         <div class="ih-num" id="ih-num">—</div>
         <div class="ih-lab">本赛季综合贡献</div>
       </div>
+      <!-- 三维拆解（v1201.9 重排）：
+           名称在左、描述居中、分数贴最右。
+           原来是「名称 → 分数 → 描述」三列左对齐，分数夹在中间被两边挤，
+           而且左边的名称长短不一（进攻/策应/防守都是两个字，但描述有长有短），
+           整列读下来数字是一列参差的。现在把分数固定在最右侧一列，
+           三个数字垂直对齐，扫一眼就能比较 —— 这才是这块存在的意义。 -->
       <div class="impact-dims" id="impact-dims">
-        <div class="id-row id-atk"><span class="id-name">进攻</span><b id="id-atk">—</b><span class="id-desc">进球 · 射正</span></div>
-        <div class="id-row id-org"><span class="id-name">策应</span><b id="id-org">—</b><span class="id-desc">助攻 · 关键传球 · 对抗</span></div>
-        <div class="id-row id-def"><span class="id-name">防守</span><b id="id-def">—</b><span class="id-desc">关键防守 · 失误丢球</span></div>
+        <div class="id-row id-atk">
+          <span class="id-name">进攻</span>
+          <span class="id-desc">进球 · 射正</span>
+          <b class="id-val" id="id-atk">—</b>
+        </div>
+        <div class="id-row id-org">
+          <span class="id-name">策应</span>
+          <span class="id-desc">助攻 · 关键传球 · 对抗</span>
+          <b class="id-val" id="id-org">—</b>
+        </div>
+        <div class="id-row id-def">
+          <span class="id-name">防守</span>
+          <span class="id-desc">关键防守 · 失误丢球</span>
+          <b class="id-val" id="id-def">—</b>
+        </div>
       </div>
       <p class="impact-note" id="impact-note">—</p>
       <h3>最近 5 场</h3>
@@ -319,7 +382,22 @@
   </div>
 </div>
 
-<!-- ===== 完整积分榜 ===== -->
+<!-- ===== 赛程面板（v1201.12：只讲这一场 —— 双方近况 + 名次，不再有积分榜） ===== -->
+<div class="overlay" id="ov-fixture">
+  <div class="panel">
+    <div class="panel-head"><span>赛程</span><button class="panel-close" data-close="ov-fixture">×</button></div>
+    <div class="panel-body">
+      <!-- 下一场：对手 + 主客 + 难度。难度按对方球队强度相对我方换算，
+           分「强敌 / 旗鼓相当 / 弱旅」三档，配色红黄绿。 -->
+      <div class="fx-next" id="fx-next"></div>
+      <!-- 双方近况：对手列 + 我方列，各带近 5 场点与名次。
+           这是"点开才看"的细节 —— 主界面格子上只留"踢谁 + 难度"。 -->
+      <div class="fx-duel" id="fx-duel"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 积分榜面板（v1201.12：只讲榜 —— 不再有下一场 / 联赛轮次摘要） ===== -->
 <div class="overlay" id="ov-league">
   <div class="panel">
     <div class="panel-head"><span id="lg-title">积分榜</span><button class="panel-close" data-close="ov-league">×</button></div>
@@ -328,6 +406,11 @@
         <span class="lg-key up">升级</span>
         <span class="lg-key play">中游</span>
         <span class="lg-key down">降级</span>
+        <!-- 图例最后一项讲主队行（黄底）。
+             v1201.11 补进来时叫「我的队」，v1201.16 跟随玩家的口径
+             统一改成「我」—— 赛程面板里已经是「我」，同一块屏幕里
+             两个说法指同一件事，读起来会打架。 -->
+        <span class="lg-key me">我</span>
         <span class="lg-note">前 3 升 / 后 3 降</span>
       </div>
       <div id="lg-table"></div>
@@ -560,10 +643,10 @@
 
 
 <!-- 依赖顺序：配置数据 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=202612011340"></script>
-<script src="js/data.js?v=202612011340"></script>
-<script src="js/league.js?v=202612011340"></script>
-<script src="js/engine.js?v=202612011340"></script>
-<script src="js/ui.js?v=202612011340"></script>
+<script src="js/leagues.js?v=202612012045"></script>
+<script src="js/data.js?v=202612012045"></script>
+<script src="js/league.js?v=202612012045"></script>
+<script src="js/engine.js?v=202612012045"></script>
+<script src="js/ui.js?v=202612012045"></script>
 </body>
 </html>

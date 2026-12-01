@@ -248,6 +248,18 @@ function roleAtClub(g, tier, idx){
   return r;
 }
 
+/* 本周期场均评分的唯一取数口径。
+   v1201.3：原先 coachRecommend 用 perfAvgOf 兜底、coachOptions 用 0 兜底，
+   两处不一致 —— 会出现「推荐是核心球员、但那个选项被锁成灰色」的自相矛盾界面。
+   现在统一：有本周期评分就取本周期，没有就退回生涯近期均分。 */
+function cycleAvgOf(g_){
+  const g=g_||G;
+  const rr=Array.isArray(g.cycleRatings)?g.cycleRatings:[];
+  return rr.length?rr.reduce((a,b)=>a+b,0)/rr.length:perfAvgOf(g);
+}
+/* 核心球员的门槛（申请 / 保位共用一个数） */
+const KEY_ROLE_MIN_AVG=6.5;
+
 function coachRecommend(G_){
   const g=G_||G;
   const st=caStars(calcCA(g),g.clubTier);
@@ -259,6 +271,23 @@ function coachRecommend(G_){
   else if(s>=3.5) roleId='starter';
   else if(s>=2.2) roleId='squad';
   else roleId='fringe';
+
+  /* v1201.3：保住已经拿到手的定位 —— 这是「沉淀」的另一半。
+     旧实现每次刷新只按「当前星级」重算，于是玩家靠表现挣到核心球员之后，
+     下一周期教练的推荐又退回常规先发（星级没变，推荐就不变）。
+     玩家的感受是「我明明已经是核心、场均也达标，教练怎么还让我打常规先发」——
+     推荐位和现实身份打架。
+     现在的规则分两段：
+       · 已经是核心球员，且周期均分 ≥6.5（与申请门槛同口径）
+         → 推荐就维持核心球员，不再往回掉
+       · 已经是核心球员但表现未达标 → 允许回落到能力对应的档位
+         （「连续 5 场低于 6.5 自动降级」是另一条独立通道，这里只管推荐口）
+     转会/换队时由调用方置 g.coachRoleStale=true，强制按能力重算。 */
+  if(g.roleId==='key' && !g.coachRoleStale && roleId!=='key'
+     && cycleAvgOf(g)>=KEY_ROLE_MIN_AVG){
+    roleId='key';
+  }
+
   /* 首季承诺：出身的设定就是开档定位，不被能力算法覆盖
      · 家乡 / 青训：常规先发（能力刚好够用，所以是「即战力」）
      · 天才：常规先发（升定位走表现门槛——周期均分 6.5+ 可申请核心球员，
@@ -278,9 +307,9 @@ function coachPatience(G_){
   const ratings=Array.isArray(g.cycleRatings)?g.cycleRatings:[];
   if(!ratings.length) return perfAvgOf(g)>=6.9?1:0;
   const avg=ratings.reduce((a,b)=>a+b,0)/ratings.length;
-  if(avg>=6.5) return 2;         /* 周期均分 6.5+：最多可申请到核心球员 */
-  if(avg>=6.0) return 1;         /* 表现尚可：可上调一档 */
-  return 0;                      /* 表现挣扎：只推荐档位 */
+  if(avg>=KEY_ROLE_MIN_AVG) return 2;  /* 周期均分 6.5+：最多可申请到核心球员 */
+  if(avg>=6.0) return 1;               /* 表现尚可：可上调一档 */
+  return 0;                            /* 表现挣扎：只推荐档位 */
 }
 /* 可选定位列表：推荐档位 + 表现允许的上调空间。
    特别规则：常规先发 → 核心球员 需要本周期均分 ≥6.5（hard gate） */
@@ -289,22 +318,26 @@ function coachOptions(G_){
   const rec=coachRecommend(g);
   const ri=ROLE_ORDER.indexOf(rec);
   const up=1+coachPatience(g);
-  const ratings=Array.isArray(g.cycleRatings)?g.cycleRatings:[];
-  const cycleAvg=ratings.length?ratings.reduce((a,b)=>a+b,0)/ratings.length:0;
+  /* v1201.3：与 coachRecommend 统一取数口径（原先这里用 0 兜底，
+     coachRecommend 用 perfAvgOf 兜底 → 会出现「推荐核心球员但选项被锁」）。
+     keyOk 用一个布尔量而不是散落的数字比较，保证推荐与锁定永远不打架：
+     只要推荐位是核心球员，核心球员选项就必须可选。 */
+  const cycleAvg=cycleAvgOf(g);
+  const keyOk=(rec==='key')||(cycleAvg>=KEY_ROLE_MIN_AVG);
   const out=[];
   for(let i=0;i<ROLE_ORDER.length;i++){
     const id=ROLE_ORDER[i];
-    /* 锁定条件：超出表现允许范围；或目标是核心球员而周期均分不足 6.5 */
+    /* 锁定条件：超出表现允许范围；或目标是核心球员而均分不足 6.5 */
     let locked=i>ri+up;
-    if(id==='key' && cycleAvg<6.5) locked=true;
+    if(id==='key' && !keyOk) locked=true;
     /* tag 按情况给出真实理由 */
     let tag;
     if(id===rec) tag='教练建议';
     else if(locked){
-      if(id==='key' && cycleAvg<6.5) tag='需周期均分 6.5+';
+      if(id==='key' && !keyOk) tag='需周期均分 6.5+';
       else tag='表现未获认可';
     }
-    else if(id==='key') tag='均分达标 · 可申请';
+    else if(id==='key') tag=(g.roleId==='key')?'已是你目前的定位':'均分达标 · 可申请';
     else tag=i>ri?'可申请':'可下调';
     out.push({id, name:ROLE_PLAN[id].name, brief:ROLE_PLAN[id].brief,
       recommended:id===rec, locked, tag});
@@ -722,8 +755,15 @@ function maturityGate(age){
 }
 /* src：成长来源。'train' = 训练，'match' = 比赛。
    月报要靠它统计「这个月的提升，多少来自训练、多少来自比赛」。
-   同一级如果有两边的经验都投进去了，归给「最近一次投币的那一边」——
-   这是个近似，但足够回答玩家真正想知道的问题：我这段时间是靠练还是靠踢。 */
+
+   v1201.3 修正统计口径 —— 从「涨了几级」改成「投了多少经验」。
+   旧口径的致命缺陷：比赛成长单场只发约 1 点经验到每个属性，
+   而升一级要 40~90 点，于是「本月比赛涨了 0 级」是常态，
+   哪怕每场踢满 90 分钟，来源条也会显示 100% 训练。
+   但玩家真正想知道的是「这段提升是靠练还是靠踢」，
+   而经验值才是那个真实投入量：训练一次投 30 点、比赛一场投 1 点，
+   比例就直接反映了「你练了多久 / 你踢了多久」。
+   同时保留等级口径（lvBy*）供其他位置使用，两者各算各的。 */
 function gainXP(k, amount, breakthrough, src){
   if(!G || amount<=0) return [];
   if(!G.xp) G.xp={};
@@ -735,6 +775,14 @@ function gainXP(k, amount, breakthrough, src){
   const key=isKeyAttr(k);
   const hardCap=20;
   const cap=breakthrough?hardCap:paAttrCap();
+
+  /* 经验口径：只要真的投进去了就记账，满级被丢弃前也算「投过」——
+     满级后经验会归零，但这份投入确实发生过，玩家该看见它。 */
+  if(G.month && src){
+    const bucket=src==='match'?'xpByMatch':'xpByTrain';
+    G.month[bucket]=(G.month[bucket]||0)+amount;
+  }
+
   if(G.attr[k]>=cap){ G.xp[k]=0; return []; }
   G.xp[k]+=amount;
   const ups=[];
@@ -743,7 +791,7 @@ function gainXP(k, amount, breakthrough, src){
     G.xp[k]-=xpNeed(k,G.attr[k],cap)*costMul;
     G.attr[k]++;
     ups.push({k,level:G.attr[k],beyond:G.attr[k]>paAttrCap()});
-    /* 归属统计：这一级是训练练出来的，还是比赛踢出来的 */
+    /* 等级口径（保留）：这一级是训练练出来的，还是比赛踢出来的 */
     if(G.month && src){
       if(src==='match') G.month.lvByMatch=(G.month.lvByMatch||0)+1;
       else G.month.lvByTrain=(G.month.lvByTrain||0)+1;
@@ -1191,6 +1239,16 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
   }
   for(let i=0;i<teamBg;i++) timeline.push({minute:ri(tlFrom===46?46:bgFrom,90),kind:'bg',side:0});
   for(let i=0;i<oppBg;i++) timeline.push({minute:ri(tlFrom===46?46:bgFrom,90),kind:'bg',side:1});
+  /* v1201.2：背景射门未果（near）。
+     旧版时间线上只有「进球」，于是每次比分变动都是进球，看多了就成了
+     「哦，比分变了」—— 因为没有失败做对照，成功也就没有分量。
+     这里按 BG_MISS_RATIO 补一批「起脚但没进」，它们不改比分、不扣评分，
+     只提供比赛密度：让玩家在等待进球的过程中真的等了一会儿。
+     按（我方 + 对手）进球数分别配比，强弱队各自的进攻次数才是对的。 */
+  const teamNear=Math.round(teamBg*BG_MISS_RATIO);
+  const oppNear=Math.round(oppBg*BG_MISS_RATIO);
+  for(let i=0;i<teamNear;i++) timeline.push({minute:ri(tlFrom===46?46:bgFrom,90),kind:'bg',side:0,near:true});
+  for(let i=0;i<oppNear;i++) timeline.push({minute:ri(tlFrom===46?46:bgFrom,90),kind:'bg',side:1,near:true});
   timeline.sort((a,b)=>a.minute-b.minute||(a.kind==='key'?-1:1));
 
   /* 上半场末比分作为起点：free 版从 tactical 版的半场比分继续累积，
@@ -1467,14 +1525,20 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
           if(good){
             if(rnd()<conversionProb(['passing','technique','vision'],[5,3,2])+0.15){
               assists++; score[0]++; delta=passRules.assist||.36; highlight='assist';
-              outcome=`定位球开进禁区，${pick(['队友前点甩头攻门得手','中路包抄推射入网','后点包抄铲射破门'])}！比分 ${scoreTxt()}！`;
+              outcome=pick([
+                '你把定位球开进禁区，队友前点甩头攻门得手！',
+                '定位球吊到中路，队友包抄推射入网！',
+                '你把球送到后点，队友铲射破门！']);
             }else{
               keyPasses++; delta=passRules.created||.12; highlight='good';
-              outcome='这脚定位球落点极佳，可惜包抄慢了半步！';
+              outcome='这脚球的落点极佳，可惜队友包抄慢了半步！';
             }
           }else{
             delta=passRules.bad||0; highlight=delta<0?'bad':'good';
-            outcome=pick(['定位球被前点解围。','落点太靠近门将，被直接没收。','传球被防守球员识破。']);
+            outcome=pick([
+              '定位球被对方前点顶出了禁区。',
+              '这脚球开得太靠近门将，直接被摘走。',
+              '你的传球意图被看穿，防守球员提前卡住了位置。']);
           }
         }else{
         const convKeys=kind==='header'?['heading','jumping','composure']
@@ -1487,33 +1551,48 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
         const convW=kind==='penalty'?[3,5,2]:kind==='fk'?[4,3,3]
           :kind==='header'?[5,3,2]:[6,3,1];
         /* 每种射门方式各有自己的说法：点球不会出现「被后卫封堵」这种荒唐描述 */
+        /* 每种射门方式各有一套完整说法（v1201.13 重写）。
+           旧版的 goal 是「半句话」——'皮球应声入网'、'头球势大力沉，直窜网窝'，
+           靠外面拼一个「！」收尾。读起来像解说词被掐掉一半：
+           「皮球应声入网」缺主语、「任意球绕过人墙，直挂死角」缺动作的落点。
+           现在每条 goal 都是**独立成句**的（自带标点），外面不再拼感叹号。
+           同时给每种方式补了「球门位置 / 门将反应」这类具体信息 ——
+           点球说门将判断方向、头球说起跳、远射说下坠。 */
         const T={
           penalty:{
-            goal:'你冷静地把点球罚进',
-            saved:'门将扑出了你的点球！',
-            miss:['点球打在立柱上弹出……','门将判断对了方向，把点球扑出！','你把点球推偏了，球迷一片叹息。']
+            goal:'你把点球推进右下角，门将扑向了另一边！',
+            saved:'门将赌对了方向，单掌把你的点球挡出！',
+            miss:['点球砸在立柱外侧弹了出来，你抱头站在原地。',
+                  '门将横身扑了出去，把你的点球按在门线上。',
+                  '这脚点球推得太偏，皮球从门柱边滑出底线。']
           },
           fk:{
-            goal:'任意球绕过人墙，直挂死角',
-            saved:'门将飞身把任意球托出横梁！',
-            miss:['任意球高出横梁。','任意球被人墙挡出。','任意球擦着立柱飞出。']
+            goal:'任意球越过人墙后突然下坠，直挂球门右上角！',
+            saved:'门将腾空而起，单掌把任意球托出横梁！',
+            miss:['任意球高出横梁，皮球一路飞向了看台。',
+                  '球撞在人墙上弹了回来，这个机会就没了。',
+                  '任意球擦着立柱外侧飞出，就差了那么一点。']
           },
           header:{
-            goal:'头球势大力沉，直窜网窝',
-            saved:'门将单掌把头球托出！',
-            miss:['头球顶偏了……','头球高出横梁。','起跳时机不对，没顶正部位。']
+            goal:'你甩开盯防，头球直窜球门死角！',
+            saved:'门将反应极快，单掌把球托出横梁！',
+            miss:['头球顶偏了方向，皮球从远门柱一侧滑出底线。',
+                  '头球高出横梁，你落地时双手抱住了头。',
+                  '起跳时机差了半拍，皮球擦着你的发梢飞过去。']
           },
           open:{
-            goal:'皮球应声入网',
-            saved:'门将飞身把球扑出！',
-            miss:['射门擦着立柱偏出。','射门稍稍高出横梁。','后卫在门线前把球解围。']
+            goal:'你大力抽射，皮球窜进球门远角！',
+            saved:'门将飞身扑出，把球挡在门线之外！',
+            miss:['射门擦着立柱外侧偏出，你自己都不敢相信。',
+                  '这脚射门稍稍高出横梁，皮球飞向看台。',
+                  '后卫在门线上伸腿把球挡了出来。']
           }
-        }[kind]||{goal:'皮球应声入网',saved:'门将把球扑出！',
-                  miss:['射门偏出。','机会没能把握住。']};
+        }[kind]||{goal:'皮球滚进球门！',saved:'门将把球扑出！',
+                  miss:['射门偏出了球门，机会就这么过去。','这次机会没能把握住，你摇着头往回走。']};
         if(good){
           if(rnd()<conversionProb(convKeys,convW)+(kind==='penalty'?0.32:0)){
             goals++; score[0]++; delta=(rules.goal||.5); highlight='goal';
-            outcome=`${T.goal}！比分 ${scoreTxt()}！`;
+            outcome=T.goal;
           }else{
             const big=rnd()<(RR.missBigChance||0);
             if(!big) m_idx_shotOn++;
@@ -1532,100 +1611,181 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
              否则组织核心一个赛季只有 4~5 次助攻 */
           if(rnd()<conversionProb(['passing','vision','technique'])+0.15){
             assists++; score[0]++; delta=rules.assist||.35; highlight='assist';
-            outcome=`${pick([
-              '队友推射破门','队友前点包抄得手','队友单刀推射入网',
-              '队友在门前捅射得分','队友头球顶进'])}！比分 ${scoreTxt()}！`;
+            outcome=pick([
+              '你的直塞撕开了防线，队友单刀推射破门！',
+              '队友前点包抄，一脚把球撞进网窝！',
+              '队友接球后冷静推射远角，球进了！',
+              '你把球挑过防线，队友跟上把球捅进球门！',
+              '你的传球落点极佳，队友头球顶进！']);
           }else{
             keyPasses++; delta=rules.created||.12; highlight='good';
-            outcome='这脚传球直接打穿了防线！';
+            outcome='这脚球从两名后卫之间穿了过去，队友拿到就是单刀！';
           }
         }else{
           delta=rules.bad||0; highlight=delta<0?'bad':'good';
-          outcome='传球被对手识破拦截。';
+          outcome=pick([
+            '传球被对手提前判断，一脚断了下来。',
+            '这脚球传得太平，被对方中场截走了。',
+            '你和队友跑位没对上，球权交了出去。']);
         }
       }else if(type==='cross'){
         /* 边后卫传中：成功 = 直接形成助攻机会 */
         if(good){
           if(rnd()<conversionProb(['passing','technique','vision'])+0.12){
             assists++; score[0]++; delta=rules.assist||.36; highlight='assist';
-            outcome=`${pick(['队友前点甩头攻门得手','中路包抄推射入网','后点包抄铲射破门'])}！比分 ${scoreTxt()}！`;
+            outcome=pick([
+              '你的传中落点极佳，队友前点甩头攻门得手！',
+              '你下底回敲，队友中路包抄推射入网！',
+              '球越过门将飞向后点，队友铲射破门！']);
           }else{
             keyPasses++; delta=rules.created||.14; highlight='good';
-            outcome='这脚传中落点极佳，可惜包抄慢了半步！';
+            outcome='这脚传中又快又平，可惜队友包抄慢了半步！';
           }
         }else{
           delta=rules.bad||-.10; highlight='bad';
-          outcome=pick(['传中被前点解围。','落点太靠近门将，被直接没收。','传中出了底线。']);
+          outcome=pick([
+            '传中被对方前点顶了出来。',
+            '这脚球传得太靠近门将，被直接摘走。',
+            '传中力量大了，球直接飞出底线。']);
         }
       }else if(type==='dribble'){
         if(good){ delta=rules.good||.08; highlight='good';
-          outcome=pick(['你摆脱了防守球员，把球带出包围圈。','你护住皮球转身，甩开了贴防的人。','球从防守球员两腿之间漏了过去，你继续推进。']); }
+          outcome=pick([
+            '你一个变向摆脱了防守球员，把球带出包围圈。',
+            '你护住皮球转身，甩开了贴在你身后的那个人。',
+            '球从防守球员两腿之间漏了过去，你继续向前推进。']); }
         else{ delta=rules.bad||-.1; highlight='bad';
-          outcome=pick(['球被对手捅走，进攻就此中断。','你被挤出了边线，球权易主。','身体对抗中没站稳，皮球丢了。']); }
+          outcome=pick([
+            '球被对手从侧面捅走，这次进攻就此中断。',
+            '你被一路挤出边线，球权易主。',
+            '身体对抗中你没站稳，皮球被抢了去。']); }
       }else if(type==='pass'){
         if(good){ keyPasses++; delta=rules.good||.05; highlight='good';
-          outcome=pick(['球权稳稳转移，进攻继续推进。','这脚球处理得很干净。','队友顺利接应，球队把节奏拿回来。']); }
+          outcome=pick([
+            '球权稳稳转移过去，进攻继续向前推进。',
+            '这脚球处理得很干净，队友接得舒服。',
+            '队友顺利接应，球队重新把节奏握在手里。']); }
         else{ delta=rules.bad||-.1; highlight='bad';
-          outcome=pick(['传球被断下，对手就地反击。','球出了边线，进攻被打断。','接应点没对上，球权丢了。']); }
+          outcome=pick([
+            '传球被断下，对手就地发起反击。',
+            '球出了边线，这次进攻被打断。',
+            '你和接应的队友没对上点，球权丢了。']); }
       }else if(type==='offball'){
         if(good) m_idx_offballGood++;
         delta=good?(rules.good||.06):(rules.bad||-.06);
         highlight=good?'good':'bad';
-        outcome=good?'你的跑动为球队拉开了空间。':'盯防球员始终跟着你，你没拿到球。';
+        outcome=good
+          ?pick(['你的跑动把一名后卫带走了，队友那边空了出来。',
+                 '你突然前插，为持球的队友拉出了传球线路。',
+                 '你在边路扯开宽度，球队的进攻有了出口。'])
+          :pick(['盯防的球员始终贴着你，你一整段跑动都没拿到球。',
+                 '你伸手要球，但队友把球传去了另一边。',
+                 '你跑出了空当，可传球慢了半拍，机会过去了。']);
       }else if(type==='defend'||type==='tackle'){
         if(good){
           const keyDef=rnd()<0.6;
           if(keyDef){ tackles++; m_idx_block++; }
           delta=keyDef?(rules.block||.22):(rules.good||.06);
           highlight=keyDef?'block':'good';
-          outcome=keyDef?'你把球干净地断下！':'你干扰了对方的进攻组织。';
+          outcome=keyDef
+            ?pick(['你抢先一步把球断了下来，对手的进攻就此终止！',
+                   '你卡住位置，把球从对方脚下捅走！',
+                   '你一次干净的铲断，皮球滚到队友脚下！'])
+            :pick(['你贴上去干扰，对方的传球线路被压窄了。',
+                   '你补到位置上，对手只能把球回传。',
+                   '你封住了正面，对手被迫横传重新组织。']);
         }else{
           if(rnd()<clamp(0.22-(defEff-defLm)*0.02,0.08,0.35)){
             score[1]++; concededPersonal++; delta=rules.concede||-.3;
-            outcome=`防守被突破，对手得手……比分 ${scoreTxt()}。`;
+            outcome=pick([
+              '你被对手一步过掉，对方直接把球送进球门。',
+              '你伸腿去拦却扑了个空，对手从容推射得分。',
+              '你的防区被撕开，对手抓住这次机会攻入一球。']);
           }else{
             delta=rules.bad||-.18;
-            outcome='被对手抢先一步，幸好队友补防。';
+            outcome=pick([
+              '对手抢先一步出脚，好在队友及时补了上来。',
+              '你被过了，但队友回追把球破坏出边线。',
+              '这次防守没顶住，好在后卫把球挡了出去。']);
           }
         }
       }else if(type==='duel'){
         if(good) m_idx_duelWin++;
         delta=good?(rules.good||.08):(rules.bad||-.12);
         highlight=good?'good':'bad';
-        outcome=good?'你在对抗中占得上风，赢下球权。':'这次对抗你吃了亏。';
+        outcome=good
+          ?pick(['你顶住对方的冲撞，抢先一步把球控住。',
+                 '你在空中赢得这次争顶，把球顶向队友。',
+                 '身体对抗里你占了上风，皮球落到了你脚下。'])
+          :pick(['对方的重心压得更稳，你被顶开，球权易主。',
+                 '这次争顶你起跳晚了，球被对手顶走。',
+                 '你在对抗中失去平衡，皮球被对手抢了去。']);
       }else if(type==='claim'){
-        if(good){ saves++; delta=rules.save||.1; highlight='save'; outcome='你在人群中稳稳把球摘下。'; }
+        if(good){ saves++; delta=rules.save||.1; highlight='save';
+          outcome=pick(['你在人群里高高跃起，双手把球稳稳摘下。',
+                        '你抢在所有人之前把球抱进怀里，进攻被终结。',
+                        '你判断准确，出击一步就把球摘了下来。']); }
         else{
-          if(rnd()<0.28){ score[1]++; concededPersonal++; delta=rules.concede||-.25; outcome=`出击失误，对手头球破门……比分 ${scoreTxt()}。`; }
-          else{ delta=rules.bad||-.2; outcome='出击没有碰到球，幸好后卫补防。'; }
+          if(rnd()<0.28){ score[1]++; concededPersonal++; delta=rules.concede||-.25;
+            outcome=pick(['你出击到一半停下了脚步，对手抢在你身前把球顶进空门。',
+                          '你冲出了门线却没碰到球，对手轻松头球破门。']); }
+          else{ delta=rules.bad||-.2;
+            outcome=pick(['你出击扑了个空，好在后卫回收到门线上把球解围。',
+                          '你判断错了落点，球队门前一片混乱，最后被队友踢出边线。']); }
         }
       }else if(type==='command'){
         delta=good?(rules.good||.06):(rules.bad||-.08);
         highlight=good?'good':'bad';
-        outcome=good?'你指挥防线站位，对手无功而返。':'防线沟通不畅，出现了空当。';
+        outcome=good
+          ?pick(['你大声喊着把防线整体前移，对手的进攻撞在越位陷阱上。',
+                 '你指挥队友补位，对方的这次推进被化解在中场。',
+                 '你挥手让整条防线压上，对手只能把球回传。'])
+          :pick(['你的喊声没传到队友耳朵里，防线中间露出了空当。',
+                 '你示意队友上抢，但队友慢了半步，对手从缝隙里钻了进来。',
+                 '防线前后脱节，对手在你身后找到了空间。']);
       }else if(type==='save'){
-        if(good){ saves++; delta=rules.save||.18; highlight='save'; outcome='你飞身将球扑出！'; }
+        if(good){ saves++; delta=rules.save||.18; highlight='save';
+          outcome=pick(['你横身飞了出去，用手指把球捅出立柱！',
+                        '你判断准确，倒地一扑把球按在身下！',
+                        '你腾空而起，单掌把球托出横梁！']); }
         else{
           if(rnd()<clamp(0.30-(conversionProb(['reflexes','handling','positioning'])-0.12)*0.8,0.12,0.42)){
-            score[1]++; concededPersonal++; delta=rules.concede||-.3; outcome=`你没能阻止皮球入网……比分 ${scoreTxt()}。`;
-          }else{ delta=rules.bad||-.18; outcome='扑救脱手，幸好后卫及时解围。'; }
+            score[1]++; concededPersonal++; delta=rules.concede||-.3;
+            outcome=pick(['球从你手边窜了过去，你回头看着它撞进网窝。',
+                          '你扑到了方向，可这脚射门力量太大，还是进了。',
+                          '你倒地太早，对手把球挑过你头顶落入球门。']);
+          }else{ delta=rules.bad||-.18;
+            outcome=pick(['你的扑救脱手了，皮球在门线上滚，好在后卫一脚踢走。',
+                          '球从你手里滑了出去，门前的队友抢先把球解围。']); }
         }
       }else if(type==='setpieceHeader'){
         /* 定位球抢点：good = 抢到点；随后掷头球转化 */
         if(good){
           if(rnd()<conversionProb(['heading','jumping','composure'],[5,3,2])){
             goals++; score[0]++; delta=(rules.goal||rules.header&&rules.header.goal||.5); highlight='goal';
-            outcome=`你力压防守球员头球破门！比分 ${scoreTxt()}！`;
+            outcome=pick(['你压着后卫起跳，头球砸进球门！',
+                          '你在人群中高高跃起，把球顶进死角！',
+                          '你抢在前点甩头，皮球擦着门柱进网！']);
           }else{
             delta=.10; highlight='good';
-            outcome='你抢到了第一点，可惜头球偏出。';
+            outcome=pick(['你抢到了第一点，可惜头球顶偏，球滑出底线。',
+                          '你在空中把球顶向球门，可它擦着立柱飞了出去。']);
           }
         }else{
           delta=rules.bad!=null?rules.bad:-.08; highlight='bad';
-          outcome='被盯防球员卡住身位，你没能碰到球。';
+          outcome=pick(['对手把你卡在身后，你连起跳的空间都没抢到。',
+                        '你被两个人夹住，皮球从头顶飞了过去。',
+                        '你被推得失去平衡，这次抢点完全没碰到球。']);
         }
       }else{
-        delta=good?.05:-.05; outcome=good?'处理得当。':'处理失误。';
+        delta=good?.05:-.05;
+        outcome=good
+          ?pick(['你把这次处理做得很干净，球队顺利过渡。',
+                 '你做出了正确的选择，进攻继续推进。',
+                 '这脚处理得很合理，没有给对手留下机会。'])
+          :pick(['这次处理不够果断，机会从你脚下溜走了。',
+                 '你犹豫了一下，对手已经贴了上来。',
+                 '这脚球处理得有些草率，球权交了出去。']);
       }
 
       /* 兜底：任何异常数值都不要污染评分 */
@@ -1657,53 +1817,56 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
         doSub(item.minute,'体能不足');
       }
     }else{
-      /* 背景进球：你在场上就照常结算；已经被换下也要播出来，
-         否则玩家会以为「我一下场比赛就停了」。
-         离场后的进球不影响你的评分（你已经不在场上了）。 */
+      /* 背景事件：队友 / 对手的进攻。
+         v1201.2 重做 —— 分两种形态，都用「铺垫 → 结果」两段：
+
+           near=true  射门未果：比分不动、评分不动，只演一次没进的进攻
+           near=false 进球：比分 +1，按旧规则调整评分
+
+         为什么要加「未成功」：旧时间线上只有进球，每一次比分变动都是进球，
+         于是进球的稀缺感消失了 —— 玩家看到比分跳一下就过去了，
+         因为中间没有任何「差点进了」的落差。加上射失之后，
+         一次进攻先屏息、再落空，下一次真进了才有情绪。
+
+         离场后（offPitch）仍然要播：比赛不会因为你下场就停。
+         但离场后的进球不影响你的评分（你已经不在场上了），
+         文案也换成旁观视角（教练在场边皱眉 / 你在替补席上看着）。 */
       const offPitch=subbed;
       if(!offPitch) drainTo(item.minute);
-      score[item.side]++;
-      const RRbg=RR;
-      if(!offPitch){
-        if(item.side===1){
-          const defRules=RRbg.defend||RRbg.save||{concede:-.15};
-          rating=clamp(rating+(defRules.concede!=null?defRules.concede*0.4:-0.10),RRbg.min||4.5,9.9);
-        }else{
-          rating=clamp(rating+0.05,RRbg.min||4.5,9.9);
+
+      if(item.near){
+        /* ---- 未果：比分不变，评分不变 ---- */
+        const pool=item.side===0?BG_EVENTS.teamMiss:BG_EVENTS.oppMiss;
+        const ev=pick(pool);
+        beats.push({type:'bg',minute:item.minute,side:item.side,offPitch,
+          near:true,phase:'open',narrative:ev.narrative,outcome:ev.miss,
+          score:[score[0],score[1]],rating});
+      }else{
+        /* ---- 进球 ---- */
+        score[item.side]++;
+        const RRbg=RR;
+        if(!offPitch){
+          if(item.side===1){
+            const defRules=RRbg.defend||RRbg.save||{concede:-.15};
+            rating=clamp(rating+(defRules.concede!=null?defRules.concede*0.4:-0.10),RRbg.min||4.5,9.9);
+          }else{
+            rating=clamp(rating+0.05,RRbg.min||4.5,9.9);
+          }
         }
+        let ev;
+        if(offPitch){
+          /* 离场后的进球用旁观视角的成对文案 */
+          const pool=item.side===0?BG_EVENTS.teamGoalOff:BG_EVENTS.oppGoalOff;
+          ev=pick(pool);
+        }else{
+          const pool=item.side===0?BG_EVENTS.teamGoal:BG_EVENTS.oppGoal;
+          ev=pick(pool);
+        }
+        beats.push({type:'bg',minute:item.minute,side:item.side,offPitch,
+          near:false,phase:'open',goal:true,
+          narrative:ev.narrative,outcome:ev.goal,
+          score:[score[0],score[1]],rating});
       }
-      /* 队友/对手进球：写成一个能看见场面的短句，而不是每次都同一句 */
-      const TEAM_GOALS=[
-        '队友在禁区弧顶起脚，球擦着立柱入网！',
-        '边路传中，队友头球攻门得手！',
-        '一次快速反击，队友单刀推射破门！',
-        '角球混战中，队友在门前捅射入网！',
-        '队友远射被门将扑出，跟上补射打进！',
-        '二过一配合打穿防线，队友轻松推射得分！'
-      ];
-      const TEAM_GOALS_OFF=[
-        '你已离场，队友在前场再下一城。',
-        '替补登场的人补射破门，你在场边鼓掌。',
-        '球队在你被换下后扩大了比分。'
-      ];
-      const OPP_GOALS=[
-        '对手一脚直塞打穿防线，前锋单刀推射入网……',
-        '对手在禁区外远射，球贴着草皮钻进死角……',
-        '角球防守漏人，对手后点包抄顶进……',
-        '对手边路突破后倒三角回敲，中路推射得分……',
-        '一次反击，对手前锋甩开防守低射破门……',
-        '对手在门前混战中把球捅进球门……'
-      ];
-      const OPP_GOALS_OFF=[
-        '你已离场，对手抓住机会攻入一球……',
-        '球队换人后防线松动，被对手扳回一城……',
-        '你在替补席上看着对手把球送进网窝。'
-      ];
-      const bgText=item.side===0
-        ?(offPitch?pick(TEAM_GOALS_OFF):pick(TEAM_GOALS))
-        :(offPitch?pick(OPP_GOALS_OFF):pick(OPP_GOALS));
-      beats.push({type:'bg',minute:item.minute,side:item.side,offPitch,
-        text:bgText,score:[score[0],score[1]],rating});
     }
   }
 
@@ -1933,6 +2096,7 @@ function initMonth(){
     startRound:viewRound,
     days:0, apps:0, goals:0, assists:0, ratingSum:0,
     lvByTrain:0, lvByMatch:0,     /* 本月涨的等级里，训练 / 比赛 各贡献几级 */
+    xpByTrain:0, xpByMatch:0,     /* 本月投入的经验量：来源占比以此为准（v1201.3） */
     snapshot:Object.assign({},G.attr),
     ca:calcCA(G)
   };
@@ -1947,10 +2111,21 @@ function buildMonthReport(){
     if(to!==from) growth.push({k, from, to, d:to-from});
   });
   growth.sort((a,b)=>b.d-a.d||(b.to-a.to));
-  /* 成长来源统计：本月一共涨了几级，训练出了几级、比赛踢出了几级。
+  /* 成长来源统计：本月训练投了多少经验、比赛投了多少经验。
      这是玩家最想知道的「我这段时间是靠练还是靠踢」——
      有人整天训练却不上一场，有人一周三赛完全没练，
-     两种玩法该有不同的成长曲线，得让玩家看见。 */
+     两种玩法该有不同的成长曲线，得让玩家看见。
+
+     v1201.3：口径从「涨了几级」改成「投了多少经验」。
+     为什么必须换 —— 比赛成长单场只往每个属性投约 1 点经验，
+     而升一级要 40~90 点，所以「本月比赛涨了 0 级」是常态。
+     结果是：**哪怕每场踢满 75 分钟，来源条也常年显示 100% 训练**，
+     玩家看到的和自己实际做的事完全相反。
+     经验值才是真实投入量，按它算比例才回答得了那个问题。 */
+  const xpTrain=G.month.xpByTrain||0;
+  const xpMatch=G.month.xpByMatch||0;
+  const xpTotal=xpTrain+xpMatch;
+  /* 等级口径保留一份，供「这个月具体涨了几级」的文案用 */
   const lvTrain=G.month.lvByTrain||0;
   const lvMatch=G.month.lvByMatch||0;
   const lvTotal=lvTrain+lvMatch;
@@ -1968,10 +2143,11 @@ function buildMonthReport(){
     caTo:calcCA(G),
     up:growth.filter(g=>g.d>0).length,
     down:growth.filter(g=>g.d<0).length,
-    /* 来源分解（lvTotal=0 时前端不显示这一段） */
+    /* 来源分解（xpTotal=0 时前端不显示这一段） */
     lvTrain, lvMatch, lvTotal,
-    trainPct: lvTotal?Math.round(lvTrain/lvTotal*100):0,
-    matchPct: lvTotal?Math.round(lvMatch/lvTotal*100):0
+    xpTrain:Math.round(xpTrain), xpMatch:Math.round(xpMatch), xpTotal:Math.round(xpTotal),
+    trainPct: xpTotal?Math.round(xpTrain/xpTotal*100):0,
+    matchPct: xpTotal?Math.round(xpMatch/xpTotal*100):0
   };
 }
 
@@ -2603,6 +2779,9 @@ function acceptOffer(idx){
     G.clubName=clubName(o.tier,o.clubIdx);   /* 归队后俱乐部名必须同步回母队 */
     G.onLoan=null;
     G.salary=o.salary; G.contractYears=o.years;
+    /* 归队同样清「保位」标记：租借期间的核心球员身份不该带回母队 */
+    G.coachRoleStale=true;
+    G.cycleRatings=[];
     G.roleId=coachRecommend(G);
     /* 归队也要重建联赛：否则积分榜、赛程还停在租借球队 */
     G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G));
@@ -2641,6 +2820,10 @@ function acceptOffer(idx){
     G.league.teams[G.clubIdx].ca=Math.round(calcCA(G)*0.95);
   }
   if(o.role) G.roleId=Object.keys(ROLE_PLAN).find(k=>ROLE_PLAN[k].name===o.role)||G.roleId;
+  /* v1201.3：换队/租借后必须重新证明自己 —— 清掉「保位」标记，
+     否则在新球队里，哪怕上家的核心球员身份也会被 coachRecommend 一直抱住。 */
+  G.coachRoleStale=true;
+  G.cycleRatings=[];
   G.offers=[];
 }
 
