@@ -24,11 +24,14 @@ let G=null;
 let viewRound=0;   // 当前赛季轮次（0-based，UI 与引擎共享）
 let fixtures=[];   // 当前赛季赛程
 
-/* 不同属性升级经验不同（界面不显示） */
-function xpNeed(k,level){
-  const base=ATTR_XP_BASE[k]||18;
-  const scale=(typeof XP_SCALE==='number')?XP_SCALE:0.2;
-  return Math.max(1,Math.round(base*Math.pow(XP_GROWTH,Math.max(0,level-1))*scale));
+/* 升一级所需经验：按「离上限的进度」定价，而不是按绝对等级。
+   见 data.js 的 XP_LV_BASE 注释 —— 这是三条训练线能公平的核心。 */
+function xpNeed(k, level, capOverride){
+  const cap=(typeof capOverride==='number')?capOverride:paAttrCap();
+  const span=Math.max(1,cap-1);
+  const t=Math.max(0,Math.min(1,(level-1)/span));    /* 进度 0~1 */
+  const mul=ATTR_XP_BASE[k]||1;
+  return Math.max(1,Math.round(XP_LV_BASE*mul*(1+Math.pow(t,XP_CURVE_P)*XP_CURVE_AMP)));
 }
 
 /* ---------- 体能（总量制） ----------
@@ -54,18 +57,25 @@ function matchCostPt(tier){
   return FIT_MATCH_COST_PT[t]||FIT_MATCH_COST_PT[3];
 }
 
-/* 年龄系数：18~23 快速成长，24~28 趋缓（重分配期），29 起下滑 */
-/* 年龄系数：16 岁起步、24 岁成熟、23 岁后窗口迅速收窄。
-   这样「家乡球员（20 岁开局）」天然只有 3 个赛季的成长窗口，
-   而「天才（16 岁）」有 8 个赛季——不靠压低 PA，靠时间。 */
+/* 年龄系数：16 岁起步、23~25 岁成熟、26~29 岁仍能小幅提升、30 岁起下滑。
+   v1132 重做。旧曲线 24 岁 0.35 / 26 岁 0.15 / 28 岁 -0.15，成长在 24 岁就基本
+   停住，实测生涯 CA 峰值只有 186（英冠 3.5★），然后 28 岁开始倒退 ——
+   距离「26~28 岁摸到英超 5★（CA 229）」差 43 点，玩家的高潜力（PA 255）
+   完全是摆设，也永远走不到「成熟期争冠」。
+   新曲线把下滑推迟到 29 岁，并让 24~28 岁保持 0.18~0.42 的持续成长：
+   这条尾巴正是「从英冠爬到英超」需要的那 40 多点。 */
+/* 年龄系数：只作用于训练，不作用于比赛。
+   16 岁练得最凶、26~28 岁还能小步提升、30 岁开始退化。
+   设计意图：年轻时训练是主要成长手段；年龄大了训练几乎无效，
+   想继续变强只能靠高水平比赛的积累（见 matchGrowth）。 */
 function ageFactor(age){
   if(age<=18) return 1.35;
-  if(age<=21) return 1.10;
-  if(age<=23) return 0.75;
-  if(age<=25) return 0.35;
-  if(age<=27) return 0.15;
-  if(age<=30) return -0.15;   // 负值 = 退化
-  return -0.35;
+  if(age<=21) return 1.05;
+  if(age<=23) return 0.72;
+  if(age<=25) return 0.38;
+  if(age<=28) return 0.12;   /* 成熟期：训练基本无效，靠比赛 */
+  if(age<=30) return -0.10;  // 负值 = 退化
+  return -0.30;
 }
 /* 是否处于「重分配期」：练到头了只能转移点数 */
 function isRespecAge(age){ return age>=24; }
@@ -106,19 +116,29 @@ function leagueCAMean(tier){ return leagueQuality(tier).mean*seasonMeanMul(); }
 function attrPercentile(k,value,tier){
   return normCdf((value-leagueMean(k,tier))/leagueSD(tier));
 }
-/* 星级用的「球员能力离散度」与「球队强度离散度」是两回事。
-   球队 CA 的 sd 只有 8~16（20 支队的实力差距就这么大），
-   但一支队里球员之间的差距要大得多——用 8 去算，
-   5★ 只比联赛平均高 0.7 个属性点，等于「全队最好的球员和替补差不多」。
-   这里固定按 2.8 个属性点（≈42 CA）算：5★ = 联赛前 10%，
-   对应属性比平均高 3.5~4 点，这才是「联赛顶级球员」该有的样子。 */
-const PLAYER_SPREAD_CA=42;
+/* v1134：星级映射的参数经过逆向校准，最终定为 spread=30 / ratio=0.96。
+
+   关键约束不是「谁的尺子好看」，而是下面这三条必须同时成立：
+     ① 目标：刚从英冠升上英超时是 3★ 左右（甚至 2.5★），需要沉淀 1~2 季
+     ② 目标：26~28 岁能在英超打到 5★
+     ③ 数学事实：五星制里 3★→5★ 跨 0.40 分位（z 差 1.81），
+        所以 CA 跨度 = 1.81 × spread。而「2 个赛季的成长量」实测约 30~35 CA。
+
+   于是 spread 只能取 30 附近（1.81×30 ≈ 54，再叠加后面的比赛成长才够）。
+   旧值 42 会让 3★→5★ 跨 76 CA，等于「要踢 4 个赛季」——事实也是
+   旧版玩家到英超就已经 4.2★，却永远摸不到 5★，两头都不对。
+
+   ratio=0.96：星级基准略低于联赛均值。3★ 落在「略低于联赛平均」，
+   符合「刚升级的球员还打不上主力」的直觉；5★=228 在属性天花板 285 内可达。
+
+   跨级掉星效果（同样 CA 208）：
+     英冠 5★（197 门槛）→ 英超 3.5★（201 门槛）—— 掉 1.5 星，
+   这就是「英冠杀疯了，来英超先坐板凳」的数值来源。 */
+const PLAYER_SPREAD_CA=30;
+const STAR_BASE_RATIO=0.96;
 
 function caPercentile(ca,tier){
-  /* 基准不超过 185：顶级联赛平均 CA 205，若直接用 205 当基准，
-     5★ 需要 259 —— 已超过属性天花板（CA 240），顶级联赛里永远出不了 5★。
-     把基准压到 185，240 的球员刚刚够到 5★。 */
-  const base=Math.min(leagueCAMean(tier),185);
+  const base=leagueCAMean(tier)*STAR_BASE_RATIO;
   return normCdf((ca-base)/PLAYER_SPREAD_CA);
 }
 function starsFromPct(p){
@@ -215,8 +235,10 @@ function cycleStartRound(i){
 function cycleName(i){ return ['赛季初期','赛季中期','赛季末期'][i]||'赛季末期'; }
 
 /* 教练的推荐定位：以「本联赛星级」为口径，再按球队强弱抬降半档
-   3★ = 联赛中位。一支中游球队里：
-   ≥3.6★ 核心球员 / ≥3.0★ 常规先发 / ≥2.0★ 有用一员 / 否则边缘球员 */
+   v1134：门槛整体上调（与 offerRole 同口径），让「刚到队」先拿轮换位。
+   ≥4.2★ 核心球员 / ≥3.5★ 常规先发 / ≥2.2★ 有用一员 / 否则边缘球员
+   设计意图：3★ 是「联赛平均水平」，平均水平的球员在队里本就该是替补轮换，
+   靠表现（周期均分 6.5+ 可申请上一档）挣到主力位置 —— 这就是「沉淀期」。 */
 /* 假设球员在某支球队时的定位（用于「归队/转会」的承诺文案） */
 function roleAtClub(g, tier, idx){
   const saveT=g.clubTier, saveI=g.clubIdx;
@@ -233,9 +255,9 @@ function coachRecommend(G_){
   const bandReq={title:0.5, upper:0.25, safe:0, releg:-0.25}[band]||0;
   const s=st-bandReq;
   let roleId;
-  if(s>=3.6) roleId='key';
-  else if(s>=3.0) roleId='starter';
-  else if(s>=2.0) roleId='squad';
+  if(s>=4.2) roleId='key';
+  else if(s>=3.5) roleId='starter';
+  else if(s>=2.2) roleId='squad';
   else roleId='fringe';
   /* 首季承诺：出身的设定就是开档定位，不被能力算法覆盖
      · 家乡 / 青训：常规先发（能力刚好够用，所以是「即战力」）
@@ -533,13 +555,18 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId){
     league:null,
     roundTrained:-1
   };
-  /* 潜力（PA）：换算成「单属性上限」。
-     青训 15~17 / 天才 16~18 / 家乡 13~15 —— 上限就是「虚量」的天花板，
-     到顶之后只能靠重分配改变属性结构，无法三线全满。 */
+  /* 潜力（PA）：换算成「单属性上限」（PA/15，封顶 20）。
+     v1134：整体放宽一档。
+       · 天才 18~20（旧 17~19）：天花板 270~300，能练到单项 20
+       · 其余 17~19（旧 16~18）：天花板 255~285
+     理由：旧值让天才的 PA 常常只有 255（单项 17），
+     连「英超 5★」都要靠运气，更别说「成熟期继续变强」。
+     现在天才有一条真实的「练到联赛顶级」的路，
+     但终点仍要靠在英超打满几个赛季才够得着（经验曲线尾部极陡）。 */
   const ca=calcCA(G);
   /* 潜力上限不按出身压：家乡球员的瓶颈是「20 岁开局 + 3 个赛季窗口」，
      不是天花板低——给他留一条「少打比赛、多训练」的追分路线。 */
-  const capBase=origin.id==='genius'?ri(17,19):ri(16,18);
+  const capBase=origin.id==='genius'?ri(18,20):ri(17,19);
   G.potential=clamp(capBase*15,Math.round(ca/15)*15+30,CA_CEIL);
   G.roleId=coachRecommend(G);
   G.coach=null;            /* 待处理的教练沟通（周期开始时生成） */
@@ -558,7 +585,7 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId){
   /* 固定球队身份：之后无论升降级，名字都跟着你走 */
   G.clubName=G.clubName||clubName(G.clubTier,G.clubIdx);
   /* 建立本赛季联赛（20 队 × 38 轮），并初始化玩家所属球队 */
-  G.league=createLeague(G.clubTier, G.clubIdx);
+  G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G));
   if(G.league.teams[G.clubIdx]) G.league.teams[G.clubIdx].name=G.clubName;
   G.roleId=coachRecommend(G);
   initMonth();
@@ -571,6 +598,31 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId){
 function weightsOf(g){
   const gg=g||G;
   return roleWeights(gg.position, gg.fieldRoleId||null);
+}
+
+/* 三条线各自占多少 CA 权重（tech/mind/body 各一个数，合计 ≈ 50%×3）。
+   用途：① 训练线效率 ② 面板上「这条线有多重要」的直接依据。
+   注意它和「线内有多少个属性」无关 —— 边锋技术线只有 4 个属性，
+   但权重总和可能是全队最高，这就是「吃饭线」。 */
+function lineShareOf(g){
+  const gg=g||G;
+  const w=weightsOf(gg);
+  const out={tech:0,mind:0,body:0};
+  (ATTRS_BY_POS[gg.position]||[]).forEach(k=>{
+    out[ATTR_DOMAIN[k]]=(out[ATTR_DOMAIN[k]]||0)+(w[k]||0);
+  });
+  return out;
+}
+/* 训练线的效率系数：主导线 ×1.0，最弱线 ×TRAIN_WEAK_LINE_EFF。
+   设计意图是「练什么线」在训练端就有明确反馈，而不是练完 CA 才慢慢显形。
+   范围压得很窄（0.72~1.0），弱线依然值得练——只是没那么高效。 */
+function trainLineEff(g, line){
+  const share=lineShareOf(g);
+  const vals=[share.tech,share.mind,share.body];
+  const mx=Math.max.apply(null,vals)||1;
+  const my=share[line]||0;
+  const ratio=mx>0?my/mx:1;                       /* 0~1 */
+  return TRAIN_WEAK_LINE_EFF+(1-TRAIN_WEAK_LINE_EFF)*Math.pow(ratio,0.75);
 }
 /* 综合能力（FM 标准 0~200）：
    CA = Σ(attr/20 × 位置权重) × 200；全 20 属性且权重覆盖满 → 200 */
@@ -589,8 +641,14 @@ function calcEffCA(){
 /* 单属性上限：由 PA 换算（PA = 上限属性值 × 15），普通上限 19。
    角色关键属性（权重前五）享受「突破通道」：专精训练可突破到 20，
    这是长板唯一的封顶方式——关键属性是放大器，不是免死金牌。 */
+/* 单属性上限：由 PA 换算（PA = 上限属性值 × 15）。
+   v1134：上限从 19 放开到 20 —— 单项可以练满。
+   角色关键属性（权重前五）本来就享受「突破通道」（专精可到 20），
+   现在普通属性也能到 20，只是要靠 PA 顶到 300。
+   意义：给「26~28 岁成熟期」留出真正的上限空间，
+   让 5★ 之后还能继续变强（哪怕很慢），而不是练到 19 就彻底停板。 */
 function paAttrCap(){
-  return clamp(Math.round((G.potential||CA_CEIL)/15),6,19);
+  return clamp(Math.round((G.potential||CA_CEIL)/15),6,20);
 }
 /* 角色关键属性（权重前五）：20 级可期 */
 /* 角色属性分级：key = 关键属性（权重前二，绿色），strong = 优势属性（三~五，黄色） */
@@ -609,32 +667,87 @@ function isKeyAttr(k){
   const list=keyAttrList();
   return list.indexOf(k)>=0;
 }
-function potMul(k, capOverride){
+/* 逼近潜力上限时的成长折扣。
+   cap  = 潜力换算出的属性上限（paAttrCap），这是真正的「墙」。
+   beyond = 是否走突破通道（专精训练）。
+   v1134 修正：旧实现里 doTraining 传的是 paAttrCap()+2，
+   等于把整条衰减窗口上移 2 级 —— PA 300 的球员在 17~18 级还拿满速 1.00，
+   结果专精训练 17 岁就把单项练到 20，潜力与成熟期彻底失去意义。
+   现在衰减一律锚定真实上限，突破通道只提供「越界后的缓慢递减」，
+   让 20 级成为一条「PA 够格 + 熬到成熟期」才走得完的路。 */
+function potMul(k, capOverride, beyond){
   const cap=(typeof capOverride==='number')?capOverride:paAttrCap(), lv=G.attr[k];
   /* 关键属性逼近上限时衰减更慢：这条腿值得练到底 */
   const isKey=isKeyAttr(k);
-  if(lv>=cap) return 0.08;
-  if(lv>=cap-1) return isKey?0.35:0.25;
+  if(lv>=cap){
+    if(!beyond) return 0.08;
+    /* 越界：cap→0.22、cap+1→0.12、cap+2 起≈0.05（等于冻结）。
+       PA 300 的球员上限就是 20，走 -1 窗口；
+       PA 285 能靠专精磨到 20（约 25 岁）；PA 270 以下基本停在 18~19。 */
+    return Math.max(0.05, 0.22*Math.pow(0.55,lv-cap));
+  }
+  /* 最后一级（cap-1 → cap）是「成熟期才拿到的钱」。
+     这一格同时受两道约束：
+       · 潜力墙 wall（0.35 关键 / 0.25 普通）—— 决定「有多难」
+       · 成熟度闸门 —— 决定「什么时候才够格」
+     旧实现两者相乘（0.35×0.90=0.32），均衡路线 19→20 一级要 1428 轮，
+     物理上不可能完成，于是「PA 300 也只停在 19」，放开上限等于白放。
+     现在改为 wall × (0.55 + 0.45×gate)：
+       · 26 岁以上 gate=1 → 系数就是 wall（不打折，与旧设计一致）
+       · 18 岁以下 gate≈0.10 → 系数≈0.61×wall（仍然能练，但要慢 1.6 倍）
+     既保住「年轻时练不动最后一级」，又不再把均衡路线彻底锁死。 */
+  const topGate=(lv>=cap-1)?maturityGate(G.age):1;
+  if(lv>=cap-1){
+    const wall=isKey?0.35:0.25;
+    /* 突破通道（专精）放宽 35%：这是「专项砸一项」的回报，
+       但不能放到无限 —— 否则 17 岁就能满级，成熟期失去意义。 */
+    const bt=beyond?1.35:1;
+    return clamp(wall*(0.55+0.45*topGate)*bt,0.05,0.95);
+  }
   if(lv>=cap-3) return isKey?0.70:0.55;
   return 1;
 }
-function gainXP(k, amount, breakthrough){
+/* 成熟度闸门：越接近上限，越需要年龄与比赛积累。
+   设计坐标：20 级是「成熟期才拿得到的最后那一格」，
+   期望落在 26~28 岁（与「英超 5★ 在 26~28 岁达成」同一条曲线）。
+   旧曲线 18 岁 0.08 太狠，均衡路线要拖到 29 岁才练满，
+   那时的年龄退化已经吃掉了最后一级，等于白练。 */
+function maturityGate(age){
+  if(age<=18) return 0.10;
+  if(age<=20) return 0.22;
+  if(age<=22) return 0.42;
+  if(age<=24) return 0.68;
+  if(age<=26) return 0.90;
+  return 1;
+}
+/* src：成长来源。'train' = 训练，'match' = 比赛。
+   月报要靠它统计「这个月的提升，多少来自训练、多少来自比赛」。
+   同一级如果有两边的经验都投进去了，归给「最近一次投币的那一边」——
+   这是个近似，但足够回答玩家真正想知道的问题：我这段时间是靠练还是靠踢。 */
+function gainXP(k, amount, breakthrough, src){
   if(!G || amount<=0) return [];
   if(!G.xp) G.xp={};
   if(typeof G.xp[k]!=='number') G.xp[k]=0;
-  /* 专精训练可以练到潜力上限之上（最多到 20）：只有角色关键属性能走这条路。
+  /* 专精训练可以练到潜力上限之上（最多到 20）。
+     v1134：不再限制「只有角色关键属性」——任何属性在专精模式下都能推到 20，
+     只是关键属性有 potMul 折扣（逼近上限时衰减更慢），所以练得更顺。
      均衡 / 专项到 paAttrCap 为止；突破级经验需求 ×1.25。 */
   const key=isKeyAttr(k);
-  const hardCap=key?20:paAttrCap();
-  const cap=breakthrough&&key?hardCap:paAttrCap();
+  const hardCap=20;
+  const cap=breakthrough?hardCap:paAttrCap();
   if(G.attr[k]>=cap){ G.xp[k]=0; return []; }
   G.xp[k]+=amount;
   const ups=[];
   const costMul=breakthrough?1.25:1;
-  while(G.attr[k]<cap && G.xp[k]>=xpNeed(k,G.attr[k])*costMul){
-    G.xp[k]-=xpNeed(k,G.attr[k])*costMul;
+  while(G.attr[k]<cap && G.xp[k]>=xpNeed(k,G.attr[k],cap)*costMul){
+    G.xp[k]-=xpNeed(k,G.attr[k],cap)*costMul;
     G.attr[k]++;
     ups.push({k,level:G.attr[k],beyond:G.attr[k]>paAttrCap()});
+    /* 归属统计：这一级是训练练出来的，还是比赛踢出来的 */
+    if(G.month && src){
+      if(src==='match') G.month.lvByMatch=(G.month.lvByMatch||0)+1;
+      else G.month.lvByTrain=(G.month.lvByTrain||0)+1;
+    }
   }
   if(G.attr[k]>=cap) G.xp[k]=0;
   return ups;
@@ -727,17 +840,68 @@ function doTraining(lineId, natureId, days, picks){
     const all=(ATTRS_BY_POS[G.position]||[]).filter(k=>ATTR_DOMAIN[k]===module.line);
     const w=weightsOf(G);
     const N=all.length;
+    /* 线效率：练「本角色的吃饭线」比练「用不上的线」更快练出等级，
+       但差距有限（0.72~1.0），不会让弱线变成死线。
+       这是「三线侧重」在训练端的唯一体现，也是玩家能直接感知的差异：
+       组织核心练精神一周升 2 级，练身体一周升 1.4 级。 */
+    const eff=trainLineEff(G,module.line);
     /* 每项属性拿到相同的经验量：成长速度不因位置权重而失衡，
        CA 的提升则自然按权重体现（高权重属性涨 1 级 = 更多 CA）。 */
-    const base=TRAIN_DAY_XP*mul*module.xp*lm*Math.max(0,ageFactor(G.age));
+    const base=TRAIN_DAY_XP*mul*module.xp*lm*eff*Math.max(0,ageFactor(G.age));
     /* 只练选中的属性：均衡=全线，专项=2 项，专精=1 项。
        每个属性拿到同样的经验量，所以「练得少 = 每项涨得快」。 */
     const breakthrough=(module.nature==='intense');   /* 只有专精能突破上限 */
-    const capX=paAttrCap()+(breakthrough?2:0);
+    /* v1134 修正：折扣必须锚定真实潜力上限 paAttrCap()，
+       不能再传 paAttrCap()+2（那等于把潜力墙整体上移 2 级，
+       PA 300 的球员 17 岁就能把单项练满 20）。
+       突破与否只影响「能不能越过上限」，不影响「多快到上限」。 */
+    const capX=paAttrCap();
+    /* 溢出：某一项已经练到天花板（potMul 只剩 0.08/0.22）之后，
+       这份训练量不会凭空消失，而是折算 30% 转投同一位置的其他属性。
+       没有这条，专精就是纯亏 —— 一项练满后每轮经验全废，
+       CA 峰值只有 223，而均衡能到 235，玩家只会得出「别练专精」。
+       注意：只在「真的满了」那一刻才开始溢出（room 用 1 级窗口）。
+       曾经用 3 级窗口，结果是「还没满就提前分流」，等于给所有成长
+       额外加了一份经验，整条生涯曲线被推快 2 岁（到队星级 4.1~4.6★）。 */
+    const OVERFLOW_RATE=TRAIN_OVERFLOW_RATE;
     target.forEach(k=>{
-      if(base>0) gainXP(k,base*potMul(k,capX),breakthrough).forEach(u=>ups.push(u));
+      if(base<=0) return;
+      /* 1 级窗口：attr 距上限还有 1 级以上时 room=1（不溢出） */
+      const room=clamp(capX-G.attr[k],0,1);
+      const sent=base*potMul(k,capX,breakthrough);
+      gainXP(k,sent,breakthrough,'train').forEach(u=>ups.push(u));
+      if(room<1){
+        /* v1134 关键修正：溢出量按「原始 base」算，不是按扣过 potMul 的 sent 算。
+           按 sent 算会出现致命的二次衰减 —— 射门练满 20 时 potMul 只剩 0.22，
+           溢出量跟着缩到 1/5，等于 83% 的训练经验直接蒸发。
+           这就是「专精明明总经验最高、CA 峰值却最低」的真正原因。
+           按 base 算 = 「这一项已经练不动了，这份训练量转投别处」，
+           也才对得上现实：练不上去的力气不会消失，会流到别的环节。 */
+        const spill=base*OVERFLOW_RATE;
+        if(spill>0.5){
+          /* 溢给「同一位置里权重 × 剩余空间」最大的那一项。
+             不能只按权重排序（会让技术一路吃满、传球停在 10），
+             也不能只按等级最低（前锋同线最低的是盯人/抢断，权重≈0）。
+             「权重 × 剩余空间」= 这份经验能换来多少 CA，
+             等价于「射门练满了就补头球」，既符合直觉也真的变成战斗力。
+             范围是整个位置的属性（不只本线）：专精只练一项，
+             如果溢出也只在本线内流转，精神线与身体线会永远停在 12，
+             这就是专精 CA 峰值垫底的根本原因。 */
+          const posAll=ATTRS_BY_POS[G.position]||[];
+          const recv=posAll.filter(x=>x!==k && G.attr[x]<capX)
+            .sort((a,b)=>{
+              const va=(w[a]||0)*(capX-G.attr[a]);
+              const vb=(w[b]||0)*(capX-G.attr[b]);
+              return vb-va;
+            })[0];
+          if(recv) gainXP(recv,spill*potMul(recv,capX,breakthrough),breakthrough,'train')
+            .forEach(u=>ups.push(u));
+        }
+      }
     });
-    /* 24 岁后：强化训练可以把同线低权重属性的点数转移到重点属性上 */
+    /* 24 岁后：强化训练可以把同线低权重属性的点数转移到重点属性上。
+       上限仍是真实潜力上限——重分配是「挪点」，不是「造点」，
+       不能靠着它绕过潜力墙去够 20 级。 */
     if(isRespecAge(G.age) && module.nature==='intense' && target.length){
       const cap=paAttrCap();
       const donor=all.filter(k=>target.indexOf(k)<0 && G.attr[k]>3)
@@ -783,7 +947,7 @@ function clubName(tier,idx){ return CLUB_TIERS.find(c=>c.tier===tier).clubs[idx]
 
 /* 赛程直接取联赛日程：每轮对手与主客场都由赛程表决定（20 队 = 38 轮） */
 function genFixture(G_){
-  if(!G_.league) G_.league=createLeague(G_.clubTier, G_.clubIdx);
+  if(!G_.league) G_.league=createLeague(G_.clubTier, G_.clubIdx, null, calcCA(G_));
   const L=G_.league;
   const rounds=[];
   for(let r=0;r<L.schedule.length;r++){
@@ -833,7 +997,13 @@ function eventSuccessProb(need,isBig){
    所以基准比现实的总射门转化率（约 11%）要高。
    斜率放大到 0.03，让 5★ 前锋和普通前锋拉开差距（23 球 vs 10 球）。 */
 function conversionProb(keys_, weights){
-  /* 传入权重时按权重算（射门以 finishing 为主），否则等权 */
+  /* 传入权重时按权重算（射门以 finishing 为主），否则等权。
+     v1132：关键点总数从 16 降到 10 之后，单个点的分量必须提高，
+     否则赛季进球会掉到 6 球（实测 CA185 打英超只有 0.15 球/场）。
+     基准 0.19 → 0.26、斜率 0.022 → 0.026：
+     中游前锋回到 0.3~0.35 球/场（12~14 球/季），
+     顶级前锋（属性 17~18）能到 0.6+ 球/场（25 球左右），
+     与「25 球算大杀四方」的标尺对齐。 */
   const w = weights || null;
   let v=0, sum=0;
   keys_.forEach((k,i)=>{
@@ -842,7 +1012,7 @@ function conversionProb(keys_, weights){
     sum += wt;
   });
   const mean = sum ? v/sum : 10;
-  return clamp(0.19+(mean-8)*0.022,0.09,0.50);
+  return clamp(0.26+(mean-8)*0.026,0.09,0.56);
 }
 
 /* ---------- 单场仿真 ----------
@@ -865,10 +1035,9 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
      （两组倍率围绕 1 平衡，总量变化仍由 TAC_EV 主导） */
   const TAC_DIR_A = tac==='tempo'?1.35 : tac==='cautious'?0.70 : 1;   /* 进攻策应类 */
   const TAC_DIR_D = tac==='tempo'?0.70 : tac==='cautious'?1.35 : 1;   /* 防守定位球类 */
-  /* 成功率倍率（0.90 / 1.10） */
-  const TAC_SUCC= tac==='tempo'?0.90  : tac==='cautious'?1.10 : 1;
-  /* 体能消耗倍率 */
-  const TAC_COST= tac==='tempo'?1.25  : tac==='cautious'?0.75 : 1;
+  /* 战术对体能与成功率的倍率（统一从 data.js 的 TAC_*_RATE 取） */
+  const TAC_SUCC = TAC_SUCC_RATE[tac] || 1;
+  const TAC_COST = TAC_COST_RATE[tac] || 1;
   const plan=appearancePlan(G_);
   const tier=G_.clubTier;
   const costPerMin=matchCostPt(tier)/90;      /* 每分钟消耗点数 */
@@ -936,11 +1105,51 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
   const nodesPerHalf=KEY_NODES_BY_TIER[tier]||8;
   /* 上半场关键点：续场版直接复用战术版（播放过的时间轴不能变） */
   const setA=h1Seed?new Set(h1Seed.h1KeyTimes):(()=>{const s=new Set(); while(s.size<nodesPerHalf) s.add(ri(4,44)); return s;})();
-  /* 下半场关键点数量由战术直接定：加快节奏 10 / 保持现状 8 / 保持耐心 6 */
+  /* ---- 下半场关键点：必须排在「你真正还在场上的那段时间」里 ----
+     旧实现把点撒在 47~89 分钟，但体能换人通常发生在 62~73 分钟，后半段的点
+     因为 subbed 被 continue 全部作废——实测「加快节奏」设了 10 个点最终只播出
+     3.4 个，比「保持现状」的 3.9 个还少：玩家选「压上去」反而看到更少的镜头，
+     事件 +20% 的收益被「更早被换下」完全吃掉，成了纯亏损的死选项。
+     现在先按体能推算离场时间，把点均分在 [46, 预计离场] 这个窗口里，
+     数量才真的等于 TAC_NODES：加快节奏=更多更密的镜头，保持耐心=更少更精的镜头。 */
   const nodesH2=clamp(TAC_NODES[tac]||nodesPerHalf,2,12);
-  /* 下半场关键点从 47~52 分钟开始排：替补登场不会拖太晚 */
-  const setB=new Set(); setB.add(ri(47,52));
-  while(setB.size<nodesH2) setB.add(ri(53,89));
+  const fitAt45=fitBefore-45*costPerMin;             /* 半场时的剩余体能点数
+                                                         （战术只在 45 分钟后加倍消耗） */
+  let stayEnd=90;                                    /* 预计还能踢到第几分钟 */
+  if(!benchOn && plan.subByFit){
+    const limit=plan.subByFit/100*maxFit;            /* 换人门槛（体能点数） */
+    const left=(fitAt45-limit)/(costPerMin*TAC_COST);/* 还能撑多少分钟 */
+    /* 下限 62（= FIT_SUB_EARLIEST + 2）：体能换人最早在 60' 发生，
+       所以「最早离场」就是 62 上下；窗口再短点会挤成一坨。 */
+    stayEnd=clamp(45+left,62,90);
+  }
+  /* ---- 关键点数量按「实际在场时长」缩放（v1134）----
+     旧实现：上半场固定 5 个、下半场固定 5 个，与你能不能踢满毫无关系。
+     实测耐力 6（62 分钟被换下）拿到 9.98 个关键点，
+     耐力 17（踢满 87 分钟）只有 9.74 个 —— 身体的唯一优势（踢更久）
+     在数值上完全无法兑现，身体线因此成了纯劣势。
+     现在：下半场点数 = 基准点数 × (你的在场分钟 / 45)，
+     踢满 90 分钟的人拿到 2 倍于「60 分钟被换下」的镜头。 */
+  const h2Minutes=clamp(stayEnd-45,8,45);
+  const nodeScale=clamp(h2Minutes/45,0.30,1.15);
+  const nodesH2Scaled=Math.max(2,Math.round(nodesH2*nodeScale));
+  const setB=new Set();
+  if(nodesH2Scaled>0){
+    const winStart=46;
+    /* 窗口末端再留 4 分钟的余量：换人发生在「体能刚好见底」那一刻，
+       点和换人有随机抖动，必须让点在换人之前排完，否则又会出现
+       「设了 10 个只播 8 个」。 */
+    const winEnd=Math.max(winStart+nodesH2Scaled-1,stayEnd-3);
+    const gap=(winEnd-winStart)/Math.max(1,nodesH2Scaled-1);
+    for(let i=0;i<nodesH2Scaled;i++){
+      const base=nodesH2Scaled===1?winStart:winStart+gap*i;
+      const m=Math.round(base+(rnd()-0.5)*Math.max(2,gap*0.4));
+      setB.add(clamp(m,winStart,89));
+    }
+    /* 抖动撞车时补点，保证数量不缩水 */
+    let probe=winStart;
+    while(setB.size<nodesH2Scaled && probe<=89){ setB.add(probe); probe++; }
+  }
   const allKeyTimes=[...Array.from(setA),...Array.from(setB)].sort((a,b)=>a-b);
   let startMin=0, keyTimes=allKeyTimes;
   if(benchOn){
@@ -974,6 +1183,12 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
   keyTimes.forEach(m=>{ if(m>=tlFrom) timeline.push({minute:m,kind:'key'}); });
   /* 计划换人：常规先发的 75' 下场，写进时间线，保证分钟数与界面一致 */
   if(plan.subAt && plan.subAt>=tlFrom) timeline.push({minute:plan.subAt,kind:'planSub'});
+  /* 体能检查点：换人判定原本只挂在关键点上，一旦关键点窗口早于体能见底，
+     就永远不会被换下（实测「打满 98%」）。这里在「预计体能见底」的时刻插一个
+     检查点，让替补登场/被换下仍然按体能发生，不依赖关键点密度。 */
+  if(!benchOn && plan.subByFit && stayEnd<90 && stayEnd>=tlFrom){
+    timeline.push({minute:Math.round(stayEnd),kind:'fitCheck'});
+  }
   for(let i=0;i<teamBg;i++) timeline.push({minute:ri(tlFrom===46?46:bgFrom,90),kind:'bg',side:0});
   for(let i=0;i<oppBg;i++) timeline.push({minute:ri(tlFrom===46?46:bgFrom,90),kind:'bg',side:1});
   timeline.sort((a,b)=>a.minute-b.minute||(a.kind==='key'?-1:1));
@@ -1008,7 +1223,15 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
   let fit=(h1OnPitch&&typeof h1Seed.h1Fit==='number')?h1Seed.h1Fit:fitBefore;
   let minuteNow=h1OnPitch?45:startMin, halftimeDone=!!h1Seed, lastScene=-10;
   const scoreTxt=()=>`${score[0]}-${score[1]}`;
-  const lowStreak=n=>keyRatings.length>=n && keyRatings.slice(-n).every(r=>r<6);
+  /* 连续 N 个关键点都「低于自己上半场的水平」才换人。
+     旧实现用固定 6.0：英超评分基线本来就在 5.8 附近，几乎所有关键点都 <6.0，
+     结果常规先发有 50% 因为「表现不佳」被提前换下，下半场镜头被无端截掉。
+     改成相对基线（与上半场均分比较，且不低于 5.6 的绝对底线）后，
+     只有「真的比平时差」才换人。 */
+  const halfBase=(h1Seed&&typeof h1Seed.h1EndRating==='number')?h1Seed.h1EndRating
+    :(keyRatings.length?keyRatings.reduce((a,b)=>a+b,0)/keyRatings.length:6.0);
+  const streakLine=clamp(Math.min(halfBase-0.15,6.0),5.4,6.3);
+  const lowStreak=n=>keyRatings.length>=n && keyRatings.slice(-n).every(r=>r<streakLine);
 
   /* 每分钟体能消耗：下半场按战术调整（加快节奏更耗、小心谨慎更省） */
   const drainTo=m=>{
@@ -1039,6 +1262,18 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
   mindKeys.forEach(k=>{ mindAvg+=(G_.attr[k]||0); });
   mindAvg=mindKeys.length?mindAvg/mindKeys.length:10;
   const mindLm=leagueMean('decisions',tier);
+  /* 身体线 → 关键点的「密度」
+     身体的回报不该只是「多踢 15 分钟」，而该是「在场时也更难被换下、
+     镜头更密」。这里给耐力/速度一个正向加成：
+     同 CA 下身体型球员每分钟都在跑，关键时刻更容易出现在画面里。
+     配合前面「关键点按时长缩放」，身体线才有两条腿：
+     踢得久（时长加成）+ 在场时镜头也密（本加成）。 */
+  const bodyKeys=keys.filter(k=>ATTR_DOMAIN[k]==='body');
+  let bodyAvg=0;
+  bodyKeys.forEach(k=>{ bodyAvg+=(G_.attr[k]||0); });
+  bodyAvg=bodyKeys.length?bodyAvg/bodyKeys.length:10;
+  const bodyLm=leagueMean('stamina',tier);
+  const bodyHeat=clamp(1+(bodyAvg-bodyLm)*0.038,0.88,1.22);
   /* 位置/角色差异：前锋/边锋更容易拿到关键处理，后卫低一些
      角色偏置：进攻角色 ↑，防守角色 ↓ */
   const bigBonus={
@@ -1047,7 +1282,7 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
   const roleBigAdj={poacher:.06,target:.03,false9:.06,insidef:.06,winger:.04,wideAM:.08,
     AM:.08,box2box:.02,DM:-.03,
     wingback:.04,fullback:-.04,stopper:-.05,ballplaying:-.02}[G_.fieldRoleId]||0;
-  const bigChance=clamp((0.29+(mindAvg-mindLm)*0.036)*bigBonus+roleBigAdj,0.10,0.62);
+  const bigChance=clamp((0.29+(mindAvg-mindLm)*0.028)*bigBonus*bodyHeat+roleBigAdj,0.10,0.62);
   /* 下半场关键处理率与上半场一致（数量增减由节点数负责，成功率由 TAC_SUCC 负责） */
   const bigChanceH2=bigChance;
 
@@ -1058,26 +1293,31 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
   const spPool=(SETPIECE_EVENTS[spTask]&&SETPIECE_EVENTS[spTask].big)||null;
   /* 事件偏置表（位置 + 角色）：决定这个球员的比赛戏份长什么样 */
   const EVENT_BIAS={
-    /* 位置基准：前锋吃射门、边锋吃盘带传中、后卫吃抢断头球…… */
+    /* 位置基准：前锋吃射门、边锋吃盘带传中、后卫吃抢断头球……
+       v1132 调整：射门权重整体调低（前锋 shot 4.2 → 2.5）。
+       原来的配比让抢点型前锋一场能拿到 6.5 次打门（真实中锋约 2~3 次），
+       赛季进球数虚高到 40+，与「25 球就算大杀四方」的目标完全脱节。
+       现在把「形成射门」压缩到合理频次，剩下的事件分给策应/对抗/跑位，
+       进球数才落回 15~30 球的现实区间。 */
     pos:{
-      前锋:{shot:4.2,keypass:1.6,duel:1.4,offball:1.3},
-      边锋:{dribble:2.6,shot:2.6,keypass:2.2,cross:1.6,defend:0.9},
-      中场:{keypass:2.4,pass:1.4,tackle:1.8,shot:1.8,defend:1.4},
+      前锋:{shot:2.5,keypass:2.0,duel:1.8,offball:1.6},
+      边锋:{dribble:2.6,shot:1.9,keypass:2.2,cross:1.6,defend:0.9},
+      中场:{keypass:2.4,pass:1.4,tackle:1.8,shot:1.3,defend:1.4},
       边后卫:{tackle:2.4,cross:2.0,defend:1.6,keypass:1.2,shot:0.4},
       后卫:{tackle:2.6,duel:2.2,header:1.8,keypass:1.0,shot:0.3}
     },
     /* 角色偏置：在位置基准上再乘一层 */
     role:{
       /* 前锋 */
-      poacher:{shot:1.8,keypass:0.6}, target:{duel:2.2,shot:0.8,keypass:1.2},
+      poacher:{shot:1.7,keypass:0.75}, target:{duel:2.2,shot:0.9,keypass:1.2},
       false9:{keypass:2.2,shot:0.6,dribble:1.4,offball:1.4},
       /* 边锋：内锋吃内切射门 / 边锋吃下底传中 / 边前腰吃肋部组织 */
-      insidef:{dribble:1.8,shot:1.6},
-      winger:{dribble:1.8,shot:1.5,keypass:0.8},
+      insidef:{dribble:1.8,shot:1.5},
+      winger:{dribble:1.8,shot:1.4,keypass:0.8},
       wideAM:{keypass:2.2,pass:1.4,shot:0.5},
       /* 中场：前腰吃进攻输出 / 后腰吃扫荡 */
-      AM:{keypass:2.0,shot:1.5,pass:1.4,tackle:0.6},
-      box2box:{tackle:1.6,shot:1.3},
+      AM:{keypass:2.0,shot:1.3,pass:1.4,tackle:0.6},
+      box2box:{tackle:1.6,shot:1.1},
       DM:{tackle:2.4,defend:1.5,keypass:0.5,shot:0.4},
       /* 边后卫 / 后卫 */
       wingback:{cross:2.2,pass:1.3,tackle:0.8},
@@ -1103,14 +1343,26 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
       continue;
     }
 
+    /* 体能检查点：到点按体能门槛决定是否换下（不产生关键镜头，只是一次判定）。
+       原来换人只挂在关键点上，关键点窗口一压缩，人就永远换不下来了。 */
+    if(item.kind==='fitCheck'){
+      if(!subbed && !benchOn && item.minute>=(FIT_SUB_EARLIEST||60)){
+        drainTo(item.minute);
+        if(plan.subByFit && fitPctOf(G_,fit)<=plan.subByFit) doSub(item.minute,'体能不足');
+      }
+      continue;
+    }
+
     if(!benchOn && !halftimeDone && item.minute>45){
       drainTo(45); halftimeDone=true;
       beats.push({type:'halftime',minute:45,score:[score[0],score[1]],rating,fit,
+        fitPct:fitPctOf(G_,fit),
         text:`半场结束，比分 ${scoreTxt()}，你的实时评分 ${rating.toFixed(1)}。`});
-      if(plan.subByFit && fitPctOf(G_,fit)<plan.subByFit){
-        doSub(45,'体能不足');
-        if(item.kind==='key') continue;
-      }else if(plan.subByRating && lowStreak(plan.subByRating)){
+      /* 半场只处理「表现太差」的换人。
+         体能换人交给后面的 fitCheck（62 分钟后）——体能模型下半场只剩约 49%，
+         若半场就按 50% 门槛执行，先发球员 100% 在 46 分钟被换下、下半场
+         一个镜头都播不出来；而真实比赛极少仅因体能不足就在中场换人。 */
+      if(plan.subByRating && lowStreak(plan.subByRating)){
         doSub(45,'表现不佳');
         if(item.kind==='key') continue;
       }
@@ -1395,9 +1647,9 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
       });
 
       /* 换人时间门槛：真实比赛极少在上半场换人
-         · 体能不足：45 分钟（半场）之后才考虑
+         · 体能不足：FIT_SUB_EARLIEST（60'）之后才考虑
          · 表现不佳：55 分钟之后才考虑（教练会给半场调整的机会） */
-      const canFitSub=item.minute>=46;
+      const canFitSub=item.minute>=(FIT_SUB_EARLIEST||60);
       const canRatingSub=item.minute>=55;
       if(!subbed && plan.subByRating && canRatingSub && lowStreak(plan.subByRating)){
         doSub(item.minute,'表现不佳');
@@ -1470,30 +1722,40 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
   const bonus=[];
   const addBonus=(v,label)=>{ if(v){ rating+=v; bonus.push({v,label}); } };
 
-  /* 进球：第 2 球开始加速，帽子戏法额外奖励 */
-  if(goals>=3) addBonus(0.55,'帽子戏法');
-  else if(goals===2) addBonus(0.22,'梅开二度');
+  /* 进球：多球必须显著跳分。
+     真实转播评分里，单球 ≈ 7.5、梅开二度 ≈ 8.3、帽子戏法 ≈ 9.3~9.6，
+     而旧实现的 2 球只 +0.22、3 球只 +0.55，配合 10 个关键点的噪声，
+     帽子戏法也就 8.7 分 —— 玩家会觉得「我进了三个球，凭什么不是全场最佳」。 */
+  if(goals>=5) addBonus(1.30,'五子登科');
+  else if(goals===4) addBonus(1.05,'大四喜');
+  else if(goals===3) addBonus(0.85,'帽子戏法');
+  else if(goals===2) addBonus(0.45,'梅开二度');
 
   /* 制胜球：赢球且只赢一个，且进球参与了比分 */
   if(win && score[0]-score[1]===1 && goals>0){
-    addBonus(score[0]===1?0.55:0.32, score[0]===1?'一球定胜负':'打进制胜球');
+    addBonus(score[0]===1?0.60:0.35, score[0]===1?'一球定胜负':'打进制胜球');
   }
   /* 落后时扳平/反超（用进球数粗判：球队进球里有你的份且最终没输） */
-  if(!win && draw && goals>0) addBonus(0.18,'扳平比分');
+  if(!win && draw && goals>0) addBonus(0.20,'扳平比分');
 
   /* 助攻：多助攻是组织核心的标志 */
-  if(assists>=2) addBonus(0.28,'两次助攻');
-  else if(assists===1 && (goals===0)) addBonus(0.10,'送出助攻');
+  if(assists>=3) addBonus(0.55,'助攻帽子戏法');
+  else if(assists>=2) addBonus(0.34,'两次助攻');
+  else if(assists===1 && (goals===0)) addBonus(0.12,'送出助攻');
 
   /* 关键防守：后卫/后腰的价值不在数据栏里 */
-  if(tackles>=5) addBonus(0.26,'多次关键防守');
-  else if(tackles>=3) addBonus(0.12,'关键防守');
+  if(tackles>=5) addBonus(0.30,'多次关键防守');
+  else if(tackles>=3) addBonus(0.14,'关键防守');
 
-  /* 普通发挥略微压一点：避免「什么都做了一点」也能到 7 分 */
-  rating -= 0.18;
+  /* 旧实现在这里统一 -0.18「整体压分」，那是 10 个关键点全盛期留下的补丁，
+     目的是压住噪声、避免「什么都做了一点」也能上 7 分。
+     现在低杠杆事件已经收窄到 ±0.045，再统一压分只会把整条曲线往下拽，
+     让 27 球的赛季也停在 6.7 —— 所以去掉。
+     只保留一个极轻的基线修正：无任何产出且球队也没赢，才轻微拉低。 */
+  if(goals===0 && assists===0 && !win) rating -= 0.10;
 
-  rating=clamp(Math.round(rating*10)/10,RR.min||4.5,10);
-  const motm=rating>=8.4 && rnd()<0.65;
+  rating=clamp(Math.round(rating*10)/10,RR.min||4.2,9.9);
+  const motm=rating>=8.2 && rnd()<0.75;
 
   /* 终场修正明细：resultRatingAdj + bonus − 压分。播放层在终场哨拍
      逐条展示，避免「实时评分 → 最终评分」无解释跳变 */
@@ -1508,7 +1770,7 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
     ftAdjust.push({v:adj>0?mag:-mag, label:adj>0?(Math.abs(adj)>=3?'大胜加成':'小胜加成'):(Math.abs(adj)>=3?'大败扣分':'小负扣分')});
   }
   bonus.forEach(b=>ftAdjust.push({v:b.v, label:b.label}));
-  ftAdjust.push({v:-0.18, label:'整体压分'});
+  if(goals===0 && assists===0 && !win) ftAdjust.push({v:-0.10, label:'整体压分'});
   beats.push({
     type:'fulltime',minute:90,score:[score[0],score[1]],rating,motm,
     minutes,goals,assists,keyPasses,saves,tackles,subbed,subMinute,win,draw,
@@ -1534,23 +1796,27 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
 }
 function onMinuteText(m){ return m; }
 
-/* ---------- 比赛通用成长（按三线权重分配） ----------
-   评分 6.0 / 90 分钟为基准；出场时间越长、评分越高，成长越多。
-   24 岁后年龄系数趋近于 0，成长基本停住，只能靠训练重分配。
-   高级别联赛的 learnMul 更高（联赛均值高 → 你相对弱 → 学得多）。 */
+/* ---------- 比赛成长（按三线权重分配） ----------
+   v1132：比赛成长不再吃年龄系数。
+   设计：训练随年龄而衰减（越老越练不动），比赛收益与年龄无关、
+   只由「联赛级别 × 评分 × 出场时间」决定。
+   理由：旧实现 `if(ageFactor(age)<=0) return []` 让 27 岁以后比赛成长
+   直接归零，球员在最强的时候恰好停止进步 —— 这意味着「26~28 岁在英超
+   打到 5★」这条路线在数值上不可能存在。
+   现在年龄只影响训练，想继续变强就必须继续打高水平比赛：
+   低级别联赛踢到 30 岁也突破不了，英超踢一个赛季抵得上英乙三个赛季。 */
 function matchGrowth(m){
   if(!m.played || !(m.minutes>0)) return [];
-  const af=ageFactor(G.age);
-  if(af<=0) return [];
+  const tierMul=MATCH_GROWTH_BY_TIER[G.clubTier]||1;
   const keys=ATTRS_BY_POS[G.position]||ATTRS_BY_POS['中场'];
-  const w=weightsOf(G);
+  /* 评分越高、踢得越久，学得越多；赛季末的退化（30+）由训练模块单独处理 */
   const base=MATCH_GROWTH_BASE
     *(m.rating/(MATCH_RATING_BASE||6.0))
     *(m.minutes/90)
-    *af*learnMul(G);
+    *tierMul*learnMul(G);
   const ups=[];
   keys.forEach(k=>{
-    gainXP(k,base*potMul(k)).forEach(u=>ups.push(u));
+    gainXP(k,base*potMul(k),false,'match').forEach(u=>ups.push(u));
   });
   return ups;
 }
@@ -1639,12 +1905,17 @@ function applyWeekResult(m, daysTrained){
     G.month.assists+=m.assists;
     G.month.ratingSum+=m.rating;
   }
+  /* v1135 顺序修正：比赛成长必须在「月报结算」之前跑完。
+     旧顺序是先 buildMonthReport 再 matchGrowth，导致本月最后一场比赛的
+     成长被算进下个月，而月报的来源统计永远看不到「比赛」这一项
+     （实测比赛占比恒为 0%）。现在先涨，再结算。 */
+  const growthUps=m.played?matchGrowth(m):[];
   if(viewRound>0 && viewRound%4===0){
     const rep=buildMonthReport();
     if(rep && (rep.days>0||rep.apps>0||rep.growth.length)) G.pendingReport=rep;
     initMonth();
   }
-  return m.played?matchGrowth(m):[];
+  return growthUps;
 }
 
 /* ============================================================
@@ -1661,6 +1932,7 @@ function initMonth(){
     idx:monthNoOf(viewRound),
     startRound:viewRound,
     days:0, apps:0, goals:0, assists:0, ratingSum:0,
+    lvByTrain:0, lvByMatch:0,     /* 本月涨的等级里，训练 / 比赛 各贡献几级 */
     snapshot:Object.assign({},G.attr),
     ca:calcCA(G)
   };
@@ -1675,6 +1947,13 @@ function buildMonthReport(){
     if(to!==from) growth.push({k, from, to, d:to-from});
   });
   growth.sort((a,b)=>b.d-a.d||(b.to-a.to));
+  /* 成长来源统计：本月一共涨了几级，训练出了几级、比赛踢出了几级。
+     这是玩家最想知道的「我这段时间是靠练还是靠踢」——
+     有人整天训练却不上一场，有人一周三赛完全没练，
+     两种玩法该有不同的成长曲线，得让玩家看见。 */
+  const lvTrain=G.month.lvByTrain||0;
+  const lvMatch=G.month.lvByMatch||0;
+  const lvTotal=lvTrain+lvMatch;
   return {
     idx:G.month.idx,
     fromRound:G.month.startRound+1,
@@ -1688,7 +1967,11 @@ function buildMonthReport(){
     caFrom:G.month.ca,
     caTo:calcCA(G),
     up:growth.filter(g=>g.d>0).length,
-    down:growth.filter(g=>g.d<0).length
+    down:growth.filter(g=>g.d<0).length,
+    /* 来源分解（lvTotal=0 时前端不显示这一段） */
+    lvTrain, lvMatch, lvTotal,
+    trainPct: lvTotal?Math.round(lvTrain/lvTotal*100):0,
+    matchPct: lvTotal?Math.round(lvMatch/lvTotal*100):0
   };
 }
 
@@ -1850,8 +2133,35 @@ function advanceSeason(){
   }
   G_.clubIdx=clamp(G_.clubIdx,0,19);
   /* 新赛季重建联赛：不重建的话积分榜会一直停在上赛季。
-     球队名字沿用上一季（升上英甲的还是那支巴罗），只是换了联赛池子。 */
-  G_.league=createLeague(G_.clubTier, G_.clubIdx);
+     球队名字沿用上一季（升上英甲的巴罗还是那支巴罗），只是换了联赛池子。
+
+     赛季洗牌（v1131）：上季真实排名决定新季的集团归属——
+     排名前 4 进争冠集团、5~9 欧战区、10~15 中下游、16~20 保级队。
+     这样「保级队翻身」和「豪门崩盘」都会真实发生：打得好下季就变强队。
+     升降级时换了联赛池子，旧排名对不上新联赛的 20 支队，所以洗牌只在
+     「留在同一级别」时生效；跨级别时按新联赛的 CA 重新分集团。 */
+  let groupRanks=null;
+  if(!seasonSummary.promoted && !seasonSummary.relegated && G_.league && G_.league.teams){
+    /* 上季最终排名：玩家用赛季结算排名，其余队按积分榜 */
+    const prevRanks=leagueGroupShuffle(G_.league);
+    /* 把上一季排名映射到「下季同一批球队」：
+       同一级别池子的球队名字是一致的，按名字对齐即可 */
+    const nextNames=(LEAGUE_TIERS.find(t=>t.id===G_.clubTier)||{clubs:[]}).clubs.map(c=>c.name);
+    const nameToRank={};
+    G_.league.teams.forEach(t=>{
+      const r=prevRanks[t.idx];
+      if(r!=null) nameToRank[t.name]=r;
+    });
+    /* 玩家的球队用真实赛季排名（积分榜可能还没记这场） */
+    const myName0=G_.clubName||clubName(G_.clubTier,G_.clubIdx);
+    if(typeof standing==='number'&&standing>0) nameToRank[myName0]=standing-1;
+    groupRanks={};
+    nextNames.forEach((nm,i)=>{
+      if(nameToRank[nm]!=null) groupRanks[i]=nameToRank[nm];
+    });
+    if(!Object.keys(groupRanks).length) groupRanks=null;
+  }
+  G_.league=createLeague(G_.clubTier, G_.clubIdx, groupRanks, calcCA(G_));
   const myName=G_.clubName||clubName(G_.clubTier,G_.clubIdx);
   G_.clubName=myName;
   if(G_.league.teams[G_.clubIdx]){
@@ -1892,15 +2202,17 @@ function advanceSeason(){
   G_.contractYears--;
   /* 报价生成优先级：赛季命运事件 > S 级巨头求购 > 合同到期续约报价。
      S 级求购只在「非升级」赛季触发——升级已有专属命运事件与升级后的
-     球队变动叙事，不再叠加争冠队抢人 */
+     球队变动叙事，不再叠加争冠队抢人。
+     offerUsed 在所有报价生成器间共享：同一休赛期每家俱乐部只出价一次 */
+  const offerUsed=new Set();
   const avgR=seasonSummary.apps>=8?seasonSummary.avgRating:0;
   const sGrade=isSGradeSeason(seasonSummary) && !seasonSummary.promoted;
-  if(seasonSummary.fateEvent==='upgrade') genUpgradeOffer(G_);
-  else if(seasonSummary.fateEvent==='sell') genSellOffers(G_);
+  if(seasonSummary.fateEvent==='upgrade') genUpgradeOffer(G_, offerUsed);
+  else if(seasonSummary.fateEvent==='sell') genSellOffers(G_, offerUsed);
   else if(G_.contractYears<=0){
-    genOffers(G_);
+    genOffers(G_, offerUsed);
     /* S 级赛季：争冠队插队抢人（插到报价列表最前） */
-    if(sGrade) genChampionBid(G_, seasonSummary);
+    if(sGrade) genChampionBid(G_, seasonSummary, offerUsed);
     /* 合同到期：母队先递上一份续约合同，玩家可以签，也可以走 */
     const bandName={title:'争冠',upper:'中上游',safe:'中游',releg:'保级'}[bandOf(G_.clubTier,G_.clubIdx)]||'中游';
     G_.offers.unshift({
@@ -1912,16 +2224,17 @@ function advanceSeason(){
       years:ri(2,3), fee:0, renew:true
     });
   }
-  else if(sGrade) genChampionBid(G_, seasonSummary);   /* S 级：巨头赛季，争冠队直接上门 */
-  else if(avgR>=6.6) genOffers(G_);          /* 打得好，自然有人来问 */
+  else if(sGrade) genChampionBid(G_, seasonSummary, offerUsed);   /* S 级：巨头赛季，争冠队直接上门 */
+  else if(avgR>=6.6) genOffers(G_, offerUsed);          /* 打得好，自然有人来问 */
   /* 租借请求：只给「有用一员 / 边缘球员」——主力不会被打发出去练级。
      最多 3 家；租借定位不低于常规先发（去低级别球队踢主力才有意义）。 */
   if(!G_.onLoan && (G_.roleId==='squad'||G_.roleId==='fringe')){
-    genLoanOffers(G_);
+    genLoanOffers(G_, offerUsed);
   }
   /* 租借中：额外给出「归队」这一选项 */
   if(G_.onLoan){
     const p=G_.onLoan;
+    offerUsed.add(p.tier+':'+p.idx);   /* 归队目标占坑，普通报价不再重复给母队 */
     G_.offers.unshift({
       kind:'return',
       club:clubName(p.tier,p.idx), tier:p.tier, clubIdx:p.idx,
@@ -1989,7 +2302,7 @@ function seasonFate(o){
 /* 转会报价：固定 5 家问价（数量代表市场关注度，不掷骰）。
    定位逻辑：球队按档位（争冠/中上游/中游/保级）对球员能力有不同门槛——
    保级队敢把核心位给新人，争冠队只肯给轮换位置。 */
-function genOffers(G_){
+function genOffers(G_, used){
   G_.offers=[];
   const ca=calcCA(G_);
   /* 5 个报价：1 个可能升一级，1 个可能降一级，其余同级（强弱档随机）。
@@ -2008,8 +2321,9 @@ function genOffers(G_){
     let tier=clamp(t0,1,5);
     if(tier>G_.clubTier && rnd()<0.7) tier=G_.clubTier;
     tier=clamp(tier,1,5);
-    /* 档位分布：弱队比强队更愿意给核心位，所以 clubIdx 偏向中下游 */
-    const clubIdx=ri(4,19);
+    /* 档位分布：弱队比强队更愿意给核心位，所以 clubIdx 偏向中下游；
+       pickClubIdx 保证同一份报价列表里不会出现同一家俱乐部 */
+    const clubIdx=pickClubIdx(G_,tier,used,4,19);
     G_.offers.push({
       kind:'contract',
       club:clubName(tier,clubIdx), tier, clubIdx,
@@ -2021,19 +2335,49 @@ function genOffers(G_){
   });
 }
 
+/* 报价俱乐部去重：同一休赛期里每家俱乐部只出价一次（含巨头求购/租借/归队）。
+   used 是跨所有报价生成器共享的 Set，键为 tier:clubIdx。
+   首选区间 [lo,hi] 内拿不到新俱乐部时，放宽到全联赛 [0,19]；
+   全部撞车（理论上不会发生：每级联赛 20 支队 > 最大报价数）再放开母队限制。 */
+function pickClubIdx(G_,tier,used,lo,hi){
+  const myKey=tier+':'+G_.clubIdx;
+  const tryPick=(a,b)=>{
+    for(let i=0;i<40;i++){
+      const idx=ri(a,b);
+      const key=tier+':'+idx;
+      if(key!==myKey && !used.has(key)){ used.add(key); return idx; }
+    }
+    return -1;
+  };
+  let idx=tryPick(lo,hi);
+  if(idx<0) idx=tryPick(0,19);
+  if(idx<0){ /* 极端兜底：只排除母队 */
+    do{ idx=ri(0,19); }while(idx===G_.clubIdx);
+    used.add(tier+':'+idx);
+  }
+  return idx;
+}
+
 /* 转会时给出的定位：把「你的星级」放进目标联赛的坐标里估算。
-   门槛按球队档位拉开差距——保级队求贤若渴（低门槛），争冠队人才济济（高门槛）：
-   · 保级队：3.0★ 就敢给核心位（核心球员）
-   · 中游队：3.0★ 常规先发、3.6★ 核心球员
-   · 争冠队：3.9★ 才够轮换（有用一员），4.5★+ 才敢给首发 */
+   门槛按球队档位拉开差距——保级队求贤若渴（低门槛），争冠队人才济济（高门槛）。
+
+   v1134 重写：原来的门槛是「3★ 就给常规先发、3.6★ 给核心」，
+   等于「刚到队就坐稳主力」。这跟用户要的「升级后要沉淀 1~2 季」正好相反，
+   实测转会报价里 8 次有 4 次直接给核心球员。
+   现在的原则是：**先证明自己，再谈地位**。
+     · 3★（刚到队、联赛平均）      → 有用一员（替补轮换，靠表现上位）
+     · 3.5★（略高于平均）          → 常规先发
+     · 4.2★（明显强于平均）        → 核心球员
+   档位修正：争冠队门槛再抬 0.5★、保级队降 0.3★ ——
+   强队不缺口人，弱队求贤若渴，这也符合真实转会。 */
 function offerRole(G_,tier,clubIdx){
   const st=caStars(calcCA(G_),tier);
   const band=TIER_BAND_MAP[tier][clamp(clubIdx||0,0,19)];
-  const bandReq={title:0.9, upper:0.5, safe:0.1, releg:-0.3}[band]||0;
+  const bandReq={title:0.5, upper:0.25, safe:0, releg:-0.3}[band]||0;
   const gap=(st-3)-bandReq;
-  if(gap>=0.55) return 'key';
-  if(gap>=0.05) return 'starter';
-  if(gap>=-0.55) return 'squad';
+  if(gap>=1.2) return 'key';        /* 4.2★+ */
+  if(gap>=0.5) return 'starter';    /* 3.5★+ */
+  if(gap>=-0.8) return 'squad';     /* 2.2★+ → 有用一员，先替补 */
   return 'fringe';
 }
 
@@ -2050,15 +2394,17 @@ function isSGradeSeason(s){
 
 /* 巨头求购：S 级赛季且没有随队升级（升级已有专属命运事件）→
    同级争冠队上门抢人。报价定位按能力正常评估，但队名取同级争冠档 */
-function genChampionBid(G_, seasonSummary){
+function genChampionBid(G_, seasonSummary, used){
   const tier=G_.clubTier;
-  /* 找同级争冠档的球队（非玩家母队） */
+  /* 找同级争冠档的球队（非玩家母队，且不在已出价列表里） */
   const strength=leagueStrength(tier);
+  const taken=used||new Set();
   const titleClubs=strength
     .map((t,i)=>({name:t.name, idx:i, band:bandOf(tier,i)}))
-    .filter(c=>c.band==='title' && c.idx!==G_.clubIdx);
+    .filter(c=>c.band==='title' && c.idx!==G_.clubIdx && !taken.has(tier+':'+c.idx));
   const pick0=titleClubs.length?titleClubs[ri(0,titleClubs.length-1)]:null;
-  const clubIdx=pick0?pick0.idx:0;
+  const clubIdx=pick0?pick0.idx:pickClubIdx(G_,tier,taken,0,19);
+  if(pick0) taken.add(tier+':'+clubIdx);
   G_.offers.unshift({
     kind:'contract',
     club:pick0?pick0.name:clubName(tier,clubIdx), tier, clubIdx,
@@ -2070,9 +2416,9 @@ function genChampionBid(G_, seasonSummary){
 }
 
 /* 高一级球队求购（成绩一般/冲超失败 + 数据好 → 玩家选择去/不去） */
-function genUpgradeOffer(G_){
+function genUpgradeOffer(G_, used){
   const tier=clamp(G_.clubTier-1,1,5);
-  const clubIdx=ri(0,19);
+  const clubIdx=pickClubIdx(G_,tier,used||new Set(),0,19);
   const role=ROLE_PLAN[offerRole(G_,tier,clubIdx)].name;
   G_.offers=[{
     kind:'upgrade',
@@ -2086,7 +2432,7 @@ function genUpgradeOffer(G_){
 
 /* 球队出售 / 租借你（球队成绩好 + 你数据差 → 玩家选择去/不去）
    租借规则统一：定位不低于常规先发 */
-function genSellOffers(G_){
+function genSellOffers(G_, used){
   G_.offers=[];
   const n=ri(1,2);
   for(let i=0;i<n;i++){
@@ -2095,8 +2441,9 @@ function genSellOffers(G_){
     let tier=G_.clubTier+(loan?(rnd()<0.7?1:-1):(rnd()<0.5?0:1));
     tier=clamp(tier,1,5);
     if(!loan && tier===G_.clubTier && rnd()<0.5) tier=clamp(G_.clubTier+(G_.clubTier>1?-1:1),1,5);
-    /* 球队与定位必须用同一个 clubIdx：旧代码两次 ri(0,7) 会「按 A 队评定位、按 B 队发报价」 */
-    const clubIdx=ri(0,19);
+    /* 球队与定位必须用同一个 clubIdx：旧代码两次 ri(0,7) 会「按 A 队评定位、按 B 队发报价」；
+       pickClubIdx 保证多份出售/租借报价互不重复 */
+    const clubIdx=pickClubIdx(G_,tier,used||new Set(),0,19);
     let r=offerRole(G_,tier,clubIdx);
     if(loan){
       const order=['fringe','squad','starter','key'];
@@ -2118,13 +2465,14 @@ function genSellOffers(G_){
    · 只面向「有用一员 / 边缘球员」——主力不需要外租
    · 最多 3 家问价
    · 定位承诺不低于常规先发：租借是为了踢上球，不是去坐板凳 */
-function genLoanOffers(G_){
+function genLoanOffers(G_, used){
   const n=ri(1,3);
+  const taken=used||new Set();
   for(let i=0;i<n;i++){
     /* 租借多去低半档的球队（下级联赛更需要即战力） */
     const tier=clamp(G_.clubTier+(rnd()<0.75?1:-1),1,5);
-    const clubIdx=ri(0,19);
     /* 定位不低于常规先发：直接算，低于 starter 就顶到 starter */
+    const clubIdx=pickClubIdx(G_,tier,taken,0,19);
     const r=offerRole(G_,tier,clubIdx);
     const roleOrder=['fringe','squad','starter','key'];
     const fixed=roleOrder.indexOf(r)<roleOrder.indexOf('starter')?'starter':r;
@@ -2257,7 +2605,7 @@ function acceptOffer(idx){
     G.salary=o.salary; G.contractYears=o.years;
     G.roleId=coachRecommend(G);
     /* 归队也要重建联赛：否则积分榜、赛程还停在租借球队 */
-    G.league=createLeague(G.clubTier, G.clubIdx);
+    G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G));
     if(G.league.teams[G.clubIdx]){
       G.league.teams[G.clubIdx].name=G.clubName;
       G.league.teams[G.clubIdx].ca=Math.round(calcCA(G)*0.95);
@@ -2287,7 +2635,7 @@ function acceptOffer(idx){
   }
   /* 换队（租借/转会）后必须重建联赛：积分榜、赛程、球迷态度、排名都指向新球队；
      否则数据面板的「联赛排名」还在读旧联赛的旧队，赛季结算也会对不上。 */
-  G.league=createLeague(G.clubTier, G.clubIdx);
+  G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G));
   if(G.league.teams[G.clubIdx]){
     G.league.teams[G.clubIdx].name=G.clubName;
     G.league.teams[G.clubIdx].ca=Math.round(calcCA(G)*0.95);
@@ -2636,7 +2984,7 @@ function migrateSave(S){
     || +L.tier!==S.clubTier || L.playerIdx!==S.clubIdx
     || !L.teams[S.clubIdx];
   if(badLeague){
-    S.league=createLeague(S.clubTier,S.clubIdx);
+    S.league=createLeague(S.clubTier,S.clubIdx,null,calcCA(S));
     if(S.league.teams[S.clubIdx]){
       S.league.teams[S.clubIdx].name=S.clubName||clubName(S.clubTier,S.clubIdx);
       S.clubName=S.league.teams[S.clubIdx].name;

@@ -241,7 +241,13 @@ const LEAGUE_QUALITY={
 /* 球员实际能达到的 CA 天花板：全 16 = 240。
    全 20（300）永远达不到 —— 这就是「虚量」的意义：
    属性练到头也做不到三条线全满，只能在「均衡」和「有特点」之间选。 */
-const CA_CEIL=285;   /* v1130.2：上限 19×15=285；关键属性经专精突破可到 20 */
+/* 球员实际能达到的 CA 天花板：全 20 = 300。
+   v1134：285 → 300（放开到「单项可满 20」，见 paAttrCap）。
+   旧版封顶 19 级（285），导致属性练到 19 就再也推不动：
+   玩家在 27~28 岁冲到 5★ 之后，剩下的赛季完全没有成长空间，
+   「巅峰期」变成了「停滞期」。现在允许单属性练满 20，
+   让顶级球员有一条「把长板磨到极致」的路，虽然极难（经验曲线尾部极陡）。 */
+const CA_CEIL=300;
 
 /* 属性相对联赛均值的画像系数（跑动类略高、防守技术略低） */
 const ATTR_NORM={
@@ -276,20 +282,33 @@ const TRAIT_OPTIONS=[
 ];
 
 /* ---------- 经验曲线（界面不显示经验数字） ----------
-   每升 1 级所需经验 = base × XP_GROWTH^(等级-1)。
-   1.45 是「18~23 岁快速成长、24 岁后趋缓」的基准；配合属性上限（PA）形成
-   「练到头只能重分配」的后期形态，与 FM 一致。 */
-const XP_GROWTH=1.36;
-/* 全局经验刻度：只影响「升一级要攒多少」，不改曲线形状。
-   0.20 的直觉：18~23 岁练一条线大约 5 季练到该线上限（15~16），
-   24 岁之后基本练不动，只能靠强化训练做重分配。 */
-const XP_SCALE=0.75;
+   v1134 重写：从「绝对等级指数」改为「进度锚定」。
+
+   旧实现 need = base × 1.30^(lv-1)，其中 base 各属性差 40%（射门 20 / 耐力 14），
+   而开档属性起点差 3 倍（射门 12 / 才华 4）。两件事叠在一起出大问题：
+     · 才华 4 级 → 5 级只要 20 经验（base 15 × 1.30^3 × 0.62）
+     · 射门 12 级 → 13 级要 376 经验（base 20 × 1.30^11 × 0.62）
+   相差 19 倍 —— 于是「精神线」单季能涨 27 CA，「技术线」只能涨 12 CA。
+   实测 13 个角色里，效率离散度最高到 13 倍；更荒谬的是
+   「技术优秀」特质（技术线起点更高）反而练得更慢，成了负收益陷阱。
+
+   新实现只问一件事：**你离上限还有多远**。
+     need = XP_LV_BASE × (1 + 进度^XP_CURVE_P × XP_CURVE_AMP)
+   进度 = (当前等级-1)/(上限-1)，所有属性同一起跑线。
+   于是曲线形状统一、成长快慢只由「训练方向 × 角色线权重」决定，
+   这正好是设计意图：练什么线、什么属性，玩家自己说了算。 */
+const XP_LV_BASE=30;      /* 统一基数：任何属性「第一级」的成本 */
+const XP_CURVE_AMP=14;    /* 进度爬到上限时的额外倍数 */
+const XP_CURVE_P=2.2;     /* 前段平缓、后段陡：低等级好练，逼近上限极难 */
+/* 属性「学习难度」微调：只保留 ±10% 的个性差异（技术型属性略难、体能型略易），
+   不能再像旧版那样差 40% —— 那会让「练射门」天然比「练耐力」贵一半，
+   和玩家选的训练方向打架。 */
 const ATTR_XP_BASE={
-  finishing:20, heading:16, technique:16, dribbling:17, passing:15, tackling:16,
-  pace:19, stamina:14, strength:17, jumping:18,
-  vision:19, decisions:19, composure:21, offball:18,
-  flair:15, workrate:16, teamwork:14,
-  marking:17, positioning:17, aggression:15
+  finishing:1.10, heading:1.00, technique:1.05, dribbling:1.02, passing:1.02, tackling:1.00,
+  pace:0.95, stamina:0.92, strength:0.98, jumping:0.98,
+  vision:1.00, decisions:1.03, composure:1.05, offball:0.98,
+  flair:1.00, workrate:0.96, teamwork:0.94,
+  marking:0.98, positioning:1.00, aggression:0.96
 };
 
 /* ============================================================
@@ -308,12 +327,28 @@ const TRAIN_LINES=[
   {id:'tech', name:'技术', desc:'射门 / 头球 / 盘带 / 传球 / 抢断 / 盯人'},
   {id:'mind', name:'精神', desc:'视野 / 决断 / 镇定 / 无球跑动 / 才华 / 工作投入 / 团队合作'}
 ];
-/* plus = 面板上显示的「+」个数（越高越集中） */
+/* plus = 面板上显示的「+」个数（越高越集中）
+   xp = 每轮每项属性的经验倍率。总经验 = xp × picks：
+     均衡 1.00×4 = 4.00   专项 1.90×2 = 3.80   专精 2.10×1 = 2.10
+   v1134 定案（连扫 6 组曲线参数后的结论）：
+     专精的价值必须是「集中」而不是「总量」。
+     曾经给到 4.80，结果是 17 岁就把射门练满 20 —— 比均衡早 8 岁，
+     潜力上限、成熟期、年龄曲线三条设计同时失效。
+     降到 2.10 后：单点供给是均衡的 2.1 倍（练一项确实明显更快），
+     但总经验只有均衡的一半（所以必须靠「溢出」把满级后的力气
+     转投别处，才不会整体偏弱）。这正好把玩家的取舍摆到台面上：
+     「要一个 20 的射门，还是要一堆 18」。 */
 const TRAIN_NATURES=[
   {id:'basic',   name:'均衡', cost:1, xp:1.00, picks:4, plus:1},
   {id:'focus',   name:'专项', cost:4, xp:1.90, picks:2, plus:2},
-  {id:'intense', name:'专精', cost:9, xp:3.60, picks:1, plus:4}
+  {id:'intense', name:'专精', cost:9, xp:2.10, picks:1, plus:4}
 ];
+/* 经验溢出率：某一项练到潜力上限后，这份训练量有多少比例转投别的属性。
+   · 0    = 不溢出（练满就彻底浪费）
+   · 1    = 全额溢出（练满等于没损失，潜力墙形同虚设）
+   设计取舍：专精只练 1 项，撞墙后如果经验全废，玩家会得出「别练专精」；
+   但全额溢出又让潜力上限失去意义。取中间值：专注有代价，但不会被惩罚。 */
+const TRAIN_OVERFLOW_RATE=0.30;
 /* 训练模块 id 形如 body_basic；由「方向 × 性质」实时拼装 */
 function findTrainModule(lineId,natureId){
   const line=TRAIN_LINES.find(l=>l.id===lineId);
@@ -330,10 +365,25 @@ function findTrainModule(lineId,natureId){
    但体能消耗也在递增（第 d 天额外消耗 FIT_TRAIN_DAY_EXTRA × d），
    所以长训练必须靠好耐力与后面的休息周来支撑。 */
 const WEEK_DAYS=6;
-const TRAIN_DAY_XP=5;                        /* 单日训练经验基准系数 */
+/* v1131：单日训练经验基准从 5 降到 3 —— 旧值下单季 CA 能涨 24，
+   三个赛季就到英冠/英超水平，而球队每两年才升一级，能力与联赛脱节
+   导致数据爆炸（英乙 42 球）。降到 3 后单季约 +13 CA，
+   让「熬出头」的过程回到 6~8 个赛季。 */
+const TRAIN_DAY_XP=3;                        /* 单日训练经验基准系数 */
 const DAY_XP_GAIN=[1,1.25,1.5,1.8,2.15,2.55,3.0]; /* 第 n 天的收益倍率（递增） */
 const FOCUS_BOOST=1.8;                          /* 重点属性额外权重 */
 const TRAIN_COST_MUL=1;                         /* 训练消耗全局倍率 */
+/* 练「本角色用不上的那条线」时的效率下限。
+   0.72 = 弱线每季成长约为强势线的七成：值得练（补短板），但不划算（不是最优解）。
+   没有这个系数，三线就只是 CA 权重不同、练起来一样快，
+   玩家感受不到「我是技术型还是身体型」。 */
+const TRAIN_WEAK_LINE_EFF=0.72;
+/* 比赛的「三线权重」：同样 CA 下，谁能在场上拿到更多镜头。
+   这不是 CA 权重（CA 是能力结构），而是「这个位置在比赛里靠什么吃饭」：
+   · body 高的球员踢得更久 → 关键点更多（这才是身体线的真实价值）
+   · tech 高的球员处理球成功率更高（见 eventSuccessProb）
+   · mind 高的球员更容易拿到关键处理机会（见 bigChance） */
+const MATCH_MINUTE_PER_STAMINA=5.2;   /* 每点耐力 ≈ 多踢多少分钟（封顶 90） */
 
 /* ---------- 体能（总量制） ----------
    · 容量 = FIT_CAP_PER_STAMINA × 耐力（耐力 10 → 100 点）
@@ -348,22 +398,95 @@ const FIT_MATCH_COST_PT={1:65, 2:50, 3:35, 4:35, 5:35}; /* 英超/英冠/英甲/
 const FIT_RECOVER_REST=11;                      /* 休息日恢复（容量%） */
 const FIT_RECOVER_TRAIN=9;                      /* 训练日基础恢复（容量%） */
 const FIT_TRAIN_DAY_EXTRA=1.2;                  /* 第 d 个训练日的额外消耗（容量% × d） */
-const FIT_LOW_SUB_PCT=50;                       /* 常规先发：体能跌破此值即被换下 */
-const FIT_KEY_SUB_PCT=30;                       /* 核心球员：跌破此值才被换下 */
+const FIT_LOW_SUB_PCT=40;                       /* 常规先发：体能跌破此值（=「疲惫」档）即被换下 */
+const FIT_KEY_SUB_PCT=20;                       /* 核心球员：跌破此值（=「需要休息」档）才被换下 */
+/* 体能换人的最早分钟。体能模型下半场只剩约 49%，正好卡在门槛上，
+   不加这个栅栏的话先发球员会在 46~48 分钟（下半场第一个关键点）就被换下，
+   下半场一个镜头都播不出来。真实比赛因体能换人普遍在 60 分钟后。 */
+const FIT_SUB_EARLIEST=60;
+
+/* ---------- 体能档位（每 20% 一档） ----------
+   v1135：体能不再对外报具体百分比，只报档位。
+   玩家不需要在「剩 63%」上做算术，只需要知道「现在是什么状态」。
+   五档对应真实教练的体感描述，边界严格按玩家指定的三点对齐：
+     · 完美必须正好覆盖 80~100
+     · 需要休息必须正好覆盖 0~20
+     · 40% 必须落在「疲惫」——因为换人线就在 40%，
+       不能让玩家看到「合格」却已经被换下场
+   于是档位是 80~100 / 61~80 / 41~60 / 21~40 / 0~20。
+   换人线卡在「进入疲惫的那一刻」（40%），而不是等彻底没电。 */
+const FIT_TIERS=[
+  {key:'perfect', min:80, name:'完美',     cls:'fit-perfect',
+   hint:'状态极佳，敢冲敢抢'},
+  {key:'full',    min:61, name:'充足',     cls:'fit-full',
+   hint:'正常发挥，能踢满'},
+  {key:'ok',      min:41, name:'合格',     cls:'fit-ok',
+   hint:'有点沉，还能撑'},
+  {key:'tired',   min:21, name:'疲惫',     cls:'fit-tired',
+   hint:'明显掉速，该被换下了'},
+  {key:'empty',   min:0,  name:'需要休息', cls:'fit-empty',
+   hint:'再踢就要受伤了'}
+];
+/* 体能档位查询：传百分比（0~100），返回 {key,name,cls,hint,min,max,idx} */
+function fitTierOf(pct){
+  const p=clamp(Math.round(pct),0,100);
+  for(let i=0;i<FIT_TIERS.length;i++){
+    if(p>=FIT_TIERS[i].min){
+      const t=FIT_TIERS[i];
+      const max=i===0?100:FIT_TIERS[i-1].min-1;
+      return {key:t.key, name:t.name, cls:t.cls, hint:t.hint, min:t.min, max:max, idx:i};
+    }
+  }
+  const last=FIT_TIERS[FIT_TIERS.length-1];
+  return {key:last.key, name:last.name, cls:last.cls, hint:last.hint, min:0, max:19, idx:4};
+}
+/* 档位短标签：给空间紧张的地方（顶栏 / 训练卡片）用 */
+function fitTierName(pct){ return fitTierOf(pct).name; }
 
 /* ---------- 比赛通用成长 ----------
-   参赛即获得全属性成长，按评分与出场时间缩放，乘学习倍率与年龄系数。
-   高级别联赛的比赛成长更多（learnMul 与联赛均值挂钩）。 */
-const MATCH_GROWTH_BASE=2.5;
+   v1132 重新设计：训练与比赛走两条独立的成长线。
+     · 训练：吃年龄系数（越老越练不动）——「年轻时靠训练涨得快」
+     · 比赛：完全不吃年龄系数，收益只由「联赛级别 × 评分 × 出场时间」决定
+   这样 24 岁之后的人不会因为年龄而彻底停止成长：只要还在踢高水平比赛，
+   他就还在变强；反过来，待在低级别联赛踢再多年也突破不了上限。
+   这正是「英冠吃力 → 必须爬到英超 → 26~28 岁在英超达到 5★」的数值基础。
+   旧的 matchGrowth 里有一句 `if(ageFactor(age)<=0) return []`，
+   27 岁以后比赛成长直接被清零，球员最强的时候恰好停止进步。 */
+const MATCH_GROWTH_BASE=1.05;
+/* 联赛级别 → 比赛成长倍率（核心：级别越高收益越大）。
+   英超一场的学习量 ≈ 全国联赛的 4.4 倍。
+   配合「低级别一场只有 1.0」，玩家想继续变强就必须往上爬 ——
+   在英乙踢到 30 岁也摸不到英超 5★，而在英超踢 3 个赛季就能补回来。
+   总量（BASE=1.05）是按「26~28 岁到达 5★」倒推校准的：
+   BASE 2.2 时 22 岁就摸到英超 5★，太快；
+   BASE 1.05 配合训练衰减，把整个爬坡期拉长到 10~12 个赛季。 */
+const MATCH_GROWTH_BY_TIER={1:4.4, 2:3.1, 3:2.2, 4:1.5, 5:1.0};
 const MATCH_RATING_BASE=6.0;
 
 /* ---------- 教练沟通：赛季分三个周期 ---------- */
-/* 每个半场的关键点数量：默认 8 个。
-   级别之间不再有数量差——戏剧密度统一，节奏靠战术选择调整。 */
-const KEY_NODES_BY_TIER={1:8, 2:8, 3:8, 4:8, 5:8};
+/* 每个半场的关键点数量：默认 5 个（全场 10 个）。
+   级别之间不再有数量差——戏剧密度统一，节奏靠战术选择调整。
+   v1132：8 → 5。原来全场 16 个关键点，一场下来进球/助攻/失误都太多，
+   实测赛季进球虚高到 32~40 个。压缩到全场 10 个之后，
+   「单季 25 球」才真正对应「联赛顶级射手」，而不是人人都是。 */
+const KEY_NODES_BY_TIER={1:5, 2:5, 3:5, 4:5, 5:5};
 /* 战术对下半场关键点数量的调整（绝对值）：
-   加快节奏 10 个 / 保持现状 8 个 / 保持耐心 6 个 */
-const TAC_NODES={normal:8, tempo:10, cautious:6};
+   加快节奏 7 个 / 保持现状 5 个 / 保持耐心 3 个（上半场固定 5 个）。
+   注意：这个数字是「实际会播出来的数量」，不是「在 47~89 分钟里撒几个」——
+   engine 会根据剩余体能把撒点窗口压到「你还在场上的那段时间」，
+   否则提前下场会让后半段的点全部作废，选加快节奏反而镜头更少。 */
+const TAC_NODES={normal:5, tempo:7, cautious:3};
+/* 战术对关键处理成功率的倍率：仓促 vs 稳。
+   v1132：tempo 0.90 → 0.93。原来 -10% 成功率正好抵消了 +25% 的事件量，
+   实测加快节奏的进球收益完全蒸发（0.20 vs 0.20），成了「只有代价没有收益」
+   的死选项。0.93 让「多打 2 次门」真正换来更多进球，同时保留「失误变多、
+   评分变低」的代价——有得有失才叫选择。 */
+const TAC_SUCC_RATE={normal:1, tempo:0.93, cautious:1.10};
+/* 战术对下半场体能消耗的倍率。
+   v1132：1.25/0.75 → 1.12/0.86。原倍率下「加快节奏」多消耗 25% 体能，
+   导致提前 5~9 分钟被换下，多余的关键点还没播完人就下场了——
+   事件 +20% 的收益被上场时间缩短完全吃掉，变成纯亏损的死选项。 */
+const TAC_COST_RATE={normal:1, tempo:1.12, cautious:0.86};
 
 const SEASON_CYCLES=[8,10,20];                  /* 8 + 10 + 20 = 38 轮（20 队双循环） */
 
@@ -641,61 +764,76 @@ const POS_DEF_NEED={
 };
 
 /* ---------- 评分系统：按位置差异化的加减分 ----------
-   事件类型与 MATCH_EVENTS 对齐；tackle 由 defend/tackle/setpieceHeader 共用。 */
+   事件类型与 MATCH_EVENTS 对齐；tackle 由 defend/tackle/setpieceHeader 共用。
+
+   v1133 重构：原表「进球 +0.50、助攻 +0.36」的杠杆太低，而每场有 10 个
+   关键点、其中 3~4 个是射门以外的噪声事件（跑位/传球/盘带，增量 ±0.06~0.12，
+   正负几乎对冲）。结果是整条评分曲线被压在 6.3~6.9 的窄带里：
+   实测 27 球赛季场均只有 6.69，帽子戏法也只有 8.7 —— 与真实转播评分
+   （27 球前锋 ≈ 7.3~7.6，帽子戏法 ≈ 9.5+）完全脱钩。
+
+   改法遵循「少量高杠杆事件决定评分」的真实逻辑：
+   · 进球上调 44%（.50→.72）：一场一球约 +1.0~1.2 分的转播观感
+   · 助攻上调 39%（.36→.50）、关键传球 .12→.18：组织者也有话语权
+   · 浪费绝佳机会加重（-.24→-.30）：真实评分里 miss big 是真扣分的
+   · 失误加重（-.08~-.10 → -.11~-.14）：丢球权要疼
+   · 低杠杆跑位/接应下调（.07→.045）：它们不该稀释进球的分量
+   · 去掉终场统一 -0.18 压分（那是当年为了压住噪声的补丁，
+     现在噪声已经收窄，再压只会把上限压死） */
 const RATING_RULES={
   前锋:{
-    start:6.4, min:4.5,
-    shot:{goal:.50, created:.10, missBig:-.24, bad:-.08},
-    offball:{good:.07, bad:-.06},
-    keypass:{assist:.36, created:.12, bad:0},
-    dribble:{good:.10, bad:-.12},
-    pass:{assist:.32, good:.08, bad:-.10},
-    duel:{good:.08, bad:-.10},
+    start:6.4, min:4.2,
+    shot:{goal:.72, created:.16, missBig:-.30, bad:-.13},
+    offball:{good:.045, bad:-.05},
+    keypass:{assist:.50, created:.18, bad:0},
+    dribble:{good:.10, bad:-.14},
+    pass:{assist:.44, good:.05, bad:-.12},
+    duel:{good:.08, bad:-.12},
     missBigChance:.20
   },
   边锋:{
-    start:6.4, min:4.5,
-    shot:{goal:.48, created:.10, missBig:-.22, bad:-.08},
-    offball:{good:.06, bad:-.06},
-    keypass:{assist:.38, created:.14, bad:0},
-    dribble:{good:.12, bad:-.12},
-    pass:{assist:.34, good:.07, bad:-.10},
-    defend:{block:.20, good:.06, bad:-.14, concede:-.25},
-    duel:{good:.08, bad:-.10},
+    start:6.4, min:4.2,
+    shot:{goal:.70, created:.16, missBig:-.28, bad:-.13},
+    offball:{good:.045, bad:-.05},
+    keypass:{assist:.52, created:.20, bad:0},
+    dribble:{good:.12, bad:-.14},
+    pass:{assist:.46, good:.05, bad:-.12},
+    defend:{block:.20, good:.06, bad:-.16, concede:-.28},
+    duel:{good:.08, bad:-.12},
     missBigChance:.20
   },
   中场:{
-    start:6.5, min:4.5,
-    shot:{goal:.50, created:.10, missBig:-.22, bad:-.10},
-    offball:{good:.06, bad:-.05},
-    keypass:{assist:.35, created:.12, bad:0},
-    dribble:{good:.09, bad:-.10},
-    pass:{assist:.30, good:.06, bad:-.09},
-    tackle:{block:.28, good:.08, bad:-.16, concede:-.25},
-    defend:{block:.25, good:.08, bad:-.12, concede:-.25},
-    duel:{good:.07, bad:-.10},
+    start:6.5, min:4.2,
+    shot:{goal:.72, created:.16, missBig:-.28, bad:-.14},
+    offball:{good:.045, bad:-.05},
+    keypass:{assist:.50, created:.20, bad:0},
+    dribble:{good:.09, bad:-.13},
+    pass:{assist:.42, good:.05, bad:-.11},
+    tackle:{block:.30, good:.08, bad:-.18, concede:-.28},
+    defend:{block:.26, good:.08, bad:-.15, concede:-.28},
+    duel:{good:.07, bad:-.13},
     missBigChance:.20
   },
   边后卫:{
-    start:6.3, min:4.5,
-    cross:{assist:.36, created:.14, bad:-.10},
-    offball:{good:.05, bad:-.06},
-    keypass:{assist:.33, created:.10, bad:-.06},
-    pass:{assist:.28, good:.05, bad:-.12},
-    tackle:{block:.30, good:.08, bad:-.18, concede:-.28},
-    defend:{block:.24, good:.06, bad:-.16, concede:-.28},
-    duel:{good:.09, bad:-.14},
+    start:6.3, min:4.2,
+    cross:{assist:.50, created:.20, bad:-.13},
+    offball:{good:.04, bad:-.05},
+    keypass:{assist:.46, created:.16, bad:-.09},
+    pass:{assist:.40, good:.04, bad:-.14},
+    tackle:{block:.32, good:.08, bad:-.20, concede:-.30},
+    defend:{block:.25, good:.06, bad:-.18, concede:-.30},
+    duel:{good:.09, bad:-.16},
     missBigChance:.15
   },
   后卫:{
-    start:6.3, min:4.5,
-    header:{goal:.52, created:.10, missBig:-.18, bad:-.10},
-    offball:{good:.05, bad:-.06},
-    keypass:{assist:.33, created:.10, bad:-.06},
-    pass:{assist:.28, good:.05, bad:-.12},
-    tackle:{block:.32, good:.08, bad:-.18, concede:-.30},
-    defend:{block:.26, good:.06, bad:-.18, concede:-.30},
-    duel:{good:.10, bad:-.15},
+    start:6.3, min:4.2,
+    header:{goal:.74, created:.16, missBig:-.24, bad:-.14},
+    offball:{good:.04, bad:-.05},
+    keypass:{assist:.46, created:.16, bad:-.09},
+    pass:{assist:.40, good:.04, bad:-.14},
+    tackle:{block:.34, good:.08, bad:-.20, concede:-.32},
+    defend:{block:.27, good:.06, bad:-.20, concede:-.32},
+    duel:{good:.10, bad:-.17},
     missBigChance:.15
   }
 };
