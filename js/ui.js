@@ -1154,11 +1154,14 @@ function renderTiles(){
   const confirmed=!!plan && G.planRound===viewRound;
   $('#tile-train-main').textContent=G.retired?'已退役':over?'赛季结束':(module?module.name:'未安排');
   $('#tile-train-sub').textContent=G.retired||over?'—':`每周 ${planDays} 天${confirmed?' · 已确认':' · 待确认'}`;
-  /* 预期体能：按当前安排推算下周开场体能 */
+  /* 预期体能：按当前安排推算下周开场体能。
+     v1138：按玩家要求回退成百分比数值（五档那套「完美/充足/…」界面不再显示，
+     五档计算本身保留，换人线仍按 40% 判定）。
+     数值为主、颜色为辅：<50% 红 / <70% 橙 / 其余绿，一眼看出危险，不用读数字。 */
   const peek=weekFitnessPreview(module||currentModule(),planDays);
-  const fitColor=peek.afterPct<50?'var(--comic-red)':peek.afterPct<70?'var(--pop-d)':'var(--grass-d)';
+  const peekColor=fitNumColor(peek.afterPct);
   $('#tile-train-foot').innerHTML=G.retired||over?'—':
-    `预期体能 <span style="color:${fitColor}">${peek.afterPct}%</span>`;
+    `预期体能 <span style="color:${peekColor}">${peek.afterPct}%</span>`;
   $('#tile-train-foot').className='t-foot';
 
   /* 出场提示：下一场预期定位 + 预期上场时间 + 球队档位/排名 */
@@ -1281,10 +1284,10 @@ function renderTrainUI(){
   const targets=moduleAttrs(module,G,trainPicks);
   const plusStr='+'.repeat(module.plus);
   const attrTxt=targets.map(k=>ATTR_LABEL[k]+plusStr).join('  ');
-  const fitColor=peek.afterPct<40?'var(--comic-red)':peek.afterPct<60?'var(--pop-d)':'var(--ink)';
+  /* v1138：回退成百分比数值，配色沿用「<50 红 / <70 橙 / 其余绿」 */
   $('#train-preview').innerHTML=
     `<div class="tp-focus">${attrTxt}</div>
-     <div class="tp-fit"><span class="tp-label">预计体能</span><b style="color:${fitColor}">${peek.afterPct}%</b></div>`;
+     <div class="tp-fit"><span class="tp-label">预计体能</span><b style="color:${fitNumColor(peek.afterPct)}">${peek.afterPct}%</b></div>`;
 
   const over=viewRound>=fixtures.length;
   const confirmed=!!G.trainPlan && G.planRound===viewRound;
@@ -1377,6 +1380,26 @@ function showMonthReport(rep){
     ? `${rep.apps} 场比赛 · ${rep.goals} 球 ${rep.assists} 助攻 · 场均 ${rep.avg.toFixed(1)}`
     : '本月没有出场';
   const grid=$('#rp-growth');
+  /* 成长来源：本月涨的等级里，训练和比赛各占多少。
+     用一条分段条表现比例 —— 比「训练 8 级、比赛 3 级」两个数字更快读懂，
+     数字放在每段的标签里，两者都有。 */
+  const srcBox=$('#rp-src');
+  if(srcBox){
+    if(rep.lvTotal>0){
+      srcBox.style.display='';
+      $('#rp-src-total').textContent=`本月 +${rep.lvTotal} 级`;
+      const tSeg=$('#rp-src-train'), mSeg=$('#rp-src-match');
+      tSeg.style.flex=`${Math.max(rep.trainPct,0)} 1 0`;
+      mSeg.style.flex=`${Math.max(rep.matchPct,0)} 1 0`;
+      tSeg.querySelector('b').textContent=rep.trainPct+'%';
+      mSeg.querySelector('b').textContent=rep.matchPct+'%';
+      /* 占比过小时把文字藏掉，否则会挤成竖排 */
+      tSeg.querySelector('span').style.display=rep.trainPct>=16?'':'none';
+      mSeg.querySelector('span').style.display=rep.matchPct>=16?'':'none';
+    }else{
+      srcBox.style.display='none';
+    }
+  }
   const up=rep.growth.filter(g=>g.d>0);
   if(up.length){
     grid.innerHTML=up.map((g,i)=>`
@@ -1467,14 +1490,17 @@ function renderData(){
     caev.innerHTML=starsText(caStars(ca));
   }
   $('#data-pot').textContent=starsText(caStars(G.potential));
-  $('#data-fit').textContent=fitPctOf(G)+'%';
-  /* 体能评级：只给一个词，不报百分比（具体数值在顶栏和训练面板） */
-  const fitEl=$('#data-cond');
-  const fitPctNow=fitPctOf(G);
+  /* 体能：v1138 按玩家要求回退成百分比数值。
+     仍然只占一格（保留 v1135「去掉重复的体能评级格」这个决定）——
+     数值 + 三色提示（<50 红 / <70 橙 / 其余绿）已经能同时回答
+     「还剩多少」和「够不够用」，不需要再挂一个「够用/偏紧」的词。 */
+  const fitEl=$('#data-fit');
   if(fitEl){
-    const txt=fitPctNow>=75?'充沛':fitPctNow>=50?'够用':fitPctNow>=30?'偏紧':'见底';
-    fitEl.textContent=txt;
-    fitEl.style.color=fitPctNow<50?'#ff4757':fitPctNow<70?'#f07300':'#0e7a3e';
+    const nowPct=fitPctOf(G);
+    fitEl.textContent=nowPct+'%';
+    fitEl.className='';
+    fitEl.style.color=fitNumColor(nowPct);
+    fitEl.title=`体能 ${nowPct}%（低于 ${FIT_LOW_SUB_PCT}% 的「疲惫」档会被换下）`;
   }
   /* 场上角色：开档选定的角色（进攻红 / 策应黄 / 防守蓝） */
   const edgeEl=$('#data-edge');
@@ -1495,11 +1521,26 @@ function renderData(){
   /* 两级高亮：关键（前二，绿）/ 优势（三~五，黄） */
   const _ka=keyAttrsOf(G);
   const keyAttrs=_ka.key, strongAttrs=_ka.strong;
+  /* v1136：分组标题不再挂「吃重 %」「效率 %」两种百分比标记。
+     玩家反馈这两枚标签把属性页变成了报表 —— 打开属性就想看「我现在多强」，
+     不是想算「这条线在我角色里占几成 CA 权重」。
+     仍然保留 trainLineEff 的判定，只用来决定 dom-line（吃饭线的配色高亮），
+     不对外显示任何数字。 */
   box.innerHTML=groups.map(g=>{
     const avg=g.keys.reduce((a,k)=>a+(G.attr[k]||0),0)/Math.max(1,g.keys.length);
+    const ln=g.line||'tech';
+    const eff=trainLineEff(G,ln);
+    /* 主导线加粗标记：>90% 效率即「本角色的吃饭线」 */
+    const dom=eff>=0.97?' dom-line':'';
+    /* v1136：玩家要求去掉「吃重 N%」「效率 N%」两个标记。
+       这两枚标签把「你该练哪条线」直接算成百分比摊在脸上，
+       属性页变成了报表，反而盖过了属性数字本身。
+       dom-line 保留 —— 它是配色（边框染色 + 标题加重），
+       不显示任何数字，只是让吃饭线看起来更「亮」一点。 */
     return `
-    <div class="attr-group line-${g.line||'tech'}">
-      <h4><i class="lg-dot"></i>${g.name}<span class="lg-avg">${ATTR_KEYS_CN(g.keys)}</span></h4>
+    <div class="attr-group line-${ln}${dom}">
+      <h4><i class="lg-dot"></i>${g.name}
+        <span class="lg-avg">${ATTR_KEYS_CN(g.keys)}</span></h4>
       <div class="attr-list">${g.keys.map(k=>`
         <div class="attr-line">
           <span class="attr-label${keyAttrs.indexOf(k)>=0?' key-attr-label':strongAttrs.indexOf(k)>=0?' strong-attr-label':''}">${ATTR_LABEL[k]}</span>
@@ -1656,7 +1697,112 @@ function startMatchPlayback(m,fx,roundNo,ups,unl){
   $('#match-layer').classList.add('show');
   $('#btn-match-close').textContent='跳过';
   $('#btn-again').style.display='none';
+  renderCamSwitch();
+  bindCamSwitch();
   runMatchBeats(token).catch(e=>toast('比赛播放出错: '+e.message));
+}
+
+/* ============================================================
+   镜头档位（FM 式）
+   ------------------------------------------------------------
+   full     完整：过场(kickoff/scene) + 非关键(bg/sub/benchOn) + 关键(key)
+   extended 加长：非关键 + 关键（去掉过场铺垫）
+   key      关键：只播关键镜头（进球/助攻/扑救/关键防守）+ 半场 + 终场
+   档位存在 G.camMode，跨存档保留；播放中切换立即生效。
+
+   v1136 重要修正：档位只决定「播哪些镜头」，不再决定「每个镜头放多慢」。
+   ------------------------------------------------------------
+   旧实现里 camMode() 同时控制两件事：
+     ① 保留哪几类 beat（CAM_KEEP）—— 这是档位该干的事
+     ② 每一拍的停顿长短（key 700 / extended 1050 / full 1500 之类）
+   结果是同一场进球，「关键」档 1.4 秒读完、「完整」档 2.4 秒读完，
+   信息量完全一样，只是慢。玩家反馈「镜头调整不要影响速率」，
+   并且指出「关键和加长的延时不一致」—— 加长档只砍了过场，
+   关键镜头却仍然走 1250ms，比关键档的 950ms 慢 32%，
+   等于「加长」在关键镜头上比「关键」还拖。两个档位的定位就此错位。
+
+   现在砍掉所有按档位分支的时长：每一拍的停顿只由「内容」决定
+   （这句话多长、是不是进球、评分结算几行）。档位省时间的唯一来源
+   变成「少播几个镜头」—— 干净、可预期，也不会出现档位错位。
+   ============================================================ */
+const CAM_MODES=['full','extended','key'];
+const CAM_LABEL={full:'完整',extended:'加长',key:'关键'};
+/* 各档位保留的 beat 类型：
+   - kickoff（开场）与 halftime（半场战术）永不裁剪——前者是比赛起点的锚，
+     后者是玩家每场都要做的决策，裁掉等于删玩法。
+   - fulltime 也保留，用来展示终场评分结算。 */
+const CAM_KEEP={
+  full:     ['kickoff','scene','bg','sub','benchOn','key','halftime','fulltime'],
+  extended: ['bg','sub','benchOn','key','halftime','fulltime','kickoff'],
+  key:      ['key','halftime','fulltime','kickoff']
+};
+function camMode(){
+  const m=(G&&G.camMode)||'full';
+  return CAM_MODES.indexOf(m)>=0?m:'full';
+}
+function setCamMode(mode){
+  if(CAM_MODES.indexOf(mode)<0) return;
+  if(G) G.camMode=mode;
+  renderCamSwitch();
+  saveGame();
+  /* 切到更简的档位时，当前这一拍可能正好是被裁掉类型的长镜头
+     （比如「加快节奏」后的铺垫）。这里打断正在 await 的 renderBeat，
+     然后从当前进度续播——已看过的镜头不会重播。 */
+  if(matchState && matchState.playing){
+    const resume=Math.max(0,matchState.beatIdx||0);
+    matchToken++;                 /* 让旧的 await 立即失效 */
+    const t=matchToken;
+    resumeMatchBeats(t,resume);
+  }
+}
+/* 从指定下标续播（镜头切换专用）：不重播已经看过的镜头 */
+async function resumeMatchBeats(token,from){
+  if(!matchState) return;
+  matchState.playing=true;
+  $('#btn-match-close').textContent='跳过';
+  const m=matchState.m;
+  const beats=m.beats;
+  let i=clamp(from,0,beats.length);
+  let lastScore=[0,0], lastRating=(m.startRating||6.4), lastMin=0;
+  while(i<beats.length){
+    const b=beats[i];
+    if(token!==matchToken) return;
+    matchState.beatIdx=i;
+    const keep=CAM_KEEP[camMode()]||CAM_KEEP.full;
+    if(keep.indexOf(b.type)<0){
+      if(typeof b.minute==='number') lastMin=b.minute;
+      if(b.score) lastScore=b.score;
+      if(typeof b.rating==='number') lastRating=b.rating;
+      i++;
+      continue;
+    }
+    try{
+      const jumped=await renderBeat(b,token,i,beats);
+      if(jumped==='switch-tempo'||jumped==='switch-cautious'){
+        const nb=matchState.m.beats;
+        i=nb.findIndex(x=>typeof x.minute==='number' && x.minute>45);
+        if(i<0) i=nb.length;
+        continue;
+      }
+    }catch(err){
+      console.warn('beat render failed',b,err);
+    }
+    if(token!==matchToken) return;
+    i++;
+  }
+  renderFinal(matchState.m);
+  finishPlayback();
+}
+function renderCamSwitch(){
+  const cur=camMode();
+  $$('#cam-switch .cam-btn').forEach(b=>{
+    b.classList.toggle('active',b.dataset.cam===cur);
+  });
+}
+function bindCamSwitch(){
+  $$('#cam-switch .cam-btn').forEach(b=>{
+    b.onclick=()=>setCamMode(b.dataset.cam);
+  });
 }
 
 function setHud(minute,score,rating){
@@ -1671,7 +1817,35 @@ function setHud(minute,score,rating){
   if(rt && typeof rating==='number' && isFinite(rating)) rt.textContent=rating.toFixed(1);
 }
 
+/* v1138：体能数值的三色提示。
+   玩家要求体能回到「显示数值」，但纯黑数字读不出危险 ——
+   63% 和 28% 在小字号下是一个感觉。所以数值为主、颜色为辅：
+     <50% 红（已经压在 40% 的换人线上，随时可能被换下）
+     <70% 橙（踢得动，但不经跑）
+     其余 绿
+   档位（完美/充足/…）仍在引擎里计算，只是界面不再显示。
+
+   色值没有直接沿用 v1134 的 --comic-red(#ff4757) / --pop-d(#f07300)：
+   那两个在米色底上对比度只有 3.09 / 2.72，小字号下红橙几乎一样糊。
+   这里压深成 #cf2330 / #b35200，三色对比度拉到 4.7~5.3 且彼此接近，
+   看起来是同一"重量"的一组提示色，不会一个抢眼一个发虚。 */
+function fitNumColor(pct){
+  return pct<50 ? '#cf2330' : pct<70 ? '#b35200' : '#0e7a3e';
+}
+
 function wait(ms){ return new Promise(res=>setTimeout(res,ms)); }
+
+/* v1136：按「读得完」估算字数。
+   中文一个字占一格，英文/数字按半格算 —— 一句话的阅读时间取决于
+   视觉宽度，不取决于字符数。用来替代旧版「按镜头档位定死时长」：
+   停顿长短应该跟着内容走，而不是跟着玩家选的档位走。 */
+function textLen(txt){
+  let n=0;
+  for(const ch of String(txt||'')){
+    n += /[\u4e00-\u9fff\u3000-\u303f\uff00-\uffef]/.test(ch) ? 1 : 0.5;
+  }
+  return Math.round(n);
+}
 
 
 /* 逐字错峰延迟，配合 CSS 的 waveText 动画形成「文字波浪」 */
@@ -1705,9 +1879,28 @@ async function runMatchBeats(token){
 
   let beats=m.beats;
   let i=0;
+  /* 被镜头档位裁掉的节拍：HUD 必须同步到「裁掉这段时间里的最后一个状态」，
+     否则跳过 20 分钟后比分牌还停在旧比分，玩家会觉得比赛是假的。
+     所以跳过的 bg（背景进球）要把比分/评分补到 HUD 上。 */
+  let lastScore=[0,0], lastRating=(m.startRating||6.4), lastMin=0;
   while(i<beats.length){
     const b=beats[i];
     if(token!==matchToken) return;
+    matchState.beatIdx=i;   /* 记录播放进度：镜头切换后从这里续播 */
+    /* 档位过滤：不保留的类型直接跳过（保留的做 HUD 状态追赶） */
+    const keep=CAM_KEEP[camMode()]||CAM_KEEP.full;
+    if(keep.indexOf(b.type)<0){
+      if(typeof b.minute==='number') lastMin=b.minute;
+      if(b.score) lastScore=b.score;
+      if(typeof b.rating==='number') lastRating=b.rating;
+      i++;
+      continue;
+    }
+    /* 补上被跳过时段的 HUD 状态：只在本拍没有自带比分时补，避免覆盖 */
+    if(b.type==='key' && lastMin && !b.__hudCaught){
+      b.__hudCaught=true;
+      setHud(b.minute,b.score||lastScore,(typeof b.rating==='number')?b.rating:lastRating);
+    }
     try{
       const jumped=await renderBeat(b,token,i,beats);
       /* 半场选择了战术：renderBeat 已把 matchState.m 切到对应版本（其 beats
@@ -1772,53 +1965,102 @@ async function renderBeat(b,token,idx,beats){
     setHud(b.minute,b.score,(typeof b.rating==='number')?b.rating:null);
     await wait(900);
   } else if(b.type==='scene'){
-    /* 非关键时刻不报时间：文字逐字错峰波动，代替一块静止的文本 */
+    /* 非关键时刻不报时间：文字逐字错峰波动，代替一块静止的文本。
+       v1136：时长按字数给，不再按档位给。一屏 20 个字和 40 个字
+       本来就该停不一样久，这才叫「够读完一句」；
+       档位不再是这里的变量（见文件上方 CAM_MODES 的说明）。 */
     setHud(null,null,null);
     stage(`<div class="stage center scene-stage">
       <div class="scene-text">${b.text}</div>
     </div>`);
-    await wait(1500);
+    await wait(900+clamp(textLen(b.text)*55,0,700));
   } else if(b.type==='halftime'){
     setHud(45,b.score,null);
-    /* 半场战术选择：只有核心球员有话语权——教练只跟核心商量下半场怎么踢，
-       其他定位一律按原战术继续（这才有「核心 vs 普通」的差别） */
-    const canCallTactic=(G.roleId==='key');
-    if(!canCallTactic){
-      stage(`<div class="stage center">
-        <div class="half-badge">半场</div>
-        <div class="scene-text">${b.text}</div>
-        <div class="ht-tactic">
-          <div class="scene-text muted-light">教练的部署没有变化——战术调整是核心球员才有的话语权。</div>
-        </div>
+    /* 半场战术（v1135 改版）
+       玩家的反馈很准：「不要显示几次关键处理、几次打成，这样的数据直给」。
+       足球本该是感觉，不是报表。于是三件事一起改：
+       ① 去掉「上半场 N 次关键处理 · M 次打成」这种统计行 ——
+          比分牌上已经有 45 分钟的结果了，再列一遍数字只是噪音
+       ② 选项不再写「10 次镜头 / -7% / +12%」，改成「镜头+ 成功率- 体能--」
+          这种一把尺子的定性表达：玩家做的是战术选择，不是解方程
+       ③ 选完也不再给「比常规多 2 次」的对比卡，只留教练一句话
+       半场解锁条件保持原样（只有核心球员能改战术）。 */
+    /* 半场改战术的解锁条件：核心球员。
+       v1135：按玩家要求保持「只有核心球员能解锁」不变。
+       判定用 G.roleId（球队给你的定位），这是唯一权威来源 ——
+       之前写成 G.coachRole / matchState.plan.role，两个都不存在，
+       等于永远判 false，核心球员也选不了。 */
+    const isKeyPlayer=(G.roleId==='key');
+    /* 非核心球员：跳过选择，直接按原战术进下半场。
+       半场喊话是核心球员的特权（教练听你的），其余人没有这个话语权。 */
+    if(!isKeyPlayer){
+      matchState.tactic='normal';
+      matchState.tacticInfo={nodes:8,succ:'±0',cost:'±0',name:'保持现状'};
+      stage(`<div class="stage center ht-stage">
+        <div class="half-badge">半场 ${b.score[0]}-${b.score[1]}</div>
+        <div class="ht-coach-line">中场休息，你听着教练布置，没有说话的位置。</div>
       </div>`);
-      await wait(1400);
-      /* 不 return：继续走正常节拍流（m 本身就是 normal 版，无需切换） */
-    }else{
-    stage(`<div class="stage center">
-      <div class="half-badge">半场</div>
-      <div class="scene-text">${b.text}</div>
-      <div class="ht-tactic">
-        <div class="ht-title">下半场怎么踢？</div>
-        <button class="btn ht-opt" data-tac="tempo">
-          <b>加快节奏</b><span>节奏更快，全场压上：进攻戏份明显增多，但处理球更仓促，体能掉得也快</span>
+      await wait(900);
+      if(token!==matchToken) return;
+      return;
+    }
+    stage(`<div class="stage center ht-stage">
+      <div class="half-badge">半场 ${b.score[0]}-${b.score[1]}</div>
+      <div class="ht-title">下半场怎么踢？<span class="ht-sub">你是核心球员，这一嗓子由你喊</span></div>
+      <div class="ht-opts">
+        <button class="ht-opt ht-hot" data-tac="tempo">
+          <span class="ht-ico">▲</span>
+          <span class="ht-main">
+            <b>加快节奏</b>
+            <em>压上去打对攻</em>
+            <span class="ht-marks"><span>镜头 <b class="up">+</b></span><span>成功率 <b class="down">−</b></span><span>体能 <b class="down2">−−</b></span></span>
+          </span>
         </button>
-        <button class="btn ht-opt" data-tac="normal">
-          <b>保持现状</b><span>按上半场的节奏继续踢</span>
+        <button class="ht-opt ht-mid" data-tac="normal">
+          <span class="ht-ico">●</span>
+          <span class="ht-main">
+            <b>保持现状</b>
+            <em>照上半场继续</em>
+            <span class="ht-marks"><span>镜头 <b class="flat">=</b></span><span>成功率 <b class="flat">=</b></span><span>体能 <b class="flat">=</b></span></span>
+          </span>
         </button>
-        <button class="btn ht-opt" data-tac="cautious">
-          <b>保持耐心</b><span>收着踢，稳住阵脚：减少不必要的消耗，等对手露出破绽</span>
+        <button class="ht-opt ht-cool" data-tac="cautious">
+          <span class="ht-ico">▼</span>
+          <span class="ht-main">
+            <b>保持耐心</b>
+            <em>收着踢，等对手露出破绽</em>
+            <span class="ht-marks"><span>镜头 <b class="down">−</b></span><span>成功率 <b class="up">+</b></span><span>体能 <b class="up">+</b></span></span>
+          </span>
         </button>
       </div>
     </div>`);
-    /* 等待选择：Promise 由按钮 resolve */
     const chosen=await new Promise(res=>{
       $$('.ht-opt').forEach(btn=>{
-        btn.onclick=()=>{ res(btn.dataset.tac); };
+        btn.onclick=()=>{
+          $$('.ht-opt').forEach(x=>x.classList.remove('picked'));
+          btn.classList.add('picked');
+          setTimeout(()=>res(btn.dataset.tac),180);
+        };
       });
     });
-    matchState.tactic=chosen;   /* 记录选择（下轮记忆用） */
-    /* 玩家选了自由发挥：切换到 free 版比赛（评分/比分/事件全套）
-       上半场 beats 两版相同，直接整卷替换并重放剩余节拍 */
+    matchState.tactic=chosen;
+    /* 引擎仍按原来的三档参数跑，只是不再把这些数字摊给玩家看 */
+    const TACTIC_PARAM={
+      tempo:   {nodes:10,succ:'-7%', cost:'+12%',name:'加快节奏'},
+      normal:  {nodes:8, succ:'±0', cost:'±0',   name:'保持现状'},
+      cautious:{nodes:6, succ:'+10%',cost:'-14%',name:'保持耐心'}
+    };
+    const info=TACTIC_PARAM[chosen]||TACTIC_PARAM.normal;
+    matchState.tacticInfo={nodes:info.nodes,succ:info.succ,cost:info.cost,name:info.name};
+    const coachLine=chosen==='tempo'?'「压上去，别怕丢球。」'
+      :chosen==='cautious'?'「稳住，别急着往前送。」'
+      :'「就这么踢。」';
+    stage(`<div class="stage center ht-stage">
+      <div class="half-badge">下半场 · ${info.name}</div>
+      <div class="ht-coach-line">${coachLine}</div>
+    </div>`);
+    await wait(1500);
+    /* 切换到对应的下半场版本（评分/比分/事件全套） */
     if(chosen==='tempo' && matchState.m.altTempo){
       matchState.m=matchState.m.altTempo;
       return 'switch-tempo';
@@ -1826,11 +2068,6 @@ async function renderBeat(b,token,idx,beats){
     if(chosen==='cautious' && matchState.m.altCautious){
       matchState.m=matchState.m.altCautious;
       return 'switch-cautious';
-    }
-    stage(`<div class="stage center">
-      <div class="scene-text">${chosen==='tempo'?'教练点头：加快节奏，压上去！':chosen==='cautious'?'教练拍手：保持耐心，等待时机。':'教练示意：就这么踢。'}</div>
-    </div>`);
-    await wait(1100);
     }
   } else if(b.type==='sub'){
     stage(`<div class="stage center">
@@ -1847,9 +2084,16 @@ async function renderBeat(b,token,idx,beats){
       <div class="score-chip ${b.side===1?'lost':'gain'}">${b.score[0]} - ${b.score[1]}</div>
       <div class="waiting"><i></i><i></i><i></i></div>
     </div>`);
-    await wait(1100);
+    await wait(1000+clamp(textLen(b.text)*45,0,500));
   } else if(b.type==='key'){
     setHud(b.minute,null,null);
+    /* 关键镜头：铺垫 900ms、结果进球 1900ms / 其余 1500ms。
+       v1136：这三个数是固定值，不再随档位缩放。
+       旧版 key 档把铺垫砍到 420ms、结果砍到 950ms —— 那不是在「省镜头」，
+       是在加速播放，读文字的人根本跟不上。档位要省时间就少播几拍，
+       不该让留下的每一拍都变得仓促。 */
+    const tOpen=900;
+    const tGoal=b.highlight==='goal'||b.highlight==='assist'?1900:1500;
     stage(`<div class="stage key-stage">
       <div class="key-moment" id="km">
         <div class="km-minute">${b.minute}'</div>
@@ -1858,7 +2102,7 @@ async function renderBeat(b,token,idx,beats){
         <div class="km-outcome-slot"></div>
       </div>
     </div>`);
-    await wait(900);             /* 铺垫不用太长，够读完一句就够 */
+    await wait(tOpen);           /* 铺垫不用太长，够读完一句就够 */
     if(token!==matchToken) return;
 
     const km=$('#km');
@@ -1874,8 +2118,9 @@ async function renderBeat(b,token,idx,beats){
       km.classList.add('flash-'+b.highlight);
     }
     setHud(b.minute,b.score,b.rating);
-    /* 结果至少停留 1.8 秒，进球 2.3 秒，读得完 */
-    await wait(b.highlight==='goal'||b.highlight==='assist'?1900:1500);
+    /* 结果停留时间已由 tGoal 统一给出（进球/助攻 1900ms，其余 1500ms），
+       与档位无关。 */
+    await wait(tGoal);
   }
 }
 
@@ -1980,9 +2225,9 @@ function toast(msg){
 
 /* ============================================================
    训练过场动画
-   点击"开始训练"后播放：训练 + 休息逐日推进，日期后移，
-   训练日白字 / 休息日蓝字 / 比赛日红字，动态省略号，播放完自动关闭。
-   文案与训练类别对应（data.js TRAIN_CINE_TEXTS）。
+   v1131：改为「日历滚动」——一周 7 格，训练/休息只用一个图标区分，
+   不再逐条播「今天练了什么」的文案，整周 1.4 秒翻完 + 一次成长摘要。
+   旧版 6 秒/周，一季 38 周共 4 分钟纯等待，玩家必跳。
    ============================================================ */
 /* 训练/休息穿插排布：全练或全休只有一种；其余交替穿插 */
 function buildWeekSchedule(days){
@@ -1996,66 +2241,108 @@ function buildWeekSchedule(days){
 
 function trainCineToken(){ return trainCineToken.n=(trainCineToken.n||0)+1; }
 
+/* 训练过场（v1131 日历滚动版）
+   ------------------------------------------------------------
+   旧版逐日滚动「今天练了什么」的文案，6 天 × 620ms + 成长 1100ms
+   ≈ 6 秒/周，一季 38 周就是 4 分钟纯等待，玩家必跳。
+   新版：一周 7 格（6 天 + 比赛日），训练/休息只用一个图标区分，
+   整周 1.4 秒翻完，然后一次性给出成长摘要。信息量不减，等待感大减。 */
 async function playTrainingCinematic(days,ups,opts){
   opts=opts||{};
   const token=trainCineToken();
   const layer=$('#train-cine');
-  const list=$('#tc-lines');
+  const cal=$('#tc-cal');
+  const summary=$('#tc-summary');
   layer.classList.add('show');
   $('#ov-train').classList.remove('show');   /* 关闭训练面板，突出过场 */
-  list.innerHTML='';
+  if(cal) cal.innerHTML='';
+  if(summary){ summary.innerHTML=''; summary.classList.remove('on'); }
 
   const sched=buildWeekSchedule(days);
   const dayNames=['周一','周二','周三','周四','周五','周六'];
   const cat=currentModule();
-  const trainTexts=TRAIN_CINE_TEXTS[cat.id]||TRAIN_CINE_TEXTS.tech_basic;
-  const items=[];
-  let ti=0;
-  sched.forEach((kind,i)=>{
-    items.push({
-      kind, day:dayNames[i],
-      text:kind==='train'?trainTexts[ti++%trainTexts.length]:pick(REST_CINE_TEXTS)
-    });
-  });
-  items.push({kind:'match',day:'比赛日',text:'比赛日即将到来'});
-
-  /* 体能预览：优先用调用方在「训练前」算好的那组，避免已经扣过体能导致数字倒挂 */
   const fitPeek=opts.peek||weekFitnessPreview(cat,days);
   $('#tc-title').textContent=`第 ${viewRound+1} 轮 · ${days>0?cat.name:'全周休整'}`;
-  $('#tc-fit').innerHTML=`体能 <b>${fitPeek.beforePct}%</b> → <b>${fitPeek.afterPct}%</b>`;
+  /* 顶栏体能：v1138 回退成数值，形如「体能 71% → 52%」。
+     箭头表示这一周净变化的方向，比只报一个数更能说明「这周练亏了/养回来了」。
+     结束值用三色提示，训练前那个数不染色（避免两个彩色数字互相抢眼）。 */
+  $('#tc-fit').innerHTML=`体能 ${fitPeek.beforePct}% → `
+    +`<b style="color:${fitNumColor(fitPeek.afterPct)}">${fitPeek.afterPct}%</b>`;
 
-  for(let i=0;i<items.length;i++){
-    if(token!==trainCineToken.n) return;
-    const it=items[i];
-    const row=document.createElement('div');
-    row.className=`tc-line tc-${it.kind}`;
-    const dot=it.kind==='match'
-      ?`<span class="tc-dot"></span>`
-      :`<span class="tc-ellipsis"><i></i><i></i><i></i></span>`;
-    row.innerHTML=`<span class="tc-day">${it.day}</span>
-      <span class="tc-text">${it.text}</span>${dot}`;
-    list.appendChild(row);
-    /* 保持滚动到底部，营造逐日后移感 */
-    const body=$('#tc-body'); body.scrollTop=body.scrollHeight;
-    await wait(it.kind==='match'?900:620);
-    if(token!==trainCineToken.n) return;
-    row.classList.add('done');
-    const dotEl=row.querySelector('.tc-ellipsis'); if(dotEl) dotEl.remove();
+  /* 建格子：6 天 + 比赛日
+     v1136 按玩家要求去掉图标：训练日/休息日/比赛日只靠颜色区分，不写字、不放符号。
+     日历本来就是一排色块，读「哪几天是橙的」比读 ◆ ~ ★ 更快。 */
+  const cells=[];
+  if(cal){
+    sched.forEach((kind,i)=>{
+      const c=document.createElement('div');
+      c.className='tc-day-cell '+(kind==='train'?'training':'resting');
+      c.innerHTML=`<span class="tc-dc-label">${dayNames[i]}</span>`;
+      cal.appendChild(c);
+      cells.push({el:c,kind});
+    });
+    const mc=document.createElement('div');
+    mc.className='tc-day-cell matchday';
+    mc.innerHTML=`<span class="tc-dc-label">比赛</span>`;
+    cal.appendChild(mc);
+    cells.push({el:mc,kind:'match'});
   }
 
-  /* 成长提示 */
-  if(ups&&ups.length){
-    const row=document.createElement('div');
-    row.className='tc-line tc-up';
-    row.innerHTML=`<span class="tc-day">成长</span>
-      <span class="tc-text">${ups.map(u=>`${ATTR_LABEL[u.k]} → ${u.level}`).join(' · ')}</span>`;
-    list.appendChild(row);
-    const body=$('#tc-body'); body.scrollTop=body.scrollHeight;
-    await wait(1100);
+  /* 以「翻日历」的节奏点亮。v1135 放慢：
+     旧版 180ms/天，整周 1.4 秒——快到看不清有几格是训练。
+     现在 300ms/天、比赛日 460ms，整周约 2.4 秒，
+     玩家能真的读出「这周练了 3 天、休了 3 天」。 */
+  for(let i=0;i<cells.length;i++){
     if(token!==trainCineToken.n) return;
+    cells[i].el.classList.add('on');
+    await wait(cells[i].kind==='match'?460:300);
   }
+  if(token!==trainCineToken.n) return;
 
-  await wait(400);
+  /* 成长摘要：一次性展示（不再是逐条弹窗）。
+     v1138：体能一行回退成数值 + 趋势词。趋势用「回升 / 下滑 / 保持住了」
+     代替正负号，玩家不用做减法就能知道这周练得亏不亏。 */
+  if(summary){
+    const rows=[];
+    const trend=fitPeek.afterPct>fitPeek.beforePct?'状态回升'
+      :fitPeek.afterPct<fitPeek.beforePct?'状态下滑':'保持住了';
+    rows.push(`<div class="tc-sum-row fit"><span class="tc-sum-k">体能</span>
+      <span class="tc-sum-v"><b style="color:${fitNumColor(fitPeek.afterPct)}">${fitPeek.afterPct}%</b>
+      <span class="tc-fit-note">${trend}</span></span></div>`);
+    if(ups&&ups.length){
+      rows.push(`<div class="tc-sum-row"><span class="tc-sum-k">成长</span>
+        <span class="tc-sum-v">${ups.map(u=>`${ATTR_LABEL[u.k]} → <b>${u.level}</b>`).join(' · ')}</span></div>`);
+    }else if(days>0){
+      rows.push(`<div class="tc-sum-row"><span class="tc-sum-k">成长</span>
+        <span class="tc-sum-v">属性稳步积累</span></div>`);
+    }
+    summary.innerHTML=rows.join('');
+    summary.classList.add('on');
+  }
+  await wait(ups&&ups.length?620:420);
+  if(token!==trainCineToken.n) return;
+
+  /* 教练评价：训练过场的收尾。
+     v1135 新增。要求：
+       · 内容随「本周练了几天」变化 —— 练得多就表扬，练得少就敦促
+       · 不写体能具体数值（那是报表，不是教练说话）
+       · 略作停顿再出场，像教练真的走过来讲了两句
+     一周 6 天里：0 天=明显不满，1~2 天=敦促，3~4 天=认可，5~6 天=表扬 */
+  const coachTalk=coachReviewLine(days,G.age);
+  if(summary && coachTalk){
+    const box=document.createElement('div');
+    box.className='tc-coach '+coachTalk.tone;
+    box.innerHTML=`<span class="tc-coach-avatar">${coachTalk.tone==='praise'?'☺':coachTalk.tone==='push'?'!':'…'}</span>
+      <span class="tc-coach-body">
+        <span class="tc-coach-name">主教练</span>
+        <span class="tc-coach-say">${coachTalk.text}</span>
+      </span>`;
+    summary.appendChild(box);
+    await wait(260);                       /* 停顿一拍，让评价「走进来」 */
+    if(token!==trainCineToken.n) return;
+    box.classList.add('on');
+  }
+  await wait(1150);
   if(token!==trainCineToken.n) return;
   layer.classList.remove('show');
   renderAll();
@@ -2063,4 +2350,29 @@ async function playTrainingCinematic(days,ups,opts){
   if(opts.autoMatch!==false && viewRound<fixtures.length && G && !G.retired && G.roundTrained===viewRound){
     playMatch(false);
   }
+}
+
+/* 教练评价生成：按本周训练天数给一句话。
+   tone: praise（表扬）/ neutral（认可）/ push（敦促）/ idle（全休的无奈）
+   刻意不提数字（「练了 4 天」这种也不说），教练只表达态度。 */
+function coachReviewLine(days,age){
+  const young=age<=21;
+  if(days>=5){
+    return {tone:'praise', text: young
+      ? '这股劲头我喜欢。年轻人就该这么练，别怕累。'
+      : '这周你下了真功夫，我看到了。状态会说话。'};
+  }
+  if(days===4){
+    return {tone:'praise', text:'训练量很扎实，保持这个节奏。'};
+  }
+  if(days===3){
+    return {tone:'neutral', text:'节奏不错，该练的练到了，该歇的也歇了。'};
+  }
+  if(days===2){
+    return {tone:'push', text:'这周练得有点少。你的对手不会等你。'};
+  }
+  if(days===1){
+    return {tone:'push', text:'就练这么点？想进首发，这点量远远不够。'};
+  }
+  return {tone:'idle', text:'整周都在歇？体能是要养的，但腿是要练的。下周加把劲。'};
 }

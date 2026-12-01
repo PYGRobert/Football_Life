@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=202611302230">
+<link rel="stylesheet" href="assets/style.css?v=202612011340">
 </head>
 <body>
 
@@ -165,7 +165,6 @@
         <div><span>能力</span><b id="data-ca">—</b></div>
         <div><span>潜力</span><b id="data-pot">—</b></div>
         <div><span>体能</span><b id="data-fit">—</b></div>
-        <div><span>体能评级</span><b id="data-cond">—</b></div>
         <div><span>场上角色</span><b id="data-edge">—</b></div>
         <div><span>定位</span><b id="data-role">—</b></div>
       </div>
@@ -204,6 +203,14 @@
         <div class="rh-unit">天</div>
       </div>
       <div class="report-line" id="rp-match">—</div>
+      <!-- 成长来源占比（v1135）：训练 vs 比赛，让玩家看清自己在靠什么变强 -->
+      <div class="report-src" id="rp-src" style="display:none">
+        <div class="rs-head"><span>成长来源</span><b id="rp-src-total">—</b></div>
+        <div class="rs-bar">
+          <div class="rs-seg rs-train" id="rp-src-train"><span>训练</span><b>0%</b></div>
+          <div class="rs-seg rs-match" id="rp-src-match"><span>比赛</span><b>0%</b></div>
+        </div>
+      </div>
       <div class="report-sub">属性成长</div>
       <div class="report-grid" id="rp-growth"></div>
       <div class="report-empty" id="rp-empty" style="display:none">这个月属性没有突破，继续积累。</div>
@@ -253,7 +260,7 @@
   </div>
 </div>
 
-<!-- ===== 训练过场动画层 ===== -->
+<!-- ===== 训练过场动画层（日历滚动版）===== -->
 <div class="overlay train-cine" id="train-cine">
   <div class="tc-panel">
     <div class="tc-head">
@@ -261,7 +268,10 @@
       <span id="tc-fit">体能 —</span>
     </div>
     <div class="tc-body" id="tc-body">
-      <div class="tc-lines" id="tc-lines"></div>
+      <!-- 日历网格：6 天一天一格，训练 / 休息 / 比赛 用图标表示 -->
+      <div class="tc-cal" id="tc-cal"></div>
+      <!-- 压缩后的成长摘要（不逐条播动画） -->
+      <div class="tc-summary" id="tc-summary"></div>
     </div>
     <div class="tc-scan"></div>
   </div>
@@ -404,6 +414,13 @@
     </div>
     <div class="panel-body" id="match-lines"></div>
     <div class="panel-foot">
+      <!-- 镜头档位（FM 式）：完整 / 加长 / 关键，播放中随时可切，立即生效 -->
+      <div class="cam-switch" id="cam-switch">
+        <span class="cam-label">镜头</span>
+        <button class="cam-btn" data-cam="full">完整</button>
+        <button class="cam-btn" data-cam="extended">加长</button>
+        <button class="cam-btn" data-cam="key">关键</button>
+      </div>
       <button id="btn-match-close" class="btn primary" style="background:var(--grass);color:#fff">继续</button>
       <button id="btn-again" class="btn" onclick="location.reload()">再踢一辈子</button>
     </div>
@@ -543,10 +560,10 @@
 
 
 <!-- 依赖顺序：配置数据 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=202611302230"></script>
-<script src="js/data.js?v=202611302230"></script>
-<script src="js/league.js?v=202611302230"></script>
-<script src="js/engine.js?v=202611302230"></script>
-<script src="js/ui.js?v=202611302230"></script>
+<script src="js/leagues.js?v=202612011340"></script>
+<script src="js/data.js?v=202612011340"></script>
+<script src="js/league.js?v=202612011340"></script>
+<script src="js/engine.js?v=202612011340"></script>
+<script src="js/ui.js?v=202612011340"></script>
 </body>
 </html>

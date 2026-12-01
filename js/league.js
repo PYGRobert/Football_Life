@@ -4,6 +4,7 @@
    · 双循环赛程（n 队 → (n-1)*2 轮，20 队 = 38 轮）
    · 每轮：玩家那场用游戏内的 simMatch 结算，其余 9 场用泊松模型模拟
    · 积分榜实时维护，赛季末按排名决定冠军 / 升级 / 降级
+   · v1131：球队按集团决定强度；赛季末按真实排名重新分集团（洗牌）
    ============================================================ */
 
 const LEAGUE_BASE_H = 1.52, LEAGUE_BASE_A = 1.14;
@@ -42,20 +43,37 @@ function roundRobin(n){
   return rounds.concat(second);
 }
 
-function createLeague(tierId, playerIdx){
-  const strength=leagueStrength(tierId);
+/* 创建联赛。groupRanks（可选）= 上季真实排名 { idx: rank0 }，
+   用于赛季末洗牌：排名靠前的球队下季进更强集团。
+   不传则按 CA 排名分集团（新档 / 首次进入该级别）。
+   playerCA（可选）= 玩家综合能力。传入后玩家那一队会按「玩家带动球队」
+   的做法增强攻防，否则练到多强都带不动球队升级。 */
+function createLeague(tierId, playerIdx, groupRanks, playerCA){
+  const strength=leagueStrength(tierId, groupRanks||null, playerCA, playerIdx);
   const teams=strength.map((t,i)=>({
     idx:i, name:t.name, ca:t.ca, style:t.style, atk:t.atk, def:t.def, strength:t.strength,
+    group:t.group, groupName:t.groupName, groupRank:t.groupRank,
     pl:0, w:0, d:0, l:0, gf:0, ga:0, pts:0, form:[]
   }));
   /* playerIdx 是主索引，clubIdx 作为同义字段方便 UI 读取 */
   return { tier:+tierId, playerIdx, clubIdx:playerIdx,
-    teams, schedule:roundRobin(teams.length), round:0 };
+    teams, schedule:roundRobin(teams.length), round:0,
+    groupRanks:groupRanks||null };
+}
+
+/* 赛季末洗牌：按本赛季真实排名重排集团。
+   返回 { idx: rank0 } 供下季 createLeague 使用。
+   新升上来的球队没有上季排名，按「集团边缘」处理——升班马通常先挤在中下游/保级队。 */
+function leagueGroupShuffle(L){
+  const sorted=[...L.teams].sort((a,b)=>b.pts-a.pts || (b.gf-b.ga)-(a.gf-a.ga) || b.gf-a.gf);
+  const ranks={};
+  sorted.forEach((t,rank)=>{ ranks[t.idx]=rank; });
+  return ranks;
 }
 
 function leagueMatchLambda(home, away){
-  /* 实力差指数化：强队对弱队的压制更真实（攻/防指数 >1 放大实力差距，
-     z 差 1.0 的两支队，进攻期望差从原来的 ~23% 拉到 ~35%） */
+  /* 实力差由集团决定（见 leagues.js）：组内对局中性，
+     跨集团按 atk/def 台阶拉开。指数保留 1.5/1.4 让台阶更硬。 */
   const hs=LEAGUE_STYLE_ATK[home.style]||LEAGUE_STYLE_ATK.balanced;
   const as=LEAGUE_STYLE_ATK[away.style]||LEAGUE_STYLE_ATK.balanced;
   const hAtk=home.atk||1, hDef=home.def||1;

@@ -280,6 +280,26 @@ body{
   padding:7px 4px 6px;text-align:center;box-shadow:2px 2px 0 var(--ink)}
 .attr-summary span{display:block;font-size:9.5px;color:var(--muted);letter-spacing:1px;font-weight:800}
 .attr-summary b{display:block;font-size:16px;font-weight:900;margin-top:2px;color:var(--ink)}
+/* 体能档位牌 —— 已废弃（v1138）。
+   ------------------------------------------------------------
+   v1135 引入五档（完美/充足/合格/疲惫/需要休息），v1136 去掉边框底色
+   只留字色，v1137 又改成红-橙-黄-绿-青。三轮调下来玩家的结论是
+   「效果不好，回退到显示数值的版本」—— 所以这里整块删掉。
+
+   保留的记录（避免以后重蹈覆辙）：
+   ① 五档的问题不在配色，在「读一个词要做一次映射」。玩家想知道的
+      是「我还剩多少」，百分比一步到位；档位要先翻译成状态，
+      五档之间又必须靠颜色区分，颜色一多就变成了调色板游戏。
+   ② 曾经踩过的特指度坑：单类 .fit-perfect (0,1,0) 会被
+      .train-preview b (0,1,1) / .attr-summary b / .tc-sum-v b 压掉，
+      五档全变成父容器那一种颜色。现在虽然不用了，但如果以后再挂
+      彩色字到这几个容器里，记得用双类选择器。
+   ③ 体能的档位计算本身还在（engine.js 的 FIT_TIERS / fitTierOf），
+      换人线仍按 40% 判定，只是界面不再显示档位名。 */
+
+/* 体能数值的三色提示（v1138 回退后由 fitNumColor() 内联给出颜色，
+   这里只留一个类备用：需要给数字加统一字号时用） */
+.fit-num{font-weight:900;letter-spacing:0}
 .attr-note{font-size:10px;color:var(--muted);margin:0 0 10px;line-height:1.5;font-weight:600}
 
 /* 三条线：各自一张白卡，用圆点区分颜色 */
@@ -291,6 +311,13 @@ body{
 .line-tech .lg-dot{background:var(--cyan)}
 .line-mind .lg-dot{background:var(--pop)}
 .line-body .lg-dot{background:var(--grass)}
+/* v1136：删掉「吃重 %」与「效率 %」两枚标签的样式（连 HTML 一起删了）。
+   dom-line 保留 —— 它是「本角色的吃饭线」的配色高亮（边框染色 + 内阴影），
+   不给玩家看任何数字，只是让该练的那条线看起来更亮。 */
+.attr-group.dom-line{box-shadow:3px 3px 0 var(--ink),inset 0 0 0 3px rgba(27,27,47,.06)}
+.line-tech.dom-line{border-color:var(--cyan)}
+.line-mind.dom-line{border-color:var(--pop)}
+.line-body.dom-line{border-color:var(--grass)}
 .attr-group h4 .lg-avg{margin-left:auto;font-size:10px;letter-spacing:.5px;color:var(--muted);font-weight:800}
 .attr-list{display:grid;grid-template-columns:1fr 1fr;gap:0 16px}
 .attr-line{display:flex;justify-content:space-between;align-items:center;padding:6px 0;
@@ -331,13 +358,64 @@ body{
   padding:3px 0;border-top:1.5px dashed rgba(27,27,47,.15)}
 .ft-row b{font-weight:900;color:var(--pop-d)}
 
-/* 半场战术选择 */
-.ht-tactic{display:flex;flex-direction:column;gap:9px;margin-top:14px;width:100%;max-width:300px}
-.ht-title{font-size:14px;font-weight:900;letter-spacing:2px;margin-bottom:2px}
-.ht-opt{display:flex;flex-direction:column;gap:4px;text-align:left;padding:11px 14px}
-.ht-opt b{font-size:14px;letter-spacing:1px}
-.ht-opt span{font-size:10.5px;font-weight:600;opacity:.65;line-height:1.5}
-.ht-opt:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--ink)}
+/* 半场战术选择（v1132：全定位可选 + 量化展示）
+   旧版只有核心球员能选，且选项只有一句模糊描述，玩家无法判断划不划算。
+   现在每个选项直接摊开「镜头数 / 成功率 / 体能」三项后果。 */
+.ht-stage{gap:10px}
+.ht-score-line{font-size:11px;font-weight:800;opacity:.7;letter-spacing:.5px}
+.ht-title{font-size:15px;font-weight:900;letter-spacing:1px;display:flex;
+  flex-direction:column;align-items:center;gap:3px}
+.ht-sub{font-size:10px;font-weight:700;opacity:.55;letter-spacing:0}
+.ht-opts{display:flex;flex-direction:column;gap:8px;width:100%;max-width:340px;margin-top:4px}
+.ht-opt{display:flex;align-items:flex-start;gap:10px;text-align:left;padding:10px 12px;
+  background:#fff;border:2.5px solid var(--ink);border-radius:12px;cursor:pointer;
+  box-shadow:var(--hard-sh-sm);transition:transform .1s,box-shadow .1s,background .15s}
+.ht-opt:active{transform:translate(2px,2px);box-shadow:none}
+.ht-opt.picked{background:var(--pop-d);color:#fff;transform:translate(2px,2px);box-shadow:none}
+.ht-ico{font-size:15px;line-height:1;margin-top:1px;flex:0 0 auto}
+.ht-main{display:flex;flex-direction:column;gap:4px;flex:1 1 auto;min-width:0}
+.ht-main>em{font-style:normal;font-size:10.5px;font-weight:700;opacity:.7;line-height:1.45}
+.ht-opt.picked .ht-main>em{opacity:.92}
+.ht-main>b{font-size:13.5px;letter-spacing:.5px;font-weight:900}
+/* 半场调整（v1135）：把「10 次镜头 / -7% / +12%」换成一把尺子的定性标记。
+   玩家选的是战术，不该在这里做算术 ——「镜头+ 成功率- 体能--」一眼就懂。 */
+.ht-marks{display:flex;gap:8px;margin-top:3px;flex-wrap:wrap}
+.ht-marks>span{display:inline-flex;align-items:center;gap:3px;
+  font-size:9.5px;font-weight:800;letter-spacing:.3px;opacity:.62}
+.ht-marks b{font-size:12px;font-weight:900;letter-spacing:0;font-style:normal}
+/* 半场标记用与体能牌同一套语义色（v1137）：
+   好 = 绿 #0c7341，差 = 橙 #ab5700，很差 = 红 #c03d3d。
+   这样玩家在体能牌上学会的「绿好红差」可以直接搬到战术标记上，
+   不用重新记一套颜色。 */
+.ht-marks b.up{color:#0c7341}
+.ht-marks b.down{color:#ab5700}
+.ht-marks b.down2{color:#c03d3d}
+.ht-marks b.flat{color:var(--muted)}
+.ht-opt.picked .ht-marks>span{opacity:.95}
+.ht-opt.picked .ht-marks b.up,.ht-opt.picked .ht-marks b.down,
+.ht-opt.picked .ht-marks b.down2,.ht-opt.picked .ht-marks b.flat{color:#fff}
+.ht-coach-line{font-size:15px;font-weight:900;letter-spacing:1px;margin-top:6px;
+  animation:tcPop .35s cubic-bezier(.2,1.5,.4,1) both}
+.ht-stats{display:flex;gap:6px;margin-top:2px}
+.ht-stats>span{display:flex;flex-direction:column;align-items:center;gap:1px;
+  background:rgba(27,27,47,.06);border-radius:6px;padding:3px 6px;flex:1 1 0;min-width:0}
+.ht-opt.picked .ht-stats>span{background:rgba(255,255,255,.22)}
+.ht-stats i{font-style:normal;font-size:8.5px;font-weight:800;opacity:.6;letter-spacing:.5px}
+.ht-stats b{font-size:12px;font-weight:900;letter-spacing:0}
+.ht-note{font-size:10px;font-weight:700;opacity:.55;line-height:1.4;margin-top:1px}
+.ht-opt.picked .ht-note{opacity:.85}
+/* 更快 / 更稳 的视觉暗示 */
+.ht-hot{border-color:#c2410c}
+.ht-cool{border-color:#1d4ed8}
+/* 选项确认后的量化反馈卡 */
+.ht-feedback{display:flex;flex-direction:column;gap:0;background:#fff;border:3px solid var(--ink);
+  border-radius:14px;padding:10px 14px;min-width:230px;box-shadow:var(--hard-sh-sm);margin-top:8px}
+.ht-fb-row{display:flex;align-items:baseline;justify-content:space-between;gap:10px;
+  font-size:11.5px;font-weight:700;padding:5px 0;border-top:1.5px dashed rgba(27,27,47,.15)}
+.ht-fb-row:first-child{border-top:none}
+.ht-fb-row span{opacity:.6;font-weight:800;letter-spacing:.5px}
+.ht-fb-row b{font-size:14px;font-weight:900;color:var(--pop-d)}
+.ht-fb-row em{font-style:normal;font-size:9.5px;font-weight:700;opacity:.55;margin-left:auto}
 
 /* 三维贡献行 */
 .impact-dims{display:flex;flex-direction:column;gap:7px;margin:10px 0 2px}
@@ -391,6 +469,17 @@ body{
 @keyframes slideIn{from{opacity:0;transform:translateX(-14px) rotate(-1deg)}to{opacity:1;transform:none}}
 .panel-foot .btn{width:100%}
 #btn-again{display:none;background:var(--grass);color:#fff;margin-top:8px}
+
+/* ---- 镜头档位（FM 式）----
+   完整 = 过场 + 非关键 + 关键；加长 = 非关键 + 关键；关键 = 只有关键。
+   比赛中可随时切换，立刻按新档位继续播（不用重开比赛）。 */
+.cam-switch{display:flex;align-items:center;gap:6px;margin-bottom:9px}
+.cam-label{font-size:10px;font-weight:900;letter-spacing:1px;color:var(--ink-2);min-width:26px}
+.cam-btn{flex:1;padding:7px 0;border:2.5px solid var(--ink);border-radius:9px;background:#fff;
+  font-size:12px;font-weight:900;color:var(--ink-2);box-shadow:2px 2px 0 rgba(0,0,0,.18);
+  transition:all .15s;cursor:pointer}
+.cam-btn.active{background:var(--ink);color:#fff;box-shadow:2px 2px 0 var(--pop);transform:translateY(-1px)}
+.cam-btn:active{transform:translateY(0)}
 
 /* ---- 比赛实况 ---- */
 .match-panel{max-height:calc(100vh - 40px);max-height:calc(100dvh - 40px)}
@@ -600,8 +689,14 @@ body{
 .tc-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;
   background:var(--pop);color:var(--ink);flex-shrink:0;border-bottom:3px solid var(--ink)}
 .tc-head span:first-child{font-weight:900;font-size:14px;letter-spacing:1px}
-#tc-fit{font-size:11px;font-weight:800}
+#tc-fit{font-size:11px;font-weight:800;display:inline-flex;align-items:center;gap:5px}
 #tc-fit b{font-size:13px}
+/* v1138：体能回到「71% → 52%」这种数值显示，但这块浅色衬底必须留着。
+   体能数字带三色提示（<50 红 / <70 橙 / 其余绿），而顶栏本身是橙色
+   （--pop #ff9f1c）—— 橙色数字压在橙底上等于没有提示，红色也会发闷。
+   衬底属于顶栏排版（给数字一个安静的底），不是给数值加装饰框。 */
+#tc-fit{background:var(--paper);color:var(--ink);padding:2px 10px;border-radius:20px}
+.tc-fit-note{font-size:11px;font-weight:800;opacity:.6;margin-left:6px;letter-spacing:0}
 .tc-body{flex:1;overflow-y:auto;padding:16px 18px 20px;background:var(--paper)}
 .tc-lines{display:flex;flex-direction:column;gap:10px}
 .tc-line{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:13px;
@@ -626,6 +721,58 @@ body{
   border:1.5px solid var(--ink);animation:dotBounce 1s infinite}
 .tc-ellipsis i:nth-child(2){animation-delay:.15s}
 .tc-ellipsis i:nth-child(3){animation-delay:.3s}
+
+/* ---------- 训练日历（v1131）----------
+   一周 7 格（6 天 + 比赛日），一天一格。
+   v1136：删掉图标（原 ◆ ~ ★），三种日子只靠颜色区分 —— 训练橙 / 休息蓝绿 / 比赛红。
+   日历本来就是一层色块，读「哪几天是橙的」比读符号快；
+   而且符号一旦去掉，格子里只剩星期几，视觉噪音少一半。 */
+.tc-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;margin:4px 0 16px}
+.tc-day-cell{position:relative;aspect-ratio:1;border:2.5px solid var(--ink);border-radius:12px;
+  background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:3px;box-shadow:var(--hard-sh-sm);opacity:.25;transform:scale(.86);
+  transition:opacity .18s,transform .18s}
+.tc-day-cell.on{opacity:1;transform:scale(1)}
+/* 三种日子的颜色语言（v1135 按玩家要求重新分配）：
+     训练 = 橙（出汗、用力）
+     休息 = 蓝绿（放松、恢复）
+     比赛 = 红（最高强度）
+   以前训练是绿、休息是米色，跟「比赛红」摆在一起三者没有清晰的语义梯度。 */
+.tc-day-cell.training{background:#ffe0b8;border-color:#c96a00}
+.tc-day-cell.resting{background:#c9eef0;border-color:#1f7b85}
+.tc-day-cell.matchday{background:var(--comic-red);border-color:var(--ink)}
+.tc-dc-label{font-size:10px;font-weight:900;letter-spacing:.5px;color:var(--ink-2);line-height:1}
+.tc-day-cell.matchday .tc-dc-label{color:#fff}
+.tc-day-cell.matchday{animation:tcMatchPulse .5s cubic-bezier(.2,1.5,.4,1) both}
+
+/* 教练评价（训练过场收尾）：一句话点评，按训练量表扬或敦促。
+   不给数字、不提体能 —— 教练说话不用报表。 */
+.tc-coach{display:flex;gap:10px;align-items:flex-start;margin-top:12px;padding:11px 14px;
+  background:#fff;border:2.5px solid var(--ink);border-radius:14px;
+  box-shadow:var(--hard-sh-sm);opacity:0;transform:translateY(8px);
+  transition:opacity .3s,transform .3s}
+.tc-coach.on{opacity:1;transform:translateY(0)}
+.tc-coach-avatar{width:34px;height:34px;border-radius:50%;border:2.5px solid var(--ink);
+  background:var(--sun);display:flex;align-items:center;justify-content:center;
+  font-size:17px;flex-shrink:0;line-height:1}
+.tc-coach-body{flex:1;min-width:0}
+.tc-coach-name{font-size:9.5px;font-weight:900;letter-spacing:1px;color:var(--muted);
+  display:block;margin-bottom:2px}
+.tc-coach-say{font-size:13px;font-weight:800;color:var(--ink);line-height:1.45}
+.tc-coach.praise .tc-coach-avatar{background:#c8f7d4}
+.tc-coach.push .tc-coach-avatar{background:#ffd9a8}
+.tc-coach.neutral .tc-coach-avatar{background:#e6e6ef}
+@keyframes tcMatchPulse{0%{transform:scale(.7) rotate(-6deg)}60%{transform:scale(1.12) rotate(2deg)}100%{transform:scale(1) rotate(0)}}
+/* 成长摘要：一次性展示，不再逐条弹 */
+.tc-summary{opacity:0;transition:opacity .25s}
+.tc-summary.on{opacity:1}
+.tc-sum-row{display:flex;align-items:center;gap:10px;padding:9px 13px;border-radius:11px;
+  background:var(--sun);border:2.5px solid var(--pop-d);box-shadow:var(--hard-sh-sm);margin-bottom:8px}
+.tc-sum-row.fit{background:#fff;border-color:var(--ink)}
+.tc-sum-k{font-size:10px;font-weight:900;letter-spacing:.5px;color:var(--pop-d);min-width:36px}
+.tc-sum-row.fit .tc-sum-k{color:var(--ink-2)}
+.tc-sum-v{flex:1;font-size:13px;font-weight:800;color:var(--ink);line-height:1.35}
+.tc-sum-v b{color:var(--grass-d)}
 .tc-dot{width:8px;height:8px;border-radius:50%;background:#fff;
   border:2px solid #fff;animation:dotBounce .8s infinite}
 .tc-scan{position:absolute;left:0;right:0;height:0;top:0;z-index:2;pointer-events:none}
@@ -820,6 +967,21 @@ body{
 .rh-unit{font-size:14px;font-weight:900;color:rgba(27,27,47,.55)}
 @keyframes numPop{0%{transform:scale(.6);opacity:0}100%{transform:scale(1);opacity:1}}
 .report-line{text-align:center;font-size:12px;font-weight:800;color:var(--muted);margin-bottom:14px}
+/* 成长来源占比（v1135）：一条分段条，训练橙 / 比赛红，
+   与训练日历用同一套颜色语言，玩家不用重新学一遍图例。 */
+.report-src{margin:0 0 16px}
+.rs-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:5px}
+.rs-head span{font-size:10px;font-weight:900;letter-spacing:2px;color:var(--ink)}
+.rs-head b{font-size:11px;font-weight:900;color:var(--muted)}
+.rs-bar{display:flex;height:26px;border:2.5px solid var(--ink);border-radius:13px;
+  overflow:hidden;background:#fff;box-shadow:2px 2px 0 var(--ink)}
+.rs-seg{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;
+  transition:flex .5s cubic-bezier(.3,1,.4,1)}
+.rs-seg span{font-size:9.5px;font-weight:900;letter-spacing:.5px;white-space:nowrap}
+.rs-seg b{font-size:11.5px;font-weight:900;white-space:nowrap}
+.rs-train{background:#ffe0b8;color:#8a4500}
+.rs-match{background:var(--comic-red);color:#fff}
+.rs-seg+.rs-seg{border-left:2.5px solid var(--ink)}
 .report-sub{font-size:11px;font-weight:900;letter-spacing:2px;color:var(--ink);margin:0 0 8px;
   display:flex;align-items:center;gap:6px}
 .report-sub::after{content:'';flex:1;height:2px;background:rgba(27,27,47,.15)}
