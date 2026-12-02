@@ -2,9 +2,9 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=202612020940">
+<link rel="stylesheet" href="assets/style.css?v=202612021742">
 </head>
 <body>
 
@@ -185,12 +185,13 @@
   <!-- 底部比赛操作条 -->
   <div id="bottombar">
     <button id="btn-continue" class="btn continue">继续</button>
+    <button id="btn-sim-season" class="btn dark">模拟赛季</button>
     <button id="btn-career" class="btn dark">生涯</button>
   </div>
 </section>
 
 <!-- ===== 属性面板 ===== -->
-<div class="overlay" id="ov-attr">
+<div class="overlay" role="dialog" aria-modal="true" id="ov-attr">
   <div class="panel">
     <div class="panel-head"><span>属性</span><button class="panel-close" data-close="ov-attr">×</button></div>
     <div class="panel-body">
@@ -212,7 +213,7 @@
 </div>
 
 <!-- ===== 训练面板 ===== -->
-<div class="overlay" id="ov-train">
+<div class="overlay" role="dialog" aria-modal="true" id="ov-train">
   <div class="panel">
     <div class="panel-head"><span>训练安排</span><button class="panel-close" data-close="ov-train">×</button></div>
     <div class="panel-body">
@@ -231,7 +232,7 @@
 </div>
 
 <!-- ===== 月度成长报告 ===== -->
-<div class="overlay" id="ov-report">
+<div class="overlay" role="dialog" aria-modal="true" id="ov-report">
   <div class="panel report-panel">
     <div class="panel-head"><span id="rp-title">本月成长</span></div>
     <div class="panel-body report-body">
@@ -251,29 +252,16 @@
       </div>
       <div class="report-sub">属性成长</div>
       <div class="report-grid" id="rp-growth"></div>
-      <div class="report-empty" id="rp-empty" style="display:none">这个月属性没有突破，继续积累。</div>
+      <div class="report-empty" id="rp-empty" style="display:none">属性没有突破，继续积累。</div>
       <button id="rp-ok" class="btn primary" style="margin-top:14px">知道了</button>
     </div>
   </div>
 </div>
 
-<!-- ===== 教练沟通层（每个周期开始前） ===== -->
-<div class="overlay" id="coach-layer">
+<!-- ===== 主教练谈话层（1202.7：定位纯表现驱动，变动时弹出） ===== -->
+<div class="overlay" role="dialog" aria-modal="true" id="demote-layer">
   <div class="panel coach-panel">
-    <div class="panel-head"><span id="coach-title">教练沟通</span></div>
-    <div class="panel-body">
-      <div class="coach-say" id="coach-say">—</div>
-      <div class="coach-role-list" id="coach-roles"></div>
-      <div class="coach-note" id="coach-note">—</div>
-      <button id="coach-confirm" class="btn primary" style="background:var(--grass);color:#fff;width:100%">确认定位</button>
-    </div>
-  </div>
-</div>
-
-<!-- ===== 主教练训话层（核心球员降级时） ===== -->
-<div class="overlay" id="demote-layer">
-  <div class="panel coach-panel">
-    <div class="panel-head"><span>主教练训话</span></div>
+    <div class="panel-head"><span>主教练谈话</span></div>
     <div class="panel-body">
       <div class="coach-say" id="demote-say">—</div>
       <div class="coach-note" id="demote-note">—</div>
@@ -282,8 +270,52 @@
   </div>
 </div>
 
+<!-- ===== 模拟赛季 · 预制目标 ===== -->
+<div class="overlay" role="dialog" aria-modal="true" id="sim-season-layer">
+  <div class="panel">
+    <div class="panel-head"><span>模拟赛季 · 预制目标</span><button class="panel-close" data-close="sim-season-layer">×</button></div>
+    <div class="panel-body">
+      <p class="muted" id="ss-range">—</p>
+      <div class="ss-group">
+        <h4>训练方向</h4>
+        <div class="ss-opts" data-ss="line">
+          <button class="ss-btn" data-v="avg">平均三线</button>
+          <button class="ss-btn" data-v="tech">偏重技术</button>
+          <button class="ss-btn" data-v="mind">偏重精神</button>
+          <button class="ss-btn" data-v="body">偏重身体</button>
+        </div>
+        <p class="ss-note">平均 = 逐周轮换三条线；偏重 = 整季只练该线（均衡性质）。</p>
+      </div>
+      <div class="ss-group">
+        <h4>体能分配</h4>
+        <div class="ss-opts" data-ss="fit">
+          <button class="ss-btn" data-v="full">全力 · 练 6 天</button>
+          <button class="ss-btn" data-v="balance">平衡 · 练 4 天</button>
+          <button class="ss-btn" data-v="rest">养生 · 练 2 天</button>
+        </div>
+        <p class="ss-note">天数决定成长速度；同时保证比赛开场体能不低于 60% / 80%（体能不足时自动再减天数）。</p>
+      </div>
+      <div class="ss-group">
+        <h4>半场偏好 <span class="muted">（仅核心球员生效）</span></h4>
+        <div class="ss-opts" data-ss="half">
+          <button class="ss-btn" data-v="normal">保持现状</button>
+          <button class="ss-btn" data-v="tempo">加快节奏</button>
+          <button class="ss-btn" data-v="cautious">保持耐心</button>
+          <button class="ss-btn" data-v="adaptive">看比分</button>
+        </div>
+        <p class="ss-note">看比分 = 落后压上 / 领先收着 / 平局维持。</p>
+      </div>
+      <div class="ss-foot">
+        <button id="ss-cancel" class="btn">返回</button>
+        <button id="ss-start" class="btn primary" style="background:var(--grass);color:#fff">开始模拟</button>
+      </div>
+      <p class="ss-note">模拟只接管周循环；定位随表现自动升降，月报不弹窗，赛季成绩单与转会仍由你决定。</p>
+    </div>
+  </div>
+</div>
+
 <!-- ===== 通用确认弹层 ===== -->
-<div class="overlay" id="confirm-layer">
+<div class="overlay" role="dialog" aria-modal="true" id="confirm-layer">
   <div class="panel confirm-panel">
     <div class="cf-icon">!</div>
     <div class="confirm-text" id="confirm-text">确认？</div>
@@ -313,7 +345,7 @@
 </div>
 
 <!-- ===== 数据面板（v1201.9：积分榜移出、个人影响并入） ===== -->
-<div class="overlay" id="ov-data">
+<div class="overlay" role="dialog" aria-modal="true" id="ov-data">
   <div class="panel">
     <div class="panel-head"><span>数据 · 本赛季</span><button class="panel-close" data-close="ov-data">×</button></div>
     <div class="panel-body">
@@ -343,7 +375,7 @@
 </div>
 
 <!-- ===== 个人影响（从数据面板的小砖点进来） ===== -->
-<div class="overlay" id="ov-impact">
+<div class="overlay" role="dialog" aria-modal="true" id="ov-impact">
   <div class="panel">
     <div class="panel-head"><span>个人影响</span><button class="panel-close" data-close="ov-impact">×</button></div>
     <div class="panel-body">
@@ -382,7 +414,7 @@
 </div>
 
 <!-- ===== 赛程面板（v1201.12：只讲这一场 —— 双方近况 + 名次，不再有积分榜） ===== -->
-<div class="overlay" id="ov-fixture">
+<div class="overlay" role="dialog" aria-modal="true" id="ov-fixture">
   <div class="panel">
     <div class="panel-head"><span>赛程</span><button class="panel-close" data-close="ov-fixture">×</button></div>
     <div class="panel-body">
@@ -397,7 +429,7 @@
 </div>
 
 <!-- ===== 积分榜面板（v1201.12：只讲榜 —— 不再有下一场 / 联赛轮次摘要） ===== -->
-<div class="overlay" id="ov-league">
+<div class="overlay" role="dialog" aria-modal="true" id="ov-league">
   <div class="panel">
     <div class="panel-head"><span id="lg-title">积分榜</span><button class="panel-close" data-close="ov-league">×</button></div>
     <div class="panel-body">
@@ -420,7 +452,7 @@
 </div>
 
 <!-- ===== 生涯面板 ===== -->
-<div class="overlay" id="ov-career">
+<div class="overlay" role="dialog" aria-modal="true" id="ov-career">
   <div class="panel">
     <div class="panel-head"><span>生涯</span><button class="panel-close" data-close="ov-career">×</button></div>
     <div class="panel-body">
@@ -438,7 +470,7 @@
 </div>
 
 <!-- ===== 成就面板 ===== -->
-<div class="overlay" id="ov-achv">
+<div class="overlay" role="dialog" aria-modal="true" id="ov-achv">
   <div class="panel">
     <div class="panel-head"><span>成就殿堂</span><button class="panel-close" data-close="ov-achv">×</button></div>
     <div class="panel-body">
@@ -452,7 +484,7 @@
 </div>
 
 <!-- ===== 现状面板 ===== -->
-<div class="overlay" id="ov-status">
+<div class="overlay" role="dialog" aria-modal="true" id="ov-status">
   <div class="panel">
     <div class="panel-head"><span>现状</span><button class="panel-close" data-close="ov-status">×</button></div>
     <div class="panel-body">
@@ -466,27 +498,27 @@
 </div>
 
 <!-- ===== 赛季成绩单 ===== -->
-<div class="overlay" id="report-layer">
+<div class="overlay" role="dialog" aria-modal="true" id="report-layer">
   <div class="report-card">
     <div class="rp-head">
       <span class="rp-kicker">SEASON REPORT</span>
-      <h2 id="rp-title">赛季成绩单</h2>
-      <span id="rp-sub">—</span>
+      <h2 id="sr-title">赛季成绩单</h2>
+      <span id="sr-sub">—</span>
     </div>
-    <div class="rp-rows" id="rp-rows"></div>
+    <div class="rp-rows" id="sr-rows"></div>
     <div class="rp-grade-wrap">
       <span class="rp-grade-label">本赛季评级</span>
-      <div id="rp-grade" class="rp-grade">—</div>
-      <div id="rp-grade-note" class="rp-grade-note"></div>
+      <div id="sr-grade" class="rp-grade">—</div>
+      <div id="sr-grade-note" class="rp-grade-note"></div>
     </div>
     <div class="rp-foot">
-      <button id="rp-confirm" class="btn primary" style="background:var(--grass);color:#fff">确认 · 开启新赛季</button>
+      <button id="sr-confirm" class="btn primary" style="background:var(--grass);color:#fff">确认 · 开启新赛季</button>
     </div>
   </div>
 </div>
 
 <!-- ===== 比赛实况层 ===== -->
-<div class="overlay" id="match-layer">
+<div class="overlay" role="dialog" aria-modal="true" id="match-layer">
   <div class="panel match-panel">
     <div class="panel-head" id="match-title">比赛</div>
     <div id="match-hud">
@@ -504,12 +536,10 @@
         <button class="cam-btn" data-cam="key">关键</button>
       </div>
       <button id="btn-match-close" class="btn primary" style="background:var(--grass);color:#fff">继续</button>
-      <button id="btn-again" class="btn" onclick="location.reload()">再踢一辈子</button>
+      <button id="btn-again" class="btn">再踢一辈子</button>
     </div>
   </div>
 </div>
-
-<!-- ===== 转会层 ===== -->
 
 <!-- ===== 休赛期 ===== -->
 <section id="offseason" class="screen">
@@ -532,12 +562,6 @@
         <div class="t-sub" id="os-offers-sub">—</div>
         <div class="t-foot">查看全部报价 ›</div>
       </button>
-      <button class="tile t-attr" id="os-loans">
-        <div class="t-head"><span class="t-name">租借意愿</span></div>
-        <div class="t-main" id="os-loans-count">0</div>
-        <div class="t-sub" id="os-loans-sub">—</div>
-        <div class="t-foot">查看租借请求 ›</div>
-      </button>
       <button class="tile t-career" id="os-retire">
         <div class="t-head"><span class="t-name">退役</span></div>
         <div class="t-main small" id="os-retire-main">—</div>
@@ -552,7 +576,7 @@
 </section>
 
 <!-- ===== 休赛期推进动画 ===== -->
-<div class="overlay" id="os-cine">
+<div class="overlay" role="dialog" aria-modal="true" id="os-cine">
   <div class="panel os-cine-panel">
     <div class="panel-body">
       <div class="osc-title" id="osc-title">休赛期</div>
@@ -563,7 +587,7 @@
 </div>
 
 <!-- ===== 认识三条线（弹窗） ===== -->
-<div class="overlay" id="ov-lines">
+<div class="overlay" role="dialog" aria-modal="true" id="ov-lines">
   <div class="panel lines-panel">
     <div class="panel-head"><span>了解属性</span></div>
     <div class="panel-body">
@@ -577,7 +601,7 @@
 </div>
 
 <!-- ===== 属性颜色说明（创建确认页弹窗） ===== -->
-<div class="overlay" id="ov-attr-legend">
+<div class="overlay" role="dialog" aria-modal="true" id="ov-attr-legend">
   <div class="panel lines-panel">
     <div class="panel-head"><span>属性颜色说明</span></div>
     <div class="panel-body">
@@ -592,7 +616,7 @@
 </div>
 
 <!-- ===== 赛季开始 · 处境介绍 ===== -->
-<div class="overlay" id="ov-intro">
+<div class="overlay" role="dialog" aria-modal="true" id="ov-intro">
   <div class="panel intro-panel">
     <div class="panel-body intro-body">
       <div class="it-kicker" id="it-kicker">第 1 赛季</div>
@@ -613,14 +637,14 @@
 </div>
 
 <!-- ===== 当前合同 ===== -->
-<div class="overlay" id="ov-contract">
+<div class="overlay" role="dialog" aria-modal="true" id="ov-contract">
   <div class="panel">
     <div class="panel-head"><span>当前合同</span><button class="panel-close" data-close="ov-contract">×</button></div>
     <div class="panel-body" id="contract-body"></div>
   </div>
 </div>
 
-<div class="overlay" id="offer-layer">
+<div class="overlay" role="dialog" aria-modal="true" id="offer-layer">
   <div class="panel">
     <div class="panel-head">报价与邀请</div>
     <div class="panel-body" id="offers-box"></div>
@@ -628,7 +652,7 @@
 </div>
 
 <!-- ===== 存档槽 ===== -->
-<div class="overlay" id="slot-layer">
+<div class="overlay" role="dialog" aria-modal="true" id="slot-layer">
   <div class="panel">
     <div class="panel-head"><span id="slot-title">存档</span><button class="panel-close" data-close="slot-layer">×</button></div>
     <div class="panel-body">
@@ -642,10 +666,10 @@
 
 
 <!-- 依赖顺序：配置数据 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=202612020940"></script>
-<script src="js/data.js?v=202612020940"></script>
-<script src="js/league.js?v=202612020940"></script>
-<script src="js/engine.js?v=202612020940"></script>
-<script src="js/ui.js?v=202612020940"></script>
+<script src="js/leagues.js?v=202612021742"></script>
+<script src="js/data.js?v=202612021742"></script>
+<script src="js/league.js?v=202612021742"></script>
+<script src="js/engine.js?v=202612021742"></script>
+<script src="js/ui.js?v=202612021742"></script>
 </body>
 </html>

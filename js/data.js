@@ -199,14 +199,13 @@ function roleWeights(pos, roleId){
 /* ---------- 定位球任务（开档可选，替代原「定位球属性」） ----------
    · taker 主罚手：角球/任意球/点球都归你，直接打门或传给队友（随机），吃 射门+传球+技术+决断
    · target 抢点者：有人主罚时你冲禁区，吃 弹跳+头球+无球跑动
-   · none 不参与：定位球时间站外场，不产生事件 */
+   1202.6：「不参与」选项已移除 —— 定位球时间站外场毫无存在感，
+   每个球员都必须在这两种任务里选一个。 */
 const SETPIECE_TASKS=[
   {id:'taker',  name:'主罚手', tag:'出球',
    desc:'角球、任意球、点球<b>都归你主罚</b>：射门好可以直接打门，传球好可以送进禁区——每个定位球在<b>打门与传球</b>之间随机选择。质量看射门、传球、技术、决断。'},
   {id:'target', name:'抢点者', tag:'轰炸',
-   desc:'定位球开进禁区时<b>你去抢点</b>。质量看弹跳、头球、无球跑动——高中锋和铁闸中卫的最佳刷分途径。'},
-  {id:'none',   name:'不参与', tag:'旁观',
-   desc:'定位球时间<b>站在禁区外</b>，不产生事件也不背防守责任。'}
+   desc:'定位球开进禁区时<b>你去抢点</b>。质量看弹跳、头球、无球跑动——高中锋和铁闸中卫的最佳刷分途径。'}
 ];
 
 /* ---------- 旧属性重定向（存档迁移用） ----------
@@ -220,10 +219,10 @@ const ATTR_MIGRATE={
 /* 每个位置的核心属性（高龄衰减优先保护，也是「强化训练」的默认目标） */
 const POS_CORE_ATTR={前锋:'finishing',边锋:'dribbling',中场:'passing',后卫:'tackling',边后卫:'tackling'};
 
-/* ---------- 联赛（3 级，CA 虚量 300 标尺） ----------
+/* ---------- 联赛（五级 × 20 队，CA 虚量 300 标尺） ----------
    CA = Σ(attr/20 × 权重) × 300 → 全 10 = 150，全 13 = 195，全 16 = 240。
-   中位：中乙 130（约全 8.7）/ 中甲 165（约全 11）/ 中超 200（约全 13.3）。
-   sd=25：±1sd 覆盖 58%~42% 分位，星级换算见引擎 caPercentile。 */
+   各级均值/标准差见下方 LEAGUE_QUALITY（与 leagues.js 的 LEAGUE_TIERS 一致）。
+   星级换算见引擎 caPercentile。 */
 /* 联赛与球队来自 js/leagues.js（五级 × 20 队，CA 驱动） */
 const CLUB_TIERS=LEAGUE_TIERS.map(t=>({
   name:t.name, tier:t.id,
@@ -261,14 +260,16 @@ const ATTR_NORM={
 const FIRST_NAMES=['小','阿','李','王','张','刘','陈','杨','赵','黄','周','吴','徐','孙','马','朱','林','郭','何','高'];
 const GIVEN_NAMES=['磊','强','军','伟','勇','杰','峰','涛','斌','超','辉','鹏','宇','晨','阳','风','龙','翔','轩','泽','俊','凯','浩','子墨','天翼','明轩','博文','思远','志豪','嘉禾'];
 
-/* ---------- 位置选择（英文缩写在文件头 POS_SHORT） ---------- */
+/* ---------- 位置选择（英文缩写在文件头 POS_SHORT） ----------
+   1202.6 身份重做：右侧说明只写「所在级别 + 球员定位」的身份描写，
+   不再讲窗口/租借等机制。租借逻辑已整体移除，失意青训不再带母队。 */
 const ORIGIN_OPTIONS=[
-  {id:'youth', name:'青训球员', tag:'租借', tier:4,
-   desc:'18 岁，第 2 级球队青训，首季<b>租借到第 4 级</b>打主力。有母队平台，也有 5 年窗口。'},
+  {id:'youth', name:'失意青训', tag:'青训', tier:3,
+   desc:'20 岁，英格兰足球甲级联赛（第 3 级别）球队的<b>常规先发</b>。曾被豪门青训放弃，如今在低级别联赛重新证明自己。'},
   {id:'genius', name:'天才球员', tag:'潜力', tier:5,
-   desc:'16 岁，第 5 级弱旅的<b>常规先发</b>，3.5★。起点最低，但 8 年窗口——打出来就被挖走。'},
-  {id:'hometown', name:'家乡球员', tag:'即战', tier:3,
-   desc:'20 岁，第 3 级下游球队的<b>常规先发</b>。现在就能用，但只剩 3 年成长窗口。'}
+   desc:'17 岁，英格兰全国联赛（第 5 级别）球队的<b>常规先发</b>。天赋出众的少年，从最低级别联赛起步。'},
+  {id:'hometown', name:'临门一脚', tag:'即战', tier:2,
+   desc:'24 岁，英格兰足球冠军联赛（第 2 级别）中游球队的<b>常规先发</b>。射术已成，即插即用的成熟得分手。'}
 ];
 
 /* ---------- 角色创建：个人特点（让某条线起点更高） ---------- */
@@ -383,12 +384,9 @@ const TRAIN_WEAK_LINE_EFF=0.72;
    · body 高的球员踢得更久 → 关键点更多（这才是身体线的真实价值）
    · tech 高的球员处理球成功率更高（见 eventSuccessProb）
    · mind 高的球员更容易拿到关键处理机会（见 bigChance） */
-const MATCH_MINUTE_PER_STAMINA=5.2;   /* 每点耐力 ≈ 多踢多少分钟（封顶 90） */
-
 /* ---------- 体能（总量制） ----------
    · 容量 = FIT_CAP_PER_STAMINA × 耐力（耐力 10 → 100 点）
-   · 满场消耗 = 联赛固定点数（与耐力无关）：中乙 35 / 中甲 50 / 中超 65
-     → 基准耐力（中乙7 / 中甲10 / 中超13）打满正好剩 50%
+   · 满场消耗 = 联赛固定点数（与耐力无关）：英超 65 / 英冠 50 / 英甲~全国联赛 35
    · 恢复按「容量的百分比」：休息日 11%/天，训练日基础 9%/天，
      再扣掉当日训练消耗（模块 cost% + 第 d 天额外 1.2%×d）
    · 3 练 3 休（默认）：9×3 − 1.2×6 + 11×3 = 52.8% ≈ 一场消耗 → 刚好回满
@@ -404,44 +402,6 @@ const FIT_KEY_SUB_PCT=20;                       /* 核心球员：跌破此值�
    不加这个栅栏的话先发球员会在 46~48 分钟（下半场第一个关键点）就被换下，
    下半场一个镜头都播不出来。真实比赛因体能换人普遍在 60 分钟后。 */
 const FIT_SUB_EARLIEST=60;
-
-/* ---------- 体能档位（每 20% 一档） ----------
-   v1135：体能不再对外报具体百分比，只报档位。
-   玩家不需要在「剩 63%」上做算术，只需要知道「现在是什么状态」。
-   五档对应真实教练的体感描述，边界严格按玩家指定的三点对齐：
-     · 完美必须正好覆盖 80~100
-     · 需要休息必须正好覆盖 0~20
-     · 40% 必须落在「疲惫」——因为换人线就在 40%，
-       不能让玩家看到「合格」却已经被换下场
-   于是档位是 80~100 / 61~80 / 41~60 / 21~40 / 0~20。
-   换人线卡在「进入疲惫的那一刻」（40%），而不是等彻底没电。 */
-const FIT_TIERS=[
-  {key:'perfect', min:80, name:'完美',     cls:'fit-perfect',
-   hint:'状态极佳，敢冲敢抢'},
-  {key:'full',    min:61, name:'充足',     cls:'fit-full',
-   hint:'正常发挥，能踢满'},
-  {key:'ok',      min:41, name:'合格',     cls:'fit-ok',
-   hint:'有点沉，还能撑'},
-  {key:'tired',   min:21, name:'疲惫',     cls:'fit-tired',
-   hint:'明显掉速，该被换下了'},
-  {key:'empty',   min:0,  name:'需要休息', cls:'fit-empty',
-   hint:'再踢就要受伤了'}
-];
-/* 体能档位查询：传百分比（0~100），返回 {key,name,cls,hint,min,max,idx} */
-function fitTierOf(pct){
-  const p=clamp(Math.round(pct),0,100);
-  for(let i=0;i<FIT_TIERS.length;i++){
-    if(p>=FIT_TIERS[i].min){
-      const t=FIT_TIERS[i];
-      const max=i===0?100:FIT_TIERS[i-1].min-1;
-      return {key:t.key, name:t.name, cls:t.cls, hint:t.hint, min:t.min, max:max, idx:i};
-    }
-  }
-  const last=FIT_TIERS[FIT_TIERS.length-1];
-  return {key:last.key, name:last.name, cls:last.cls, hint:last.hint, min:0, max:19, idx:4};
-}
-/* 档位短标签：给空间紧张的地方（顶栏 / 训练卡片）用 */
-function fitTierName(pct){ return fitTierOf(pct).name; }
 
 /* ---------- 比赛通用成长 ----------
    v1132 重新设计：训练与比赛走两条独立的成长线。
@@ -592,25 +552,42 @@ const BG_EVENTS={
    一场 1.5 个背景进球时，大约再插 3 次「起脚没进」。 */
 const BG_MISS_RATIO=2;
 
-const SEASON_CYCLES=[8,10,20];                  /* 8 + 10 + 20 = 38 轮（20 队双循环） */
-
-/* ---------- 四档定位与出场规则 ----------
-   定位由「教练沟通」在周期开始时确定，玩家可在推荐档位上下调整。
-   全部确定性执行，不再掷骰：首发就首发，替补就固定时间上场。 */
+/* ---------- 三档定位与出场规则（1202.7：纯表现驱动） ----------
+   周期教练谈判已移除：定位由场上表现自动升降（engine.checkRoleChange），
+   连续 3 场 ≥7.0 升一档 / 连续 5 场 <6.0 降一档，变动后 3 轮冷却。
+   全部确定性执行，不再掷骰：首发就首发，替补就固定时间上场。
+   最低档是「有用一员」—— 职业球员不该整季坐穿板凳，
+   表现再差也有下半场替补登场的机会（旧 fringe 档已删）。 */
 const ROLE_PLAN={
   /* from   = 替补登场的分钟（首发为 0）
-     subAt  = 计划下场分钟（0 = 只要没触发换人条件就打满）
-     界面上给玩家看的「40' 替补 / 75' 首发」就是这两个数 */
+     subAt  = 计划下场基准分钟（0 = 只要没触发换人条件就打满）
+     常规先发的 subAt 只作开关：实际换人分钟由 appearancePlan 在 65~80 随机 */
   key:    {name:'核心球员', brief:'每场首发，体能见底才下场',
            start:true,  subByFit:FIT_KEY_SUB_PCT, subByRating:0, from:0,  subAt:0},
-  starter:{name:'常规先发', brief:'每场首发，75 分钟按计划换下',
+  starter:{name:'常规先发', brief:'每场首发，65~80 分钟按计划换下',
            start:true,  subByFit:FIT_LOW_SUB_PCT, subByRating:3, from:0,  subAt:75},
   squad:  {name:'有用一员', brief:'下半场第一个关键节点替补登场',
-           start:false, subByFit:0,               subByRating:2, from:45, subAt:0},
-  fringe: {name:'边缘球员', brief:'出场机会渺茫，通常坐满替补席',
-           start:false, subByFit:0,               subByRating:0, from:0,  subAt:0}
+           start:false, subByFit:0,               subByRating:2, from:45, subAt:0}
 };
-const ROLE_ORDER=['fringe','squad','starter','key'];
+const ROLE_ORDER=['squad','starter','key'];
+
+/* ---------- 球队档位（band）口径：全站唯一来源 ----------
+   band 的判定在 league.js leagueBandOf（直读运行时集团），
+   这里只放「文案」与「定位门槛修正」，engine/ui 一律引用，不再各自复制。 */
+const BAND_LABEL={title:'争冠', upper:'中上游', safe:'中游', releg:'保级'};
+/* 定位门槛修正：争冠队抬门槛、保级队降门槛（coachRecommend 与 offerRole 共用） */
+const BAND_ROLE_REQ={title:0.5, upper:0.25, safe:0, releg:-0.30};
+
+/* ---------- 赛季评级满额表：全站唯一来源 ----------
+   ui.js seasonGrade（成绩单 D~S 分级）与 engine.js isSGradeSeason（S 级判定）
+   共用此表。impact = 该位置顶级球员一季的合理三维贡献合计。 */
+const GRADE_TARGET={
+  前锋: {impact:26, tip:'球+助+射正',        detail:{goals:15, assists:6}},
+  边锋: {impact:24, tip:'球+助+关键传球',    detail:{goals:10, assists:10}},
+  中场: {impact:22, tip:'助+关键传球+对抗',  detail:{goals:6,  assists:10}},
+  边后卫:{impact:18, tip:'关键防守+传中助攻', detail:{goals:3,  assists:6}},
+  后卫: {impact:16, tip:'关键防守+定位球',   detail:{goals:4,  assists:2}}
+};
 
 /* ============================================================
    三、比赛关键事件（五位置版）

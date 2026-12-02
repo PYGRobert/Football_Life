@@ -180,10 +180,6 @@ const GROUP_TIERS = [
 const GROUP_BY_ID={};
 GROUP_TIERS.forEach(g=>{ GROUP_BY_ID[g.id]=g; });
 
-/* 集团内的 CA 扰动幅度：让同集团球队不是完全一样，
-   但又不足以改变「同一集团 = 同一档实力」的定位 */
-const GROUP_CA_JITTER=3;
-
 /* 取某级别联赛的集团划分：按 CA 从高到低排名分 4 段。
    返回长度 20 的数组，每项 = {group, atk, def, rank} */
 function leagueGroupPlan(tierId, overrideRanks){
@@ -213,13 +209,10 @@ function leagueStrength(tierId, overrideRanks, playerCA, playerIdx){
   const plan = leagueGroupPlan(tierId, overrideRanks);
   const T = TIER_BASE_STRENGTH[+tierId] || 1;
   /* 玩家队友的存在感：玩家越强，整支球队的攻防越强。
-     用「相对本联赛均值」的标准分计算（跨级别可比），再做软压缩。
-     v1134：上限提高（±2.5σ → ±5.0σ）。
-     旧上限在 CA 偏离均值 2.5σ（约 40 CA）就封顶，等于「你练到 CA 210
-     和 CA 230 对球队的贡献一样」。实测玩家在英甲第 4 名卡了 6 个赛季：
-     个人能力早已是升级区水平，球队却因为存在感封顶而始终差一口气。
-     现在放开到 5σ，让「一个人扛着一支队升级」真的成立，
-     同时用软压缩（开方）保证不会变成无敌舰队。 */
+     用「相对本联赛均值」的标准分计算（跨级别可比）：
+       rel = (playerCA − mean) / sd，clamp 到 ±4σ 后线性归一到 -1~+1。
+     ±4σ（英超约 ±64 CA）内贡献随能力线性增长，超出部分封顶，
+     保证「一个人扛着一支队升级」成立，又不会变成无敌舰队。 */
   let pres = 0;
   if(typeof playerCA==='number' && playerCA>0){
     const rel = (playerCA - t.mean) / t.sd;        /* 相对本联赛的标准分 */

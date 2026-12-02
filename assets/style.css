@@ -434,7 +434,7 @@ body{
   border-radius:50%;background:var(--comic-red-d);border:1.5px solid var(--ink)}
 .tile.t-fixture .fx-ha.away::before{background:#1e4fa8}
 /* 标题右边是轮次（第 N 轮）而不是「详情 ›」，字号更小、更淡 */
-.tile.t-fixture .t-more{font-size:9px;opacity:.72;letter-spacing:.5px}
+.tile.t-fixture .t-more{font-size:11px;opacity:.72;letter-spacing:.5px}
 
 /* 积分榜方格（v1201.11 新增，v1201.12 重划职责）
    ------------------------------------------------------------
@@ -632,40 +632,26 @@ body{
 .t5{background:#d6d9de;color:var(--ink)}
 
 /* ---- 训练 ---- */
-/* v1201.17：三条线的选中态只动「孔洞」（玩家原话：
-   「训练中的身体/技术/精神选中时，只要前面的孔洞从白色改为对应的颜色即可，
-     卡片不再改变颜色」）。
+/* v1202.4：发展方向选中态改回「整卡染成本线颜色」，并删掉标题前的小孔。
    ------------------------------------------------------------
-   v1201.16 给选中卡换淡底 + 深描边 + 深投影，三张卡各自变色后，
-   训练面板从「一排白卡」变成「三块色卡」，玩家嫌花、嫌卡片在跳。
-   现在卡片本体（白底 / 墨边 / 墨投影）选中前后完全一致，
-   唯一变化是标题前那颗 9px 孔洞：
-     未选中 = 白孔（空的，等你填）
-     选中   = 填上本线颜色（技术青 / 精神黄 / 身体绿）
-   和属性面板的「打孔」是同一套语言：孔是空的还是满的，一眼可辨。
-   尺寸也不再放大 —— 只变颜色，是玩家点名的唯一信号。 */
+   沿革：v1201.16 整卡换淡底被嫌花 → v1201.17 改成「只填 9px 小孔」
+   （卡片本体不动）→ 玩家现在明确要求「不要小孔，选中的方块变为
+   对应的颜色」。于是回到整卡染色，但用本线基色（技术青 / 精神黄 /
+   身体绿）而不是淡底 —— 选中块与属性页孔环、日历格子同一个颜色，
+   未选中仍是白卡。小孔（.cat-name::before）整个删除。
+   可读性：墨字压三个基色 7.23 / 10.72 / 7.90，全部过 AAA。 */
 .cat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
 .cat-btn{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:9px 10px;
   border:2.5px solid var(--ink);background:#fff;border-radius:12px;cursor:pointer;
   font-family:inherit;text-align:left;font-weight:700;box-shadow:var(--hard-sh-sm);
   transition:transform .1s,background .12s;position:relative}
-/* 兜底：没有 data-line 的（练习性质组）用黄底 —— 它们没有孔洞可填，
-   仍靠整卡换色表态；三条线的卡走下面的「只填孔」规则。 */
+/* 兜底：没有 data-line 的（练习性质组）用黄底 —— 它们没有线色可染，
+   仍靠整卡换色表态；三条线的卡走下面的「染本线基色」规则。 */
 .cat-btn.active{background:var(--sun);transform:rotate(-1deg)}
-/* 标题前的孔洞：白底 + 墨圈，空心状态 */
-.cat-btn[data-line="tech"] .cat-name::before,
-.cat-btn[data-line="mind"] .cat-name::before,
-.cat-btn[data-line="body"] .cat-name::before{
-  content:'';display:inline-block;width:9px;height:9px;margin-right:5px;
-  border-radius:50%;border:1.5px solid var(--ink);vertical-align:-1px;
-  background:#fff;box-sizing:border-box;
-  transition:background .12s}
-/* 选中：只把孔洞填成本线颜色，卡片本体一毫不动。
-   特异性 (0,3,0) 压过 .cat-btn.active 的黄底 (0,2,0)，
-   transform 不在此处声明 —— 沿用 .active 的轻微倾斜作为非色彩信号，
+/* 选中：整卡染成本线基色。特异性 (0,3,0) 压过 .cat-btn.active 的黄底
+   (0,2,0)；transform 沿用 .active 的轻微倾斜作为非色彩信号，
    按下位移仍由 .cat-btn:active 接管。 */
-.cat-btn[data-line].active{background:#fff}
-.cat-btn[data-line].active .cat-name::before{background:var(--ln)}
+.cat-btn[data-line].active{background:var(--ln)}
 .cat-btn:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--ink)}
 #train-lines .cat-btn,#train-natures .cat-btn{grid-column:span 1}
 .cat-name{font-size:13px;font-weight:800;color:var(--ink)}
@@ -675,7 +661,7 @@ body{
   line-height:1.2;transition:transform .1s}
 .int-btn.active{background:var(--ink);color:#fff;transform:translate(2px,2px);
   box-shadow:1px 1px 0 rgba(0,0,0,.2)}
-.int-btn .im{display:block;font-size:9px;font-weight:600;opacity:.7;margin-top:2px}
+.int-btn .im{display:block;font-size:11px;font-weight:600;opacity:.7;margin-top:2px}
 #day-row{gap:4px}
 #day-row .int-btn{padding:7px 0;font-size:12px}
 .train-preview{background:var(--bg);border:2.5px solid var(--ink);border-radius:12px;
@@ -749,21 +735,23 @@ body{
    换字号时不会因阴影不占位而错位。 */
 .lg-dot{width:14px;height:14px;border-radius:50%;box-sizing:border-box;
   background:#fff;border:2.5px solid var(--ink);display:inline-block;flex:0 0 auto}
-/* 打孔环 = 基色 + 1px 墨色外描边。
+/* 打孔环 = 基色 + 1px 墨色外描边 + 一圈本线浅色外晕。
    ------------------------------------------------------------
    基色直接当环（而不是压深一档）是为了"统一"：属性页的环、
    训练面板的孔洞、日历的格子必须是同一个颜色，不能一个是亮青、
    一个是深青。但纯亮环压在白卡上没有边界 —— 尤其是黄（1.57:1），
    会读成"没上色"。所以借一圈 1px 的极淡墨边把形状框住：
-   颜色仍然是本线基色，边界由墨线提供，这也是漫画描边的做法。 */
+   颜色仍然是本线基色，边界由墨线提供，这也是漫画描边的做法。
+
+   v1202.4：外晕（0 0 0 4px --ln-bg）从「吃饭线专属」改为三线共有。
+   旧版只有 dom-line 才加外晕，前锋的技术/精神有、身体没有，
+   玩家读成「身体缺了一圈光」。现在三条线外观一致，都有外晕。 */
 .attr-group[data-line] .lg-dot{border-color:var(--ln);
-  box-shadow:0 0 0 1px rgba(27,27,47,.38)}
-/* 吃饭线（dom-line）：孔环加粗到 3px + 一圈本线浅色的外晕，
-   让「这条线是你的饭碗」只在这一枚点上体现，卡片本身不变色。
+  box-shadow:0 0 0 1px rgba(27,27,47,.38),0 0 0 4px var(--ln-bg)}
+/* 吃饭线（dom-line）：只把孔环加粗到 3px，外晕三线都有（见上）。
    v1136 删掉了「吃重 %」「效率 %」两枚标签（连 HTML 一起），
    dom-line 只剩这一个纯视觉用途。 */
-.attr-group.dom-line .lg-dot{border-width:3px;
-  box-shadow:0 0 0 1px rgba(27,27,47,.38),0 0 0 4px var(--ln-bg)}
+.attr-group.dom-line .lg-dot{border-width:3px}
 .attr-group h4 .lg-avg{margin-left:auto;font-size:10px;letter-spacing:.5px;color:var(--muted);font-weight:800}
 /* 属性列表：两列，行高压到 3.5px —— 4 行属性约 4×22px ≈ 88px，
    三张卡连标题各 112px 左右，三条线 336px + 摘要两行 ≈ 92px，一屏放得下。 */
@@ -1067,7 +1055,10 @@ body{
 .panel-head{background:var(--pop);color:var(--ink);padding:13px 18px;font-weight:900;font-size:15px;
   display:flex;justify-content:space-between;align-items:center;border-bottom:3px solid var(--ink)}
 .panel-close{background:#fff;border:2px solid var(--ink);color:var(--ink);width:28px;height:28px;
-  border-radius:9px;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;font-weight:900}
+  border-radius:9px;font-size:14px;cursor:pointer;font-family:inherit;line-height:1;font-weight:900;
+  position:relative}
+/* 触控命中区扩到 44px（视觉尺寸不变）：伪元素外扩 8px */
+.panel-close::after{content:'';position:absolute;inset:-8px}
 .panel-body{padding:16px 18px;overflow-y:auto;flex:1;background:var(--paper)}
 .panel-body h3{font-size:14px;color:var(--grass-d);margin:14px 0 8px;font-weight:900}
 .panel-body h3:first-child{margin-top:0}
@@ -1097,7 +1088,7 @@ body{
 #match-hud.hud-hidden{max-height:0;padding-top:0;padding-bottom:0;border-bottom-width:0}
 .mh-block{flex:1;text-align:center;min-width:0}
 .mh-block b{display:block;font-size:19px;font-weight:900;line-height:1.1}
-.mh-block span{display:block;font-size:9px;color:rgba(255,255,255,.55);margin-top:2px;font-weight:700;
+.mh-block span{display:block;font-size:11px;color:rgba(255,255,255,.55);margin-top:2px;font-weight:700;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mh-center b{font-size:23px;color:var(--sun);letter-spacing:2px}
 .mh-center span{max-width:170px;margin-left:auto;margin-right:auto}
@@ -1368,7 +1359,7 @@ body{
 .final-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:10px 0}
 .fg-item{background:var(--bg);border:2px solid var(--ink);border-radius:11px;padding:8px 2px}
 .fg-item b{display:block;font-size:18px;color:var(--grass-d);line-height:1.1;font-weight:900}
-.fg-item span{font-size:9px;color:var(--muted);font-weight:700}
+.fg-item span{font-size:11px;color:var(--muted);font-weight:700}
 .fg-item.hot{background:var(--sun)}
 .fg-item.hot b{color:var(--ink)}
 .final-note{font-size:10px;color:var(--muted);margin-top:8px;font-weight:600}
@@ -1383,7 +1374,7 @@ body{
   .final-grid{margin:8px 0}
   .fg-item{padding:6px 2px}
   .fg-item b{font-size:16px}
-  .final-extra{font-size:9px;padding:5px;line-height:1.45}
+  .final-extra{font-size:11px;padding:5px;line-height:1.45}
   .km-minute{font-size:36px}
 }
 
@@ -1554,7 +1545,8 @@ body{
 
 /* 底部主操作条 */
 #bottombar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);width:100%;max-width:480px;
-  background:#fff;border-top:3px solid var(--ink);padding:10px 14px;display:flex;gap:8px;z-index:30}
+  background:#fff;border-top:3px solid var(--ink);padding:10px 14px;display:flex;gap:8px;z-index:30;
+  padding-bottom:calc(10px + env(safe-area-inset-bottom,0px))}
 #bottombar .btn{flex:1;font-size:14px;padding:12px 0}
 
 /* ---------- 训练面板：方向 / 性质 分组 ---------- */
@@ -1564,27 +1556,13 @@ body{
 #train-natures{grid-template-columns:1fr 1fr 1fr}
 .cat-sub{font-size:10px;color:var(--ink-2);line-height:1.2}
 
-/* ---------- 教练沟通 ---------- */
+/* ---------- 主教练谈话（1202.7：定位变动事件，复用原训话层） ---------- */
 .coach-panel{max-width:420px}
 .coach-say{font-size:13px;line-height:1.7;background:var(--bg);border:2px solid var(--ink);
   border-radius:10px;padding:10px 12px;margin-bottom:10px;box-shadow:3px 3px 0 var(--ink)}
 .coach-say b{color:var(--grass-d)}
 .coach-say .muted{font-size:11px;color:var(--ink-2)}
-.coach-role-list{display:flex;flex-direction:column;gap:8px;margin-bottom:10px}
-.coach-role{display:flex;flex-direction:column;align-items:flex-start;gap:2px;
-  padding:9px 12px;border:2px solid var(--ink);border-radius:10px;background:#fff;
-  box-shadow:3px 3px 0 var(--ink);cursor:pointer;text-align:left;transition:transform .06s}
-.coach-role .cr-name{font-size:14px;font-weight:900;color:var(--ink)}
-.coach-role .cr-note{font-size:11px;color:var(--ink-2)}
-.coach-role.recommended{border-color:var(--grass);box-shadow:3px 3px 0 var(--grass-d)}
-.coach-role.picked{background:var(--sun);transform:translate(1px,1px);box-shadow:2px 2px 0 var(--ink)}
-.coach-role.locked{opacity:.45;cursor:not-allowed}
 .coach-note{font-size:11px;color:var(--ink-2);margin-bottom:10px}
-
-.coach-role .cr-tag{font-style:normal;font-size:10px;font-weight:900;margin-left:6px;
-  padding:1px 5px;border-radius:4px;background:var(--bg);color:var(--ink-2);vertical-align:2px}
-.coach-role.recommended .cr-tag{background:var(--grass);color:#fff}
-.coach-role.locked .cr-tag{background:#e5e7eb;color:var(--muted)}
 
 /* ---------- 训练：子项选择 ---------- */
 .pick-row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:8px}
@@ -1917,7 +1895,7 @@ body{
 .lg-result.me{background:var(--pop-bg);border-radius:6px}
 
 /* 综合格里的绝对档位小字 */
-.ca-tier{display:block;font-style:normal;font-size:9px;font-weight:800;
+.ca-tier{display:block;font-style:normal;font-size:11px;font-weight:800;
   color:var(--muted);letter-spacing:.5px;margin-top:1px}
 
 /* ---------- 休赛期 ---------- */
@@ -1937,6 +1915,7 @@ body{
    反而比白卡更跳，和"离队/报价"这种重大节点也更配。 */
 #os-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:480px;
   display:flex;gap:10px;padding:12px 14px;background:rgba(10,20,30,.9);
+  padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));
   -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:3px solid var(--ink)}
 #os-bar .btn{flex:1;background:var(--comic-red);color:#fff;font-size:17px;letter-spacing:2px;
   box-shadow:4px 4px 0 rgba(0,0,0,.45);border-color:#000}
@@ -1959,17 +1938,36 @@ body{
   animation:newsPop .45s cubic-bezier(.2,1.6,.4,1) both}
 @keyframes newsPop{0%{opacity:0;transform:scale(.86)}100%{opacity:1;transform:scale(1)}}
 
-/* 转会新闻卡：官方 / 主教练 / 球迷 / 球员四段口吻 */
-.osc-news{text-align:left}
-.on-kicker{font-size:9px;font-weight:900;letter-spacing:3px;color:rgba(27,27,47,.55);margin-bottom:3px}
-.on-title{font-size:15px;font-weight:900;line-height:1.3;margin-bottom:2px}
-.on-sub{font-size:10.5px;font-weight:700;color:rgba(27,27,47,.6);margin-bottom:8px}
-.on-body{display:flex;flex-direction:column;gap:6px}
-.on-line{font-size:11.5px;line-height:1.55;font-weight:600;color:var(--ink);
-  padding-left:8px;border-left:2px solid rgba(27,27,47,.25)}
-.on-line b{display:block;font-size:9.5px;font-weight:900;letter-spacing:1px;
-  color:rgba(27,27,47,.6);margin-bottom:1px}
-.on-line span{display:block}
+/* 转会新闻卡（1202.5 重设计）：报纸号外风。
+   旧版是一整块黄底 + 四行小字，玩家反馈「不美观」。
+   新版：红横幅刊头（号外）→ 大标题 → 信息胶囊（级别/定位/周薪）→
+   四段引语，每段左侧一条身份色条（官方=墨 / 教练=青 / 球迷=黄 / 本人=绿），
+   纸白卡底 + 硬阴影，与全站美漫骨架一致。 */
+.osc-news{text-align:left;background:var(--paper);padding:0;overflow:hidden}
+.nc-banner{display:flex;align-items:center;gap:8px;background:var(--comic-red);
+  border-bottom:2.5px solid var(--ink);padding:7px 12px}
+.nc-flash{font-size:10px;font-weight:900;letter-spacing:2px;color:var(--comic-red);
+  background:#fff;border:1.5px solid var(--ink);border-radius:4px;padding:1px 6px;
+  box-shadow:1.5px 1.5px 0 var(--ink)}
+.nc-kicker{font-size:11px;font-weight:900;letter-spacing:3px;color:#fff}
+.nc-title{font-size:16.5px;font-weight:900;line-height:1.35;color:var(--ink);
+  padding:10px 12px 4px}
+.nc-meta{display:flex;flex-wrap:wrap;gap:5px;padding:0 12px 9px;
+  border-bottom:1.5px dashed rgba(27,27,47,.2)}
+.nc-chip{font-size:10px;font-weight:800;color:var(--ink);background:var(--bg);
+  border:1.5px solid var(--ink);border-radius:999px;padding:2px 8px}
+.nc-quotes{display:flex;flex-direction:column;gap:7px;padding:10px 12px 12px}
+.nc-quote{border-left:3px solid var(--ink);padding:1px 0 1px 9px}
+.nc-quote .nc-who{display:block;font-size:9.5px;font-weight:900;letter-spacing:1.5px;
+  color:var(--muted);margin-bottom:1px}
+.nc-quote p{margin:0;font-size:12px;line-height:1.55;font-weight:700;color:var(--ink)}
+.nc-quote.official{border-left-color:var(--ink)}
+.nc-quote.coach{border-left-color:var(--cyan-d)}
+.nc-quote.coach .nc-who{color:var(--cyan-d)}
+.nc-quote.fans{border-left-color:var(--pop-d)}
+.nc-quote.fans .nc-who{color:var(--pop-d)}
+.nc-quote.self{border-left-color:var(--grass-d)}
+.nc-quote.self .nc-who{color:var(--grass-d)}
 
 /* ---------- 向导：三条线教学 ---------- */
 .wiz-split{display:flex;gap:10px;align-items:stretch}
@@ -2047,3 +2045,30 @@ body{
 .hl-swatch.key{background:var(--grass-bg);border:2px solid var(--grass)}
 .hl-swatch.strong{background:var(--sun);border:2px solid #d4a800}
 .hl-row b{flex-shrink:0;font-size:12px}
+
+/* ============================================================
+   可访问性（审查修复批）
+   ------------------------------------------------------------
+   · 键盘焦点可见：此前全站 0 处 :focus 样式，Tab 导航完全不可见。
+     用强调黄描边 + 墨色外圈，压在白底/色底上都醒目，不改动布局。
+   · 只在键盘导航时显示（:focus-visible），鼠标/触摸点击不出现描边。
+   ============================================================ */
+:focus{outline:none}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px;box-shadow:0 0 0 5px var(--ink)}
+button:focus-visible,.tile:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+input:focus-visible{outline:3px solid var(--cyan);outline-offset:1px}
+
+/* ============================================================
+   模拟赛季 · 预制目标弹窗
+   ============================================================ */
+.ss-group{margin:14px 0}
+.ss-group h4{margin:0 0 8px;font-size:13px;letter-spacing:1px}
+.ss-opts{display:flex;flex-wrap:wrap;gap:8px}
+.ss-btn{flex:1 1 auto;min-width:calc(50% - 8px);border:2.5px solid var(--ink);border-radius:10px;
+  background:var(--bg);color:var(--ink);font-size:12.5px;font-weight:700;padding:10px 6px;
+  box-shadow:3px 3px 0 var(--ink);cursor:pointer}
+.ss-btn.active{background:var(--sun);box-shadow:0 0 0 3px var(--sun),3px 3px 0 var(--ink);transform:translateY(-1px)}
+.ss-btn:active{transform:translate(2px,2px);box-shadow:none}
+.ss-note{font-size:11px;color:var(--ink);opacity:.62;margin:6px 0 0;line-height:1.5}
+.ss-foot{display:flex;gap:10px;margin-top:16px}
+.ss-foot .btn{flex:1}

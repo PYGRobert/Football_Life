@@ -17,9 +17,11 @@ const LEAGUE_STYLE_ATK = {
   balanced: { control:1.00, press:1.00, direct:1.00, lowblock:1.00, balanced:1.00 }
 };
 
+/* 泊松采样走 engine.js 的种子随机流 rnd()（后加载，调用时已存在），
+   与比赛仿真共用同一条流，整季结果可复现。 */
 function leaguePoisson(l){
   const L=Math.exp(-l); let k=0,p=1;
-  do{ k++; p*=Math.random(); }while(p>L);
+  do{ k++; p*=rnd(); }while(p>L);
   return k-1;
 }
 
@@ -132,12 +134,20 @@ function leaguePos(L, teamIdx){
   return leagueSort(L.teams).findIndex(t=>t.idx===teamIdx)+1;
 }
 
-/* 档位（用于「球队定位」文案）：按 CA 在联赛里的排名分四档 */
+/* 档位（用于「球队定位」文案）：按球队在本联赛的集团归属分四档。
+   修复：旧版每次用裸 leagueStrength(tierId) 重算 CA 排名——既忽略赛季末
+   洗牌（groupRanks），也忽略玩家存在感加成，实测洗牌后 18/20 队标签错标。
+   现在优先直读运行时联赛表里该队的实际集团（createLeague 时已确定）；
+   没有运行时联赛（报价预览其他级别）时按该级别的集团划分取。
+   集团 → 档位映射：争冠→title / 欧战→upper / 中下游→safe / 保级→releg */
+const GROUP_TO_BAND={title:'title', europe:'upper', mid:'safe', releg:'releg'};
 function leagueBandOf(tierId, clubIdx){
-  const s=leagueStrength(tierId);
-  const rank=[...s].sort((a,b)=>b.strength-a.strength).findIndex(t=>t.name===s[clubIdx].name);
-  if(rank<4) return 'title';
-  if(rank<9) return 'upper';
-  if(rank<16) return 'safe';
-  return 'releg';
+  if(typeof G!=='undefined' && G && G.league && +G.league.tier===+tierId
+     && G.league.teams && G.league.teams[clubIdx]){
+    const g=G.league.teams[clubIdx].group;
+    if(GROUP_TO_BAND[g]) return GROUP_TO_BAND[g];
+  }
+  const plan=leagueGroupPlan(tierId);
+  const p=plan[clubIdx];
+  return (p && GROUP_TO_BAND[p.group]) || 'safe';
 }
