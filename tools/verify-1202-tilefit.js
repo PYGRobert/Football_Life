@@ -176,10 +176,11 @@ section('五、缓存号已更新（否则浏览器读旧 CSS）');
   const vs = [...html.matchAll(/\?v=(\d+)/g)].map(m => m[1]);
   check('index.html 里所有 ?v= 版本号一致',
     new Set(vs).size === 1, vs.join(' / '));
-  check('版本号为 202612020940（本次改动）',
-    vs[0] === '202612020940', vs[0]);
-  check('CSS 与 JS 都带上了新版本号',
-    /style\.css\?v=202612020940/.test(html) && /ui\.js\?v=202612020940/.test(html));
+  /* 版本号断言不再写死具体数字：每版都会升号，写死等于每版都要改测试。
+     这里只守住「格式合法 + 全站一致 + css/js 都带上同一个号」三件事。 */
+  check('版本号是 12 位时间戳', /^\d{12}$/.test(vs[0]), vs[0]);
+  check('CSS 与 JS 都带上了当前版本号',
+    new RegExp(`style\\.css\\?v=${vs[0]}`).test(html) && new RegExp(`ui\\.js\\?v=${vs[0]}`).test(html), vs[0]);
 }
 
 /* ============================================================ */

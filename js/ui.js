@@ -1072,10 +1072,10 @@ function renderOffseason(){
   $('#os-offers-count').textContent=buys.length;
   $('#os-offers-sub').textContent=buys.length?`来自 ${[...new Set(buys.map(o=>tierName(o.tier)))].join(' / ')}`:'暂时没人问价';
 
-  /* 退役 */
-  const canRetire=G.age>=30;
-  $('#os-retire-main').textContent=canRetire?'可以退役':'还不能退役';
-  $('#os-retire-sub').textContent=canRetire?`${G.age} 岁 · 已踢 ${G.careerStats.apps} 场`:`${G.age} 岁，30 岁后才考虑挂靴`;
+  /* 退役（v1202.9：取消 30 岁下限 —— 想什么时候挂靴都行，
+     强制退役由引擎在 36 岁后按概率接管，见 engine.js 赛季推进） */
+  $('#os-retire-main').textContent='可以退役';
+  $('#os-retire-sub').textContent=`${G.age} 岁 · 已踢 ${G.careerStats.apps} 场`;
 }
 
 function filterOffers(kinds){
@@ -1092,7 +1092,6 @@ function bindOffseason(){
   };
   const r=$('#os-retire');
   if(r) r.onclick=()=>{
-    if(G.age<30){ toast('30 岁之后才考虑退役'); return; }
     openConfirm('确定要结束职业生涯吗？',()=>{ closePanel('ov-contract'); retireFlow(); },{
       sub:`${G.name} · ${G.age} 岁 · 出场 ${G.careerStats.apps} 场`,
       warn:'退役后本存档的生涯将结束，只能回看荣誉墙。'
@@ -1670,17 +1669,21 @@ function renderFixturePanel(){
   renderFixtureDuel(fx);
 }
 
-/* 近 5 场小方块：从旧到新排（引擎 push 到尾部，form 本身就是旧→新，
+/* 近 5 场小方块：从旧到新、从左往右排（引擎 push 到尾部，form 本身就是旧→新，
    所以顺序画即可，最右边是最近一场）。
    W 绿 / D 白 / L 红，与结果框的进球/失球语义一致（绿好红坏）。
-   不足 5 场用空格补齐 —— 赛季初 form 只有 1~4 个，不补的话
-   小方块会随轮次变宽变窄，面板看起来在跳。 */
+   不足 5 场时右侧留空格 —— 赛季初 form 只有 1~4 个，不补的话
+   小方块会随轮次变宽变窄，面板看起来在跳。
+   时间方向：第 1 场在最左，之后往右长满；满 5 场后每场左移一格（v1202.9.2）。 */
 function formDotsHtml(team){
   const f=(team&&Array.isArray(team.form))?team.form:[];
   let out='';
   for(let k=0;k<5;k++){
-    const i=k-(5-f.length);                /* 右对齐：最近的贴右边 */
-    const v=i>=0?f[i]:null;
+    /* v1202.9.2：左对齐。form 是 旧→新，第 k 格就画第 k 场：
+       第 1 场落在最左边，之后逐场往右长；满 5 场后 shift() 顶掉最旧的一场，
+       整条自然左移一格。旧版做了右对齐（`k-(5-f.length)`），
+       首场反而贴在最右边、后续向左补，读起来是「从右往左长」，方向反了。 */
+    const v=k<f.length?f[k]:null;
     out+=v? `<i class="${v==='W'?'w':v==='D'?'d':'l'}">${v}</i>`
            : '<i class="none">·</i>';
   }
@@ -2108,7 +2111,12 @@ function attrClass(v){
   return 'lv-elite';
 }
 
-/* ---------- 现状面板：定位/预期时间/教练态度/球队定位/球迷态度 ---------- */
+/* ---------- 现状面板：定位/预期时间/教练态度/球队预期/球迷态度 ---------- */
+/* 观察期：本赛季前 5 轮不做判断 —— 教练与球迷同一把尺子。
+   原因：球迷态度原来直接拿实时排名和档位基准比，首轮 0 分也照样开骂，
+   开局一场没踢就「低于预期」；教练则是看近 5 场评分。
+   现在两者共用同一个 5 场窗口，赛季初统一回「还在观察 / 还在观望」。 */
+const STATUS_OBSERVE_GAMES=5;
 function renderStatusPanel(){
   if(!G) return;
   const plan=appearancePlan(G);
@@ -2120,20 +2128,29 @@ function renderStatusPanel(){
   const rEl=$('#st-recent');
   rEl.textContent=recentAvg==null?'—':recentAvg.toFixed(1);
   rEl.style.color=recentAvg==null?'':recentAvg>=7?'var(--grass-d)':recentAvg<5.9?'var(--comic-red-d)':'var(--pop-d)';
+  /* 球队已踢场次（决定是否过了观察期）。没有联赛数据的旧档退回个人出场数。 */
+  const meTeam=(G.league&&Array.isArray(G.league.teams))
+    ? G.league.teams.find(t=>t.idx===G.league.clubIdx) : null;
+  const teamPlayed=meTeam?(meTeam.pl||0):(G.seasonStats.apps||0);
+  const observing=teamPlayed<STATUS_OBSERVE_GAMES;
   /* 教练态度：只留一句态度本身，不再复述定位 */
   let coach;
-  if(recentAvg==null) coach='还在观察你';
+  if(recentAvg==null||observing) coach='还在观察你';
   else if(recentAvg>=7.5) coach='位置稳固';
   else if(recentAvg>=6.8) coach='信任持续';
   else if(recentAvg>=6.2) coach='需要更稳定';
   else if(recentAvg>=5.6) coach='竞争加剧';
   else coach='可能失去位置';
   $('#st-coach').innerHTML=coach;
-  /* 球迷态度：一句话精简版 */
-  const bandDef=TEAM_BANDS.find(b=>b.id===bandOf(G.clubTier,G.clubIdx));
+  /* 球队预期：只报名次，档位名在「球队目标」和球迷态度里已经有了 */
+  const bandDef=TEAM_BANDS.find(b=>b.id===bandOf(G.clubTier,G.clubIdx))||TEAM_BANDS[2];
+  const exEl=$('#st-team-expect');
+  if(exEl) exEl.textContent=`第 ${bandDef.basePos} 名`;
+  /* 球迷态度：一句话精简版（观察期内不下结论） */
   const perf=bandDef.basePos-currentStanding(G);   /* 正 = 比预期好 */
   let fans;
-  if(perf>=2) fans='远超预期，气氛火热';
+  if(observing) fans='还在观望';
+  else if(perf>=2) fans='远超预期，气氛火热';
   else if(perf>=0.5) fans='成绩令人满意';
   else if(perf>-0.5) fans='成绩符合预期';
   else if(perf>-2) fans='低于预期，出现嘘声';
