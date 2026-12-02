@@ -2414,8 +2414,11 @@ function advanceSeason(){
     G_.attr[k]=clamp(G_.attr[k]-decay,1,20); G_.xp[k]=0;
     if(rnd()<0.45 && core){ G_.attr[core]=clamp(G_.attr[core]-1,1,20); G_.xp[core]=0; }
   }
-  if(G_.age>=32){
-    const rp = G_.age>=38?0.95 : G_.age>=36?0.7 : G_.age>=34?0.4 : 0.18;
+  /* 强制退役（v1202.9）：门槛从 32 岁放宽到 36 岁。
+     36~37 岁每季 50%，38 岁 80%，39 岁起 95% —— 想多踢两年可以，
+     但不会无限踢下去。主动退役不设年龄下限（UI 层已放开）。 */
+  if(G_.age>=36){
+    const rp = G_.age>=39?0.95 : G_.age>=38?0.8 : 0.5;
     if(rnd()<rp){ retire(G_); return {retired:true, summary:seasonSummary}; }
   }
   G_.contractYears--;
