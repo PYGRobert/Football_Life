@@ -7,8 +7,19 @@
    ============================================================ */
 'use strict';
 
-/* ---------- 随机工具 ---------- */
-function rnd(){ return Math.random(); }
+/* ---------- 随机工具（种子 RNG · mulberry32） ----------
+   全部随机数走同一条可复现的流：G.seed 是开档种子（只读展示），
+   G.rngState 是流状态，随存档保存/恢复 —— 同一份存档读档后
+   继续游戏，结果与不读档完全一致（P2：可复现、可回归测试）。
+   G 不存在（开档前的预览等）时退回 Math.random，不影响向导。 */
+function rnd(){
+  if(typeof G==='undefined'||!G) return Math.random();
+  if(typeof G.rngState!=='number') G.rngState=(G.seed>>>0)||1;
+  let t=(G.rngState=(G.rngState+0x6D2B79F5)>>>0);
+  t=Math.imul(t^(t>>>15),t|1);
+  t^=t+Math.imul(t^(t>>>7),t|61);
+  return ((t^(t>>>14))>>>0)/4294967296;
+}
 function ri(a,b){ return Math.floor(rnd()*(b-a+1))+a; }
 function pick(arr){ return arr[ri(0,arr.length-1)]; }
 function clamp(v,a,b){ return Math.max(a,Math.min(b,v)); }
@@ -47,11 +58,6 @@ function fitPctOf(G_, v){
   return clamp(Math.round((typeof v==='number'?v:g.fitness)/max*100),0,100);
 }
 /* 满场 90 分钟的消耗点数（与耐力无关，只与联赛级别有关） */
-function matchCostPct(tier){
-  const t=tier||(G?G.clubTier:3);
-  const cap=G?fitMax(G):100;
-  return (FIT_MATCH_COST_PT[t]||FIT_MATCH_COST_PT[3])/cap*100;
-}
 function matchCostPt(tier){
   const t=tier||(G?G.clubTier:3);
   return FIT_MATCH_COST_PT[t]||FIT_MATCH_COST_PT[3];
@@ -90,7 +96,7 @@ function learnMul(G_){
 /* ============================================================
    联赛评级（CA 虚量 300 体系）
    · CA = Σ(attr/20 × 位置权重) × 300，全 20 属性才 300（永远到不了）
-   · 联赛 CA 中位：中乙 130 / 中甲 165 / 中超 200，sd=25
+   · 联赛 CA 均值见 LEAGUE_QUALITY（英超 205 / 英冠 180 / 英甲 155 / 英乙 132 / 全国联赛 112）
    · 星级 = CA 在本联赛的百分位：50% = 3★，每 10% 分位 = 半星
    ============================================================ */
 function normCdf(z){
@@ -113,9 +119,6 @@ function leagueMean(k,tier){
 function leagueSD(tier){ return leagueQuality(tier).sd/15; }
 function leagueCAMean(tier){ return leagueQuality(tier).mean*seasonMeanMul(); }
 
-function attrPercentile(k,value,tier){
-  return normCdf((value-leagueMean(k,tier))/leagueSD(tier));
-}
 /* v1134：星级映射的参数经过逆向校准，最终定为 spread=30 / ratio=0.96。
 
    关键约束不是「谁的尺子好看」，而是下面这三条必须同时成立：
@@ -144,7 +147,6 @@ function caPercentile(ca,tier){
 function starsFromPct(p){
   return clamp(Math.round((3+(p-0.5)*5)*2)/2,0.5,5);
 }
-function attrStars(k,value,tier){ return starsFromPct(attrPercentile(k,value,tier)); }
 function caStars(v,tier){ return starsFromPct(caPercentile(v,tier)); }
 function starsText(v){
   const n=Math.round(v*2)/2;
@@ -179,21 +181,14 @@ function currentStanding(G_){
   if(h&&h.length) return h[h.length-1].standing;
   return 10;
 }
-/* 球队档位名 */
-function teamBandName(G_){
-  const band=TIER_BAND_MAP[G_.clubTier][G_.clubIdx];
-  return TEAM_BANDS.find(b=>b.id===band).name;
-}
-
 /* ============================================================
    球队档位与角色体系
    每级别 20 队按 CA 在本联赛的排名分 4 档：
    争冠集团(4) / 中上游(5) / 保级无忧(7) / 力争保级(4)
-   角色四档（教练沟通确定）→ 决定出场计划：
+   角色三档（教练沟通确定，1202.6：边缘球员已移除）→ 决定出场计划：
    · 核心球员：队内核心，几乎每场首发
    · 常规先发：稳定 11 人之一
    · 有用一员：替补深度，固定时间登场
-   · 边缘球员：通常坐满替补席
    ============================================================ */
 /* 档位定义：name = 档位名；basePos = 该档在 20 队里的预期排名（球迷预期用）
    具体分档由 CA 在本联赛的排名决定：前 4 / 5~8 / 9~15 / 16~19 */
@@ -203,188 +198,114 @@ const TEAM_BANDS=[
   {id:'safe',    name:'保级无忧', basePos:12, spread:2},
   {id:'releg',   name:'力争保级', basePos:18, spread:2.5}
 ];
-/* 档位不再写死：按该队 CA 在本联赛的排名分四档（20 队版） */
+/* 档位不再写死：直读运行时联赛的集团归属（league.js leagueBandOf，
+   含赛季末洗牌与玩家存在感加成）。旧的 TIER_BAND_MAP 双层 Proxy 已删除。 */
 function bandOf(tier, idx){ return leagueBandOf(tier, idx); }
-/* 兼容旧代码的取值方式：TIER_BAND_MAP[tier][idx] → bandOf(tier, idx) */
-const TIER_BAND_MAP=new Proxy({}, {
-  get(_, tier){ return new Proxy({}, { get(__, idx){ return bandOf(+tier, +idx); } }); }
-});
 /* ============================================================
-   教练沟通与定位（四档，确定性出场）
+   定位（三档，纯表现驱动，1202.7）
    ------------------------------------------------------------
-   赛季分三个周期（8 + 10 + 16 轮）。每个周期开始前触发一次「教练沟通」：
-   · 教练按你的 CA（相对本联赛与本队档位）给出推荐定位
-   · 申请核心球员需要硬门槛：上一周期均分 ≥6.5；表现挣扎时只能接受推荐
-   · 核心球员连续 5 场低于 6.5 会被自动降回常规先发
-   · 定位决定首发/替补/换下规则，全部确定性执行，不再掷骰
+   周期教练谈判已移除：定位不再靠「申请」，完全由场上表现决定：
+   · 连续 3 场评分 ≥7.0 → 升一档（有用一员→常规先发→核心球员）
+   · 连续 5 场评分 <6.0 → 降一档
+   · 每次变动后 3 轮冷却，防止反复横跳
+   · 变动时生成「主教练谈话」事件（G.roleTalk），UI 弹出并记入生涯日志
+   起始定位：开档三身份=常规先发；转会=报价承诺的定位；
+   留队/续约/跨赛季=保留现有定位（你没换队，地位不重置）。
+   首季同样参与自动升降（低级别刷出高分本来就该有奖励）。
    ============================================================ */
-function currentCycleIndex(round){
-  const r=(typeof round==='number')?round:viewRound;
-  let acc=0;
-  for(let i=0;i<SEASON_CYCLES.length;i++){
-    acc+=SEASON_CYCLES[i];
-    if(r<acc) return i;
-  }
-  return SEASON_CYCLES.length-1;
-}
-function cycleStartRound(i){
-  let acc=0;
-  for(let k=0;k<i;k++) acc+=SEASON_CYCLES[k];
-  return acc;
-}
-function cycleName(i){ return ['赛季初期','赛季中期','赛季末期'][i]||'赛季末期'; }
+const ROLE_UP_STREAK=3, ROLE_UP_MIN=7.0;      /* 升级：连续 3 场 ≥7.0 */
+const ROLE_DOWN_STREAK=5, ROLE_DOWN_MAX=6.0;  /* 降级：连续 5 场 <6.0 */
+const ROLE_CHANGE_COOLDOWN=3;                 /* 变动后 3 轮内不再变动 */
 
-/* 教练的推荐定位：以「本联赛星级」为口径，再按球队强弱抬降半档
-   v1134：门槛整体上调（与 offerRole 同口径），让「刚到队」先拿轮换位。
-   ≥4.2★ 核心球员 / ≥3.5★ 常规先发 / ≥2.2★ 有用一员 / 否则边缘球员
-   设计意图：3★ 是「联赛平均水平」，平均水平的球员在队里本就该是替补轮换，
-   靠表现（周期均分 6.5+ 可申请上一档）挣到主力位置 —— 这就是「沉淀期」。 */
-/* 假设球员在某支球队时的定位（用于「归队/转会」的承诺文案） */
-function roleAtClub(g, tier, idx){
-  const saveT=g.clubTier, saveI=g.clubIdx;
-  g.clubTier=tier; g.clubIdx=idx;
-  const r=coachRecommend(g);
-  g.clubTier=saveT; g.clubIdx=saveI;
-  return r;
-}
-
-/* 本周期场均评分的唯一取数口径。
-   v1201.3：原先 coachRecommend 用 perfAvgOf 兜底、coachOptions 用 0 兜底，
-   两处不一致 —— 会出现「推荐是核心球员、但那个选项被锁成灰色」的自相矛盾界面。
-   现在统一：有本周期评分就取本周期，没有就退回生涯近期均分。 */
-function cycleAvgOf(g_){
-  const g=g_||G;
-  const rr=Array.isArray(g.cycleRatings)?g.cycleRatings:[];
-  return rr.length?rr.reduce((a,b)=>a+b,0)/rr.length:perfAvgOf(g);
-}
-/* 核心球员的门槛（申请 / 保位共用一个数） */
-const KEY_ROLE_MIN_AVG=6.5;
-
+/* 能力口径的起始定位：只用于开档与旧档非法值兜底，
+   不再参与周期推荐（谈判层已移除）。≥4.2★ 核心 / ≥3.5★ 先发 / 否则有用一员。 */
 function coachRecommend(G_){
   const g=G_||G;
   const st=caStars(calcCA(g),g.clubTier);
-  const band=TIER_BAND_MAP[g.clubTier][g.clubIdx];
-  const bandReq={title:0.5, upper:0.25, safe:0, releg:-0.25}[band]||0;
-  const s=st-bandReq;
-  let roleId;
-  if(s>=4.2) roleId='key';
-  else if(s>=3.5) roleId='starter';
-  else if(s>=2.2) roleId='squad';
-  else roleId='fringe';
-
-  /* v1201.3：保住已经拿到手的定位 —— 这是「沉淀」的另一半。
-     旧实现每次刷新只按「当前星级」重算，于是玩家靠表现挣到核心球员之后，
-     下一周期教练的推荐又退回常规先发（星级没变，推荐就不变）。
-     玩家的感受是「我明明已经是核心、场均也达标，教练怎么还让我打常规先发」——
-     推荐位和现实身份打架。
-     现在的规则分两段：
-       · 已经是核心球员，且周期均分 ≥6.5（与申请门槛同口径）
-         → 推荐就维持核心球员，不再往回掉
-       · 已经是核心球员但表现未达标 → 允许回落到能力对应的档位
-         （「连续 5 场低于 6.5 自动降级」是另一条独立通道，这里只管推荐口）
-     转会/换队时由调用方置 g.coachRoleStale=true，强制按能力重算。 */
-  if(g.roleId==='key' && !g.coachRoleStale && roleId!=='key'
-     && cycleAvgOf(g)>=KEY_ROLE_MIN_AVG){
-    roleId='key';
-  }
-
-  /* 首季承诺：出身的设定就是开档定位，不被能力算法覆盖
-     · 家乡 / 青训：常规先发（能力刚好够用，所以是「即战力」）
-     · 天才：常规先发（升定位走表现门槛——周期均分 6.5+ 可申请核心球员，
-       这比「开局就是核心」更有成长感） */
-  if(g.season<=1){
-    if(g.origin==='genius') return 'starter';
-    if(g.origin==='hometown'||g.origin==='youth') return 'starter';
-    if(roleId==='key') roleId='starter';
-    if(roleId==='fringe') roleId='squad';
-  }
-  return roleId;
+  const band=bandOf(g.clubTier,g.clubIdx);
+  const s=st-(BAND_ROLE_REQ[band]||0);
+  if(s>=4.2) return 'key';
+  if(s>=3.5) return 'starter';
+  return 'squad';
 }
-/* 玩家可争取的上限：只看近期表现，不再看精神属性。
-   周期均分 ≥6.5 → 可以申请核心球员；表现差（<6.0）则连保底上调都收紧 */
-function coachPatience(G_){
-  const g=G_||G;
-  const ratings=Array.isArray(g.cycleRatings)?g.cycleRatings:[];
-  if(!ratings.length) return perfAvgOf(g)>=6.9?1:0;
-  const avg=ratings.reduce((a,b)=>a+b,0)/ratings.length;
-  if(avg>=KEY_ROLE_MIN_AVG) return 2;  /* 周期均分 6.5+：最多可申请到核心球员 */
-  if(avg>=6.0) return 1;               /* 表现尚可：可上调一档 */
-  return 0;                            /* 表现挣扎：只推荐档位 */
-}
-/* 可选定位列表：推荐档位 + 表现允许的上调空间。
-   特别规则：常规先发 → 核心球员 需要本周期均分 ≥6.5（hard gate） */
-function coachOptions(G_){
-  const g=G_||G;
-  const rec=coachRecommend(g);
-  const ri=ROLE_ORDER.indexOf(rec);
-  const up=1+coachPatience(g);
-  /* v1201.3：与 coachRecommend 统一取数口径（原先这里用 0 兜底，
-     coachRecommend 用 perfAvgOf 兜底 → 会出现「推荐核心球员但选项被锁」）。
-     keyOk 用一个布尔量而不是散落的数字比较，保证推荐与锁定永远不打架：
-     只要推荐位是核心球员，核心球员选项就必须可选。 */
-  const cycleAvg=cycleAvgOf(g);
-  const keyOk=(rec==='key')||(cycleAvg>=KEY_ROLE_MIN_AVG);
-  const out=[];
-  for(let i=0;i<ROLE_ORDER.length;i++){
-    const id=ROLE_ORDER[i];
-    /* 锁定条件：超出表现允许范围；或目标是核心球员而均分不足 6.5 */
-    let locked=i>ri+up;
-    if(id==='key' && !keyOk) locked=true;
-    /* tag 按情况给出真实理由 */
-    let tag;
-    if(id===rec) tag='教练建议';
-    else if(locked){
-      if(id==='key' && !keyOk) tag='需周期均分 6.5+';
-      else tag='表现未获认可';
-    }
-    else if(id==='key') tag=(g.roleId==='key')?'已是你目前的定位':'均分达标 · 可申请';
-    else tag=i>ri?'可申请':'可下调';
-    out.push({id, name:ROLE_PLAN[id].name, brief:ROLE_PLAN[id].brief,
-      recommended:id===rec, locked, tag});
-  }
-  return out;
-}
-/* 定位重算（赛季初 / 转会 / 周期开始）：默认回到教练推荐 */
+/* 定位重算：保留现有定位（留队/跨赛季不重置地位），非法值才按能力兜底 */
 function refreshRole(G_){
   const g=G_||G;
-  g.roleId=coachRecommend(g);
+  if(ROLE_ORDER.indexOf(g.roleId)<0) g.roleId=coachRecommend(g);
   return g.roleId;
+}
+/* 纯表现驱动的自动升降：每场结算后调用（applyWeekResult 内）。
+   返回 null 或 {from,to,dir}；变动写入 G.roleTalk 待 UI 弹出，
+   同时记入 eventsLog（生涯面板可回看）。升降不对称 + 冷却防震荡。 */
+function checkRoleChange(g){
+  if(!g || g.retired) return null;
+  const log=Array.isArray(g.lowStreakLog)?g.lowStreakLog:[];
+  if((g.roleChangeCd||0)>0) return null;
+  const i=ROLE_ORDER.indexOf(g.roleId);
+  if(i<0) return null;
+  let to=null, dir=null;
+  if(i<ROLE_ORDER.length-1 && log.length>=ROLE_UP_STREAK
+     && log.slice(-ROLE_UP_STREAK).every(r=>r>=ROLE_UP_MIN)){
+    to=ROLE_ORDER[i+1]; dir='up';
+  }else if(i>0 && log.length>=ROLE_DOWN_STREAK
+     && log.slice(-ROLE_DOWN_STREAK).every(r=>r<ROLE_DOWN_MAX)){
+    to=ROLE_ORDER[i-1]; dir='down';
+  }
+  if(!to) return null;
+  const from=g.roleId;
+  g.rolePrev=from; g.roleId=to;
+  g.roleChangeCd=ROLE_CHANGE_COOLDOWN;
+  g.lowStreakLog=[];
+  g.roleTalk={from,to,dir,round:viewRound,season:g.season};
+  if(!Array.isArray(g.eventsLog)) g.eventsLog=[];
+  g.eventsLog.push({type:'coach',season:g.season,round:viewRound,
+    text:dir==='up'
+      ?`连续 ${ROLE_UP_STREAK} 场评分 ${ROLE_UP_MIN}+，教练把你升为${ROLE_PLAN[to].name}。`
+      :`连续 ${ROLE_DOWN_STREAK} 场评分低于 ${ROLE_DOWN_MAX}，教练把你降为${ROLE_PLAN[to].name}。`});
+  return g.roleTalk;
+}
+/* 取走待弹出的谈话事件（取出即清，避免重复弹） */
+function takeRoleTalk(g){
+  const gg=g||G;
+  const t=gg&&gg.roleTalk;
+  if(gg) gg.roleTalk=null;
+  return t||null;
 }
 /* 出场计划：只由定位决定，确定性执行 */
 function appearancePlan(G_){
   const g=G_||G;
   const roleId=g.roleId||coachRecommend(g);
   const plan=ROLE_PLAN[roleId]||ROLE_PLAN.squad;
+  /* 常规先发的计划换人：65~80 分钟随机（每场掷一次）。
+     旧版固定 75' 且被「体能<65% 才执行」前置条件架空，实测平均 89.9 分钟。
+     现在到点必换（体能更差时仍可能提前被 fitCheck 换下）。 */
+  const subAt=plan.subAt?ri(65,80):0;
   return {
     role:plan.name, roleId,
     st:caStars(calcCA(g),g.clubTier),
     start:plan.start,
     from:plan.from,                       // 替补登场分钟（首发为 0）
-    subAt:plan.subAt||0,                  // 计划下场分钟（0=打满）
+    subAt,                                // 计划下场分钟（0=打满）
     subByFit:plan.subByFit,               // 体能跌破（%）换下，0=不因体能换
     subByRating:plan.subByRating,         // 连续 N 个关键点评分<6 换下，0=不因评分换
-    expectMinutes: plan.subAt?plan.subAt : (plan.start?90:(plan.from?90-plan.from:0))
+    expectMinutes: plan.subAt?'65~80' : (plan.start?90:(plan.from?90-plan.from:0))
   };
 }
 
-/* ---------- 新游戏（FM 式 0~200 CA 体系） ----------
-   CA = Σ(attr/20 × 位置权重) × 200（全 20 属性 → 200）
-   · 联赛均值：中乙 100 / 中甲 130 / 中超 150（sd 25）
-   · 出身初始 CA 区随机（按 FM 星级分位）：
-     家乡 中乙 2.5★(40%分位) → 88~100
-     青训 中甲 1.5★(20%分位) → 104~116
-     天才 中甲 1.0★(10%分位) → 96~108（偏科分布）
+/* ---------- 新游戏（CA 虚量 300 体系） ----------
+   CA = Σ(attr/20 × 位置权重) × 300（全 20 属性 → 300，实际天花板由 PA 决定）
+   · 联赛均值见 LEAGUE_QUALITY（五级英格兰联赛）
+   · 出身初始 CA 见 ORIGIN_CA（按联赛星级分位换算）：
+     临门一脚 英冠 3.5★ → 181~186 / 失意青训 英甲 3.5★ → 156~161 / 天才 全国联赛 4★ → 114~118
    · 属性 = CA 预算按权重分配：attr[k] = 20×CA份额/权重，允许短板 2~9
    · 特点领域属性保底 10~13（特点可辨，身份描述的一部分） */
-/* 出身 → 初始 CA 区间（CA 虚量 300 标尺，按联赛分位换算）
-   青训：中甲 2★（25% 分位）≈ 165 − 0.67×25 ≈ 148
-   天才：中甲 1.5★（16% 分位）≈ 165 − 1.0×25 ≈ 140（偏科，长板更高）
-   家乡：中乙 3★（50% 分位）≈ 130 */
-/* 起始 CA = 联赛均值 + z × 标准差（z 由目标星级换算：2.5★ → −0.25，4★ → +0.52） */
+/* 起始 CA = 联赛均值 + z × 标准差（z 由目标星级换算）。
+   1202.6：三个身份都以「常规先发」起步（≈3.5★，略高于联赛平均）：
+   临门一脚 英冠中游 / 失意青训 英甲 / 天才 全国联赛（天赋溢价）。 */
 const ORIGIN_CA={
-  hometown:{ca:[149,154], tier:3},   /* League One 2.5★（均值 155） */
-  youth:   {ca:[126,132], tier:4},   /* League Two 2.5★（均值 132，母队在第 2 级） */
-  genius:  {ca:[114,118], tier:5}    /* National League 4★（均值 112） */
+  hometown:{ca:[181,186], tier:2},   /* Championship 3.5★（均值 180） */
+  youth:   {ca:[156,161], tier:3},   /* League One 3.5★（均值 155） */
+  genius:  {ca:[114,118], tier:5}    /* National League 4★（均值 112，少年天赋溢价） */
 };
 /* 三条线的 CA 份额（合计 10）：决定「均衡」还是「有特点」 */
 const ORIGIN_RATIO={
@@ -521,7 +442,12 @@ function genAttrByCA(skel){
   return attr;
 }
 
-function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId){
+function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed){
+  /* 先建随机流：开档的所有随机（属性/球队/潜力）都从这条流里出，
+     同一个 seed 开档结果完全一致（回归测试与「重开同一档」靠它）。
+     不传 seed 时用时间戳，正常玩家每次开档仍然不同。 */
+  const s0=((typeof seed==='number'?seed:Date.now())>>>0)||1;
+  G={ seed:s0, rngState:s0 };
   const position=pos&&ATTRS_BY_POS[pos]?pos:pick(POSITIONS);
   const origin=ORIGIN_OPTIONS.find(o=>o.id===originId)||ORIGIN_OPTIONS[0];
   const attr={}, xp={};
@@ -532,19 +458,19 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId){
   const genAttr=genAttrByCA({position,origin:origin.id,trait:traitId||null,fieldRoleId:fieldRole?fieldRole.id:null});
   ATTRS_BY_POS[position].forEach(k=>{ attr[k]=genAttr[k]; });
 
-  /* 青训的母队只随机一次：parentClub 与 onLoan 必须是同一支球队 */
-  const youthParent=origin.id==='youth'?{tier:2, idx:ri(0,5)}:null;
+  /* 1202.6：租借逻辑整体移除，不再有「青训母队」设定 */
 
   G={
-    seed:Date.now(),
+    seed:G.seed, rngState:G.rngState,   /* 开档随机流（见函数头），随存档保存 */
     name: name||pick(FIRST_NAMES)+pick(GIVEN_NAMES),
     position,
     fieldRoleId:fieldRole?fieldRole.id:null,   /* 场上角色（开档选定、固定） */
-    spTask:(SETPIECE_TASKS.find(t=>t.id===spTaskId)||SETPIECE_TASKS[2]).id,  /* 定位球任务 */
+    spTask:(SETPIECE_TASKS.find(t=>t.id===spTaskId)||SETPIECE_TASKS[0]).id,  /* 定位球任务（1202.6：无「不参与」，默认主罚手） */
     duty:origin.name,               /* duty 字段改存出身名（兼容存档展示） */
     origin:origin.id,
     trait:traitId||null,
-    age:origin.id==='hometown'?20:origin.id==='genius'?16:18,
+    /* 1202.6 身份年龄：天才 17 / 失意青训 20 / 临门一脚 24 */
+    age:origin.id==='hometown'?24:origin.id==='genius'?17:20,
     season:1,
     attr, xp,
     attrVersion:5,
@@ -555,19 +481,22 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId){
     fitness:0,                       /* 开局在下面按容量置满 */
     seasonMeanMul:1,
     clubIdx: 0, clubTier:origin.tier, clubName:null,
-    /* 家乡：第 3 级下游球队（承诺首发才合理）
-       青训：母队在第 2 级，首季租借到第 4 级
-       天才：第 5 级弱旅，首季常规先发（升核心走表现门槛） */
-    ...(origin.id==='hometown'?{clubIdx:ri(12,19)}
-      :origin.id==='youth'?{clubIdx:ri(4,9)}
+    /* 1202.6 起点：临门一脚=英冠中游 / 失意青训=英甲 / 天才=全国联赛。
+       三个身份都是常规先发起步（1202.7：首季也参与自动升降）。 */
+    ...(origin.id==='hometown'?{clubIdx:ri(6,13)}
+      :origin.id==='youth'?{clubIdx:ri(4,15)}
       :{clubIdx:ri(10,19)}),
-    parentClub:youthParent,
-    /* 青训开局就在第 4 级打主力，注册权属于母队 */
-    onLoan:youthParent?{tier:youthParent.tier, idx:youthParent.idx}:null,
     contractYears:2,
     salary:25,
     marketValue:60,
     roleId:null, rolePrev:null,
+    /* 运行时字段显式初始化：旧版漏了这些，靠各处 ||[] 兜底。
+       其中 transferHistory 缺失会让「一人一城」成就（Array.isArray 判定）永不解锁 */
+    lowStreakLog:[], transferHistory:[],
+    roleChangeCd:0, roleTalk:null,
+    lastTransferNews:null,   /* 1202.5：本休赛期的转会/续约/租借新闻（无变动=null） */
+    camMode:'full',
+    simPlan:null,            /* 模拟赛季策略（null=未启用；弹窗确认后写入） */
     idleWeeks:0,    seasonStats:{apps:0,minutes:0,goals:0,assists:0,keyPasses:0,tackles:0,ratings:[],motm:0,impact:0,impactAtk:0,impactOrg:0,impactDef:0},
     careerStats:{apps:0,goals:0,assists:0,cleanSheets:0,motm:0,ratings:[],seasons:0},
     trophies:[],
@@ -583,6 +512,7 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId){
     trainPlan:null,        /* 已确认的训练安排（继续时执行） */
     planRound:-1,          /* 已确认到第几轮 */
     month:null,            /* 月度统计（每 4 轮结算一次） */
+    seasonLog:null,        /* 整季成长累计（赛季成长报告用，见 initSeasonLog） */
     pendingReport:null,    /* 待展示的月报 */
     saveSlot:null,
     league:null,
@@ -601,9 +531,9 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId){
      不是天花板低——给他留一条「少打比赛、多训练」的追分路线。 */
   const capBase=origin.id==='genius'?ri(18,20):ri(17,19);
   G.potential=clamp(capBase*15,Math.round(ca/15)*15+30,CA_CEIL);
-  G.roleId=coachRecommend(G);
-  G.coach=null;            /* 待处理的教练沟通（周期开始时生成） */
-  G.coachCycle=-1;         /* 已沟通到第几个周期 */
+  /* 开档定位：三个身份都是常规先发（1202.7：首季也参与自动升降，
+     低级别刷出连续高分就该升核心，不再硬锁一季）。 */
+  G.roleId='starter';
   /* 未成年球员的体能地板：16 岁耐力 4 会被 60 分钟就换下，
      等于「5★ 前锋一年只碰几次球」。这里给一个下限，
      保证少年天才至少能踢到 70 分钟，但依然弱于成年球员。 */
@@ -620,8 +550,8 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId){
   /* 建立本赛季联赛（20 队 × 38 轮），并初始化玩家所属球队 */
   G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G));
   if(G.league.teams[G.clubIdx]) G.league.teams[G.clubIdx].name=G.clubName;
-  G.roleId=coachRecommend(G);
   initMonth();
+  initSeasonLog();
   return G;
 }
 
@@ -666,10 +596,6 @@ function calcCA(G_){
   const w=weightsOf(g), a=g.attr;
   let s=0; for(const k in w) s+=(a[k]||0)/20*w[k];
   return Math.round(s*300);
-}
-/* 有效能力：体能不再折算发挥，这里只保留「同 CA 但结构不同」的对比用途 */
-function calcEffCA(){
-  return calcCA(G);
 }
 /* 单属性上限：由 PA 换算（PA = 上限属性值 × 15），普通上限 19。
    角色关键属性（权重前五）享受「突破通道」：专精训练可突破到 20，
@@ -781,6 +707,11 @@ function gainXP(k, amount, breakthrough, src){
   if(G.month && src){
     const bucket=src==='match'?'xpByMatch':'xpByTrain';
     G.month[bucket]=(G.month[bucket]||0)+amount;
+  }
+  /* 整季累计：与月报同一笔账，但整季不清零（赛季成长报告用） */
+  if(G.seasonLog && src){
+    const bucket=src==='match'?'xpByMatch':'xpByTrain';
+    G.seasonLog[bucket]=(G.seasonLog[bucket]||0)+amount;
   }
 
   if(G.attr[k]>=cap){ G.xp[k]=0; return []; }
@@ -992,6 +923,17 @@ function doTraining(lineId, natureId, days, picks){
 /* ---------- 赛程 ---------- */
 function tierName(t){ return CLUB_TIERS.find(c=>c.tier===t).name; }
 function clubName(tier,idx){ return CLUB_TIERS.find(c=>c.tier===tier).clubs[idx]; }
+/* 显示「我的球队」唯一入口：固定身份名 G.clubName 优先。
+   根因（1202.4 修复）：随队升降级后 clubIdx 会重新随机（升班马落 14~19、
+   降级队落 0~5），但球队身份名不变（韦尔德斯通升级后还是韦尔德斯通）。
+   主窗口若直接 clubName(tier,idx) 查静态池，拿到的是新级别里那个随机
+   索引对应的队（切尔滕纳姆），与积分榜（已覆盖为 clubName）对不上。
+   所有「我的队」展示一律走本函数；查对手/报价目标队仍用 clubName(tier,idx)。 */
+function myClubName(g){
+  const gg=g||G;
+  if(!gg) return '—';
+  return gg.clubName||clubName(gg.clubTier,gg.clubIdx);
+}
 
 /* 赛程直接取联赛日程：每轮对手与主客场都由赛程表决定（20 队 = 38 轮） */
 function genFixture(G_){
@@ -1064,23 +1006,23 @@ function conversionProb(keys_, weights){
 }
 
 /* ---------- 单场仿真 ----------
-   出场完全由定位决定（不再掷骰）：
-   · 核心球员：首发，只有体能跌破 30% 才被换下，评分再差也不换
-   · 常规先发：首发，体能跌破 50% 或连续 3 个关键点低于 6.0 换下
-   · 有用一员：第 46 分钟替补登场，连续 2 个关键点低于 6.0 换下
-   · 边缘球员：不登场
+   出场完全由定位决定（不再掷骰，见 data.js ROLE_PLAN）：
+   · 核心球员：首发，体能跌破 20% 才换下，评分再差也不换
+   · 常规先发：首发，65~80 分钟随机计划换下（到点必换）；
+     体能跌破 40% 或连续 3 个关键点低于 6.0 会提前换下
+   · 有用一员：下半场开始（45'）替补登场，连续 2 个关键点低于 6.0 换下
+   （1202.6：边缘球员已移除，三档定位都登场）
    每个关键点先判断「是否关键处理」（精神线决定比例）：
    关键处理走 big 事件池（进球/助攻/扑救），普通处理走 ordinary 池。 */
 function simMatch(G_, opp, isHome, tactic, h1Seed){
   /* 半场战术（只作用于下半场）：
-     · tempo    加快节奏：事件 +20%、成功率 ×0.90、体能消耗 +25%
-     · cautious 保持耐心：事件 −20%、成功率 ×1.10、体能消耗 −25%
+     · tempo    加快节奏：关键点 5→7、成功率 ×0.93、体能消耗 ×1.12
+     · cautious 保持耐心：关键点 5→3、成功率 ×1.10、体能消耗 ×0.86
+     （倍率统一在 data.js 的 TAC_NODES / TAC_SUCC_RATE / TAC_COST_RATE）
      h1Seed：续场种子——上半场已由战术版播放，切换后从半场状态直接续踢 */
   const tac=tactic==='tempo'?'tempo':tactic==='cautious'?'cautious':'normal';
-  /* 事件数量倍率（+20% / −20%）：作用于关键镜头率与事件池总量 */
-  const TAC_EV  = tac==='tempo'?1.20  : tac==='cautious'?0.80 : 1;
   /* 事件分布偏置：加快节奏偏进攻/策应，保持耐心偏防守/定位球
-     （两组倍率围绕 1 平衡，总量变化仍由 TAC_EV 主导） */
+     （两组倍率围绕 1 平衡；事件总量由 TAC_NODES 的下半场节拍数控制） */
   const TAC_DIR_A = tac==='tempo'?1.35 : tac==='cautious'?0.70 : 1;   /* 进攻策应类 */
   const TAC_DIR_D = tac==='tempo'?0.70 : tac==='cautious'?1.35 : 1;   /* 防守定位球类 */
   /* 战术对体能与成功率的倍率（统一从 data.js 的 TAC_*_RATE 取） */
@@ -1127,20 +1069,11 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
   const awaySide=isHome?{atk:oppAtk,def:oppDef,style:oppStyle}:{atk:myAtk,def:myDef,style:myStyle};
   const lam=leagueMatchLambda(homeSide,awaySide);
   const teamXG=clamp(isHome?lam.h:lam.a,0.45,3.6);
-  /* 不登场的球员不该用自己的防守属性影响比分：场上是另外 11 个人 */
-  const oppXG=clamp((isHome?lam.a:lam.h)*(plan.roleId==='fringe'?1:defFactor),0.45,3.6);
+  /* 不登场的球员不该用自己的防守属性影响比分：场上是另外 11 个人。
+     1202.6：边缘球员已移除，三档定位都登场，防守影响恒生效。 */
+  const oppXG=clamp((isHome?lam.a:lam.h)*defFactor,0.45,3.6);
 
   /* ---- 出场判定 ---- */
-  if(plan.roleId==='fringe'){
-    const tg=poisson(clamp(teamXG,0.1,5)), og=poisson(clamp(oppXG,0.1,5));
-    return {
-      played:false,starter:false,benchOn:false,onMinute:0,
-      goals:0,assists:0,keyPasses:0,saves:0,tackles:0,rating:6.0,motm:false,startRating:6.0,
-      score:[tg,og],win:tg>og,draw:tg===og,opp,isHome,
-      rawCA,effCA,fitBefore,fitAfter:fitBefore,fitCost:0,minutes:0,subbed:false,
-      roleId:plan.roleId,beats:[]
-    };
-  }
   const starter=plan.start;
   const benchOn=!starter;
 
@@ -1149,8 +1082,9 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
      · 首发：全部参与
      · 有用一员：下半场第 1~3 个关键节点随机一个登场（不是固定位置）
      这样「替补登场」和「换人」用的是同一套时间轴，不会出现 40 分钟上场这种矛盾 */
-  /* 关键点数量全级别统一：默认 8 / 加快节奏 10 / 保持耐心 6 */
-  const nodesPerHalf=KEY_NODES_BY_TIER[tier]||8;
+  /* 关键点数量：上半场全级别 5 个（KEY_NODES_BY_TIER）；
+     下半场由战术决定（TAC_NODES：保持现状 5 / 加快节奏 7 / 保持耐心 3） */
+  const nodesPerHalf=KEY_NODES_BY_TIER[tier]||5;
   /* 上半场关键点：续场版直接复用战术版（播放过的时间轴不能变） */
   const setA=h1Seed?new Set(h1Seed.h1KeyTimes):(()=>{const s=new Set(); while(s.size<nodesPerHalf) s.add(ri(4,44)); return s;})();
   /* ---- 下半场关键点：必须排在「你真正还在场上的那段时间」里 ----
@@ -1171,6 +1105,9 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
        所以「最早离场」就是 62 上下；窗口再短点会挤成一坨。 */
     stayEnd=clamp(45+left,62,90);
   }
+  /* 计划换人（常规先发 65~80'）比体能见底更早时，镜头窗口以计划换人为终点，
+     否则下半场关键点会排到已被换下之后、全部作废 */
+  if(!benchOn && plan.subAt) stayEnd=Math.min(stayEnd,plan.subAt);
   /* ---- 关键点数量按「实际在场时长」缩放（v1134）----
      旧实现：上半场固定 5 个、下半场固定 5 个，与你能不能踢满毫无关系。
      实测耐力 6（62 分钟被换下）拿到 9.98 个关键点，
@@ -1229,7 +1166,7 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
   }
   const timeline=[];
   keyTimes.forEach(m=>{ if(m>=tlFrom) timeline.push({minute:m,kind:'key'}); });
-  /* 计划换人：常规先发的 75' 下场，写进时间线，保证分钟数与界面一致 */
+  /* 计划换人：常规先发的 65~80' 下场（每场随机），写进时间线，保证分钟数与界面一致 */
   if(plan.subAt && plan.subAt>=tlFrom) timeline.push({minute:plan.subAt,kind:'planSub'});
   /* 体能检查点：换人判定原本只挂在关键点上，一旦关键点窗口早于体能见底，
      就永远不会被换下（实测「打满 98%」）。这里在「预计体能见底」的时刻插一个
@@ -1255,14 +1192,14 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
      下半场 beat 的 score 才能与已播放的上半场衔接（否则会比分倒退/跳变） */
   const score=h1Seed?[h1Seed.h1EndScore[0],h1Seed.h1EndScore[1]]:[0,0];
   const beats=[];
-  let goals=0,assists=0,keyPasses=0,saves=0,tackles=0;
+  let goals=0,assists=0,keyPasses=0,tackles=0;
   let concededPersonal=0;   /* 你的防守失误直接导致的丢球数（用于贡献值扣分） */
   /* free 版从半场状态续踢：上半场的个人统计（进球/助攻/抢断…）用种子带入，
      否则下半场节拍的累计统计与已播放的上半场对不上 */
   if(h1Seed && h1Seed.h1Stats){
     const hs=h1Seed.h1Stats;
     goals=hs.goals||0; assists=hs.assists||0; keyPasses=hs.keyPasses||0;
-    saves=hs.saves||0; tackles=hs.tackles||0; concededPersonal=hs.concededPersonal||0;
+    tackles=hs.tackles||0; concededPersonal=hs.concededPersonal||0;
   }
   /* 三维贡献分项计数器 */
   let m_idx_shotOn=0, m_idx_duelWin=0, m_idx_offballGood=0, m_idx_block=0;
@@ -1341,13 +1278,12 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
     AM:.08,box2box:.02,DM:-.03,
     wingback:.04,fullback:-.04,stopper:-.05,ballplaying:-.02}[G_.fieldRoleId]||0;
   const bigChance=clamp((0.29+(mindAvg-mindLm)*0.028)*bigBonus*bodyHeat+roleBigAdj,0.10,0.62);
-  /* 下半场关键处理率与上半场一致（数量增减由节点数负责，成功率由 TAC_SUCC 负责） */
-  const bigChanceH2=bigChance;
 
   const posEvents=MATCH_EVENTS[G_.position]||MATCH_EVENTS['中场'];
   const RR=RATING_RULES[G_.position]||RATING_RULES['中场'];
-  /* 定位球事件：主罚手/抢点者才有专属池；比赛里的事件权重占小比例 */
-  const spTask=G_.spTask||'none';
+  /* 定位球事件：主罚手/抢点者才有专属池；比赛里的事件权重占小比例。
+     1202.6：「不参与」已移除，兜底默认主罚手。 */
+  const spTask=G_.spTask||'taker';
   const spPool=(SETPIECE_EVENTS[spTask]&&SETPIECE_EVENTS[spTask].big)||null;
   /* 事件偏置表（位置 + 角色）：决定这个球员的比赛戏份长什么样 */
   const EVENT_BIAS={
@@ -1390,13 +1326,14 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
   for(const item of timeline){
     if(subbed && item.kind==='key') continue;
 
-    /* 计划换人：到点先看体能——
-       体能还撑得住就继续踢（耐力好的先发能打满），撑不住才按计划换下。
+    /* 计划换人：到点必换（常规先发 65~80' 随机，appearancePlan 每场掷一次）。
+       旧版加了「体能<65% 才执行」的前置条件，高耐力先发实测平均 89.9 分钟，
+       与界面承诺不符。体能更差时仍可能提前被 fitCheck 换下。
        核心球员 subAt=0，永远走不到这里。 */
     if(item.kind==='planSub'){
       if(!subbed && !benchOn){
         drainTo(item.minute);
-        if(fitPctOf(G_,fit)<65) doSub(item.minute,'计划');
+        doSub(item.minute,'计划');
       }
       continue;
     }
@@ -1439,7 +1376,8 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
       drainTo(item.minute);
 
       /* 是否关键处理（下半场吃战术倍率） */
-      const isBig=rnd()<(item.minute>45?bigChanceH2:bigChance);
+      /* 上下半场关键处理率一致（数量增减由节点数负责，成功率由 TAC_SUCC 负责） */
+      const isBig=rnd()<bigChance;
       /* big 池 = 位置事件 + 定位球任务事件（主罚手/抢点者专属） */
       let poolRoot=isBig?posEvents.big:posEvents.ordinary;
       if(isBig && spPool){
@@ -1507,7 +1445,7 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
         }
       }
       /* 面对强防守，处理球更难；面对漏勺防线，机会更多 */
-      /* 战术成功率倍率：加快节奏 ×0.90（仓促），保持耐心 ×1.10（稳） */
+      /* 战术成功率倍率：加快节奏 ×0.93（仓促），保持耐心 ×1.10（稳） */
       const tacFactor=(item.minute>45 && tac!=='normal')?TAC_SUCC:1;
       const p=clamp(eventSuccessProb(ev.need,isBig)*oppFactor*tacFactor,0.05,0.97);
       const good=rnd()<p;
@@ -1778,7 +1716,7 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
       beats.push({
         type:'key',minute:item.minute,kind:type,narrative:ev.txt,outcome,
         highlight,rating,fit,big:isBig,score:[score[0],score[1]],
-        goals,assists,keyPasses,saves,tackles,concededPersonal
+        goals,assists,keyPasses,tackles,concededPersonal
       });
 
       /* 换人时间门槛：真实比赛极少在上半场换人
@@ -1911,7 +1849,7 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
   if(goals===0 && assists===0 && !win) ftAdjust.push({v:-0.10, label:'整体压分'});
   beats.push({
     type:'fulltime',minute:90,score:[score[0],score[1]],rating,motm,
-    minutes,goals,assists,keyPasses,saves,tackles,subbed,subMinute,win,draw,
+    minutes,goals,assists,keyPasses,tackles,subbed,subMinute,win,draw,
     preRating:preFullRating, adjust:ftAdjust
   });
 
@@ -1926,7 +1864,7 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
   contribution.org=Math.round(contribution.org*10)/10;
   contribution.def=Math.round(contribution.def*10)/10;
   return {
-    played:true,starter,benchOn,onMinute:startMin,goals,assists,keyPasses,saves,tackles,
+    played:true,starter,benchOn,onMinute:startMin,goals,assists,keyPasses,tackles,
     concededPersonal,contribution,rating,motm,startRating,score,win,draw,opp,isHome,
     rawCA,effCA,fitBefore,fitAfter:fit,fitCost:Math.max(0,Math.round(fitBefore-fit)),
     minutes,subbed,subMinute,roleId:plan.roleId,beats,bonus
@@ -1986,32 +1924,18 @@ function applyWeekResult(m, daysTrained){
     recordMatch(m);
     G.perfAvg=(G.perfAvg>0)?perfAvgOf(G)*0.55+m.rating*0.45:m.rating;
     G.idleWeeks=0;
-    /* 周期均分追踪：教练沟通的「申请核心球员」以此为准（本周期场均 ≥6.5 可申请） */
-    if(!Array.isArray(G.cycleRatings)) G.cycleRatings=[];
-    G.cycleRatings.push(m.rating);
-    /* 核心球员表现监督：连续 5 场低于 6.5 → 降为常规先发 */
+    /* 近 5 场评分窗：纯表现驱动定位的唯一依据（1202.7）。
+       连续 3 场 ≥7.0 升一档 / 连续 5 场 <6.0 降一档，变动后 3 轮冷却。 */
     if(!Array.isArray(G.lowStreakLog)) G.lowStreakLog=[];
     G.lowStreakLog.push(m.rating);
-    if(G.lowStreakLog.length>5) G.lowStreakLog.shift();
-    if(G.roleId==='key' && G.lowStreakLog.length>=5 && G.lowStreakLog.every(r=>r<6.5)){
-      G.roleId='starter';
-      G.lowStreakLog=[];
-      G.roleDemoted=true;   /* UI 结算后检测此标记，弹主教练训话 */
-      if(!Array.isArray(G.eventsLog)) G.eventsLog=[];
-      G.eventsLog.push({type:'coach',season:G.season,round:viewRound,
-        text:'连续五场评分低于 6.5，教练把你降回常规先发。'});
-    }
+    if(G.lowStreakLog.length>ROLE_DOWN_STREAK) G.lowStreakLog.shift();
+    if((G.roleChangeCd||0)>0) G.roleChangeCd--;
+    checkRoleChange(G);   /* 变动写入 G.roleTalk，UI 结算后弹主教练谈话 */
   }else{
     G.idleWeeks=(G.idleWeeks||0)+1;
     if(G.perfAvg>0) G.perfAvg=perfAvgOf(G)*0.85+6.0*0.15;
-    /* 连续 3 周没登场：教练给一次替补机会，避免「上不了场 → 不成长 → 永远上不了场」 */
-    if(G.roleId==='fringe' && G.idleWeeks>=3){
-      G.roleId='squad';
-      G.idleWeeks=0;
-      if(!Array.isArray(G.eventsLog)) G.eventsLog=[];
-      G.eventsLog.push({type:'coach',season:G.season,round:viewRound,
-        text:'连续三周没有出场，教练决定给你一次替补机会。'});
-    }
+    /* 1202.6：边缘球员已移除，三档定位都保证登场，
+       旧「连续 3 周没登场给替补机会」的救济通道不再需要。 */
   }
   G.fitness=clamp(m.fitAfter,0,fitMax(G));
   G.roundTrained=-1;
@@ -2039,12 +1963,18 @@ function applyWeekResult(m, daysTrained){
     if(roundIdx>=G.league.round) leaguePlayRound(G.league, roundIdx, m.score);
   }
   if(!G.month) initMonth();
+  if(!G.seasonLog) initSeasonLog();
   G.month.days+=(typeof daysTrained==='number'?daysTrained:0);
+  G.seasonLog.days+=(typeof daysTrained==='number'?daysTrained:0);
   if(m.played){
     G.month.apps++;
     G.month.goals+=m.goals;
     G.month.assists+=m.assists;
     G.month.ratingSum+=m.rating;
+    G.seasonLog.apps++;
+    G.seasonLog.goals+=m.goals;
+    G.seasonLog.assists+=m.assists;
+    G.seasonLog.ratingSum+=m.rating;
   }
   /* v1135 顺序修正：比赛成长必须在「月报结算」之前跑完。
      旧顺序是先 buildMonthReport 再 matchGrowth，导致本月最后一场比赛的
@@ -2054,6 +1984,19 @@ function applyWeekResult(m, daysTrained){
   if(viewRound>0 && viewRound%4===0){
     const rep=buildMonthReport();
     if(rep && (rep.days>0||rep.apps>0||rep.growth.length)) G.pendingReport=rep;
+    initMonth();
+  }
+  /* 赛季末：出一份「整季成长报告」（1~38 轮），不是只补最后两周。
+     38 轮不是 4 的倍数，第 37/38 轮的训练与比赛走不到上面的月报结算，
+     但赛季报告读的是整季累计（G.seasonLog），最后两轮自然包含在内。
+     由 endSeason 在赛季结算（成绩单）之前弹出。
+     用 G.league.round 判断（已结算轮次），不依赖 ui.js 的 fixtures。 */
+  if(G.league && viewRound>=G.league.schedule.length){
+    const rep=buildSeasonReport();
+    if(rep && (rep.days>0||rep.apps>0||rep.growth.length)){
+      rep.seasonTail=true;
+      G.pendingReport=rep;
+    }
     initMonth();
   }
   return growthUps;
@@ -2075,6 +2018,20 @@ function initMonth(){
     days:0, apps:0, goals:0, assists:0, ratingSum:0,
     lvByTrain:0, lvByMatch:0,     /* 本月涨的等级里，训练 / 比赛 各贡献几级 */
     xpByTrain:0, xpByMatch:0,     /* 本月投入的经验量：来源占比以此为准（v1201.3） */
+    snapshot:Object.assign({},G.attr),
+    ca:calcCA(G)
+  };
+}
+
+/* 整季成长累计：与 G.month 同一套口径，但整季不清零。
+   赛季末的「赛季成长报告」读它，覆盖 1~38 轮全部训练与比赛
+   （旧版只把最后两周打包成汇总，玩家看不到整季的成长全貌）。 */
+function initSeasonLog(){
+  if(!G) return;
+  G.seasonLog={
+    season:G.season,
+    days:0, apps:0, goals:0, assists:0, ratingSum:0,
+    xpByTrain:0, xpByMatch:0,
     snapshot:Object.assign({},G.attr),
     ca:calcCA(G)
   };
@@ -2129,6 +2086,39 @@ function buildMonthReport(){
   };
 }
 
+/* 整季成长报告：读 G.seasonLog（整季累计，含最后两轮），
+   字段形状与月报一致，前端 showMonthReport 共用同一套渲染。
+   season 字段供归档标题使用（advanceSeason 后 G.season 已 +1）。 */
+function buildSeasonReport(){
+  if(!G) return null;
+  if(!G.seasonLog) initSeasonLog();
+  const S=G.seasonLog;
+  const snap=S.snapshot||{};
+  const growth=[];
+  Object.keys(G.attr).forEach(k=>{
+    const from=snap[k]||0, to=G.attr[k]||0;
+    if(to!==from) growth.push({k, from, to, d:to-from});
+  });
+  growth.sort((a,b)=>b.d-a.d||(b.to-a.to));
+  const xpTrain=S.xpByTrain||0, xpMatch=S.xpByMatch||0;
+  const xpTotal=xpTrain+xpMatch;
+  return {
+    season:S.season||G.season,
+    idx:0,
+    fromRound:1,
+    toRound:viewRound,
+    days:S.days, apps:S.apps, goals:S.goals, assists:S.assists,
+    avg:S.apps?S.ratingSum/S.apps:0,
+    growth,
+    caFrom:S.ca, caTo:calcCA(G),
+    up:growth.filter(g=>g.d>0).length,
+    down:growth.filter(g=>g.d<0).length,
+    xpTrain:Math.round(xpTrain), xpMatch:Math.round(xpMatch), xpTotal:Math.round(xpTotal),
+    trainPct:xpTotal?Math.round(xpTrain/xpTotal*100):0,
+    matchPct:xpTotal?Math.round(xpMatch/xpTotal*100):0
+  };
+}
+
 /* 取出待展示的月报（取出后清空，避免重复弹） */
 function takePendingReport(){
   if(!G||!G.pendingReport) return null;
@@ -2137,9 +2127,129 @@ function takePendingReport(){
   return r;
 }
 
+/* ============================================================
+   模拟赛季（度假模式）· 策略执行层
+   ------------------------------------------------------------
+   玩家在弹窗里定一份「预制目标」（simPlan），引擎从当前轮次
+   自动跑到赛季结束。策略只接管「周循环」：
+     · 训练：方向（平均=逐周轮换三线 / 偏重某线）× 体能档位
+       （全力=6 天 / 平衡=4 天且开场留 60% / 养生=2 天且留 80%），
+       天数取「档位上限」与「weekFitnessPreview 反解」的较小值，
+       性质固定均衡（basic）。
+     · 定位：1202.7 起纯表现驱动（checkRoleChange），模拟期间与手动
+       完全同规则自动升降，不再有意愿选项；变动记入事件日志，
+       结束时由 UI 汇总提示。
+     · 半场：仅核心球员生效。固定三档偏好，或 adaptive=看比分
+       （落后→tempo / 领先→cautious / 平局→normal）。
+   赛季命运（升降级/转会/退役）仍由玩家亲手决定，模拟不接管。
+   ============================================================ */
+const SIM_FIT_RESERVE={full:0, balance:60, rest:80};
+/* 每档的训练天数上限：必须显式给，不能只靠体能预留反解。
+   原因（实测）：basic 性质单日净体能 +12%（训练日基础恢复 9% >
+   消耗 1%+1.2%×i），训练本身是回血的。只要开场体能 ≥60%，
+   「全力/平衡/养生」反解出来全是 6 天 —— 旋钮完全失效，
+   只有体能掉到 50% 以下才开始分化。
+   现在：天数上限决定「练多少」（始终生效、直接体现在成长上），
+   体能预留退化为保底線（低体能周再往下砍）。 */
+const SIM_FIT_DAYS={full:WEEK_DAYS, balance:4, rest:2};
+const SIM_LINES=['tech','mind','body'];
+
+/* 校验/归一化策略对象（弹窗与存档迁移共用）。
+   1202.7：role（定位意愿）已移除，旧档里的 role 字段直接丢弃。 */
+function normalizeSimPlan(p){
+  p=p||{};
+  return {
+    line: (p.line==='avg'||SIM_LINES.indexOf(p.line)>=0)?p.line:'avg',
+    fit:  (p.fit in SIM_FIT_RESERVE)?p.fit:'balance',
+    half: (['normal','tempo','cautious','adaptive'].indexOf(p.half)>=0)?p.half:'normal'
+  };
+}
+
+/* 本周训练方向：平均=按轮次轮换三线（确定性，不掷骰）；偏重=固定该线 */
+function simTrainLine(plan, round){
+  if(plan.line!=='avg') return plan.line;
+  return SIM_LINES[round%SIM_LINES.length];
+}
+
+/* 本周训练天数 = min(该档天数上限, 体能预留反解出的天数)。
+   上限保证三档在任何体能状态下都真的不同（成长速度差异）；
+   预留保证低体能周不会把开场体能压到目标线以下。
+   全力（预留 0）直接练满可练天数。 */
+function simTrainDays(plan, line){
+  const reserve=SIM_FIT_RESERVE[plan.fit]||0;
+  const capDays=(plan.fit in SIM_FIT_DAYS)?SIM_FIT_DAYS[plan.fit]:WEEK_DAYS;
+  const module=findTrainModule(line,'basic');
+  if(!module) return 0;
+  if(reserve<=0) return capDays;
+  for(let d=capDays;d>=0;d--){
+    if(weekFitnessPreview(module,d).afterPct>=reserve) return d;
+  }
+  return 0;
+}
+
+/* 半场战术偏好：非核心没有话语权，一律 normal。
+   adaptive 看半场比分（我方在前）：落后压上 / 领先收着 / 平局维持。 */
+function simHalfTactic(plan, halfScore){
+  if(!G || G.roleId!=='key') return 'normal';
+  if(plan.half!=='adaptive') return plan.half;
+  const my=halfScore[0], opp=halfScore[1];
+  return my<opp?'tempo':my>opp?'cautious':'normal';
+}
+
+/* 从半场 beats 提取续场种子（与 playMatch 同一套口径，供模拟复用） */
+function simH1Seed(mT){
+  const h1KeyTimes=[...new Set(mT.beats.filter(b=>b.type==='key'&&b.minute<=45).map(b=>b.minute))];
+  const h1BgTimes=mT.beats.filter(b=>b.type==='bg'&&b.minute<=45)
+    .map(b=>({minute:b.minute,side:b.side,near:!!b.near}));
+  const halfBeat=mT.beats.find(b=>b.type==='halftime');
+  const halfScore=(halfBeat&&halfBeat.score)||((()=>{const s=mT.beats.filter(b=>b.minute<=45&&b.score).pop();return s?s.score:[0,0];})());
+  const h1EndRatingBeat=mT.beats.filter(b=>b.minute<=45&&typeof b.rating==='number').pop();
+  const lastStatBeat=mT.beats.filter(b=>b.minute<=45&&typeof b.goals==='number').pop();
+  const halfFit=(halfBeat&&typeof halfBeat.fit==='number')?halfBeat.fit:mT.fitBefore;
+  return {h1KeyTimes,h1BgTimes,h1EndScore:halfScore,
+    h1EndRating:h1EndRatingBeat?h1EndRatingBeat.rating:6.5,
+    h1Stats:lastStatBeat?{goals:lastStatBeat.goals,assists:lastStatBeat.assists,
+      keyPasses:lastStatBeat.keyPasses,tackles:lastStatBeat.tackles,
+      concededPersonal:lastStatBeat.concededPersonal||0}:null,
+    h1Fit:halfFit,
+    h1Subbed:!!(mT.beats.find(b=>b.type==='sub'&&b.minute<=45)),
+    h1SubMinute:(mT.beats.filter(b=>b.type==='sub'&&b.minute<=45).pop()||{}).minute||0};
+}
+
+/* 模拟一场比赛并按策略选版本：
+   先跑 normal 全场版；核心且半场偏好≠normal 时，用 h1Seed 续踢对应
+   战术版并拼接上半场（与 playMatch 的合并逻辑一致）。
+   随机流：分支预生成前快照、生成后恢复，策略选择不污染后续序列。 */
+function simMatchWithPlan(plan, opp, isHome){
+  const mT=simMatch(G,opp,isHome,'normal');
+  if(!mT || !Array.isArray(mT.beats) || !mT.played) return mT;
+  const halfBeat=mT.beats.find(b=>b.type==='halftime');
+  const halfScore=(halfBeat&&halfBeat.score)||[0,0];
+  const tac=simHalfTactic(plan,halfScore);
+  if(tac==='normal') return mT;
+  const seed=simH1Seed(mT);
+  const snap=(typeof G.rngState==='number')?G.rngState:0;
+  const mAlt=simMatch(G,opp,isHome,tac,seed);
+  G.rngState=snap;
+  if(!mAlt || !Array.isArray(mAlt.beats)) return mT;
+  const h1=mT.beats.filter(b=>b.minute<=45||b.type==='halftime'||b.type==='kickoff');
+  const h2=mAlt.beats.filter(b=>b.minute>45&&b.type!=='halftime'&&b.type!=='kickoff');
+  mAlt.beats=[...h1,...h2];
+  const ft=mAlt.beats.find(b=>b.type==='fulltime');
+  if(ft){
+    mAlt.score=[ft.score[0],ft.score[1]];
+    mAlt.rating=ft.rating; mAlt.win=ft.win; mAlt.draw=ft.draw;
+    mAlt.goals=ft.goals; mAlt.assists=ft.assists; mAlt.keyPasses=ft.keyPasses;
+    mAlt.tackles=ft.tackles; mAlt.minutes=ft.minutes; mAlt.subbed=ft.subbed;
+    mAlt.motm=ft.motm; mAlt.concededPersonal=ft.concededPersonal||0;
+    mAlt.contribution=ft.contribution||mAlt.contribution;
+  }
+  return mAlt;
+}
+
 /* ---------- 声望与身价 ----------
    身价单位：万欧元（英乙轮换 20~60 万，英冠主力 800~2000 万，
-   中超核心 500~1500万，顶级球星 3000万+） */
+   英超核心 3000~6000 万，顶级球星 8000 万+） */
 function updateValue(G_){
   const ca=calcCA(G_);
   const ageF = G_.age<=21?1.4 : G_.age<=24?1.25 : G_.age<=28?1.0 : G_.age<=31?0.6 : 0.3;
@@ -2159,60 +2269,18 @@ function updateValue(G_){
   G_.salary=Math.round(clamp(v*0.08,0.8,250)*10)/10;
 }
 
-/* ---------- 赛季推进 ---------- */
-/* ============================================================
-   教练沟通（周期开始前触发）
-   · 第 1 轮（及每赛季首个周期）必触发
-   · 每个周期只触发一次（G.coachCycle 记录已沟通到第几个周期）
-   ============================================================ */
-function coachNeeded(){
-  if(!G||G.retired) return false;
-  if(viewRound>=fixtures.length) return false;
-  const idx=currentCycleIndex(viewRound);
-  const firstRound=cycleStartRound(idx);
-  if(viewRound!==firstRound) return false;         /* 只在周期第一轮前沟通 */
-  /* 本周期已经沟通过就不再重复弹（G.coachCycle 在确认时写入） */
-  return G.coachCycle!==idx;
-}
-/* 生成待处理的沟通事件（UI 打开面板读取 G.coach）
-   沟通后清空周期评分记录：下一个周期的「申请核心球员」要看新周期的表现 */
-function openCoachTalk(){
-  if(!G) return null;
-  const idx=currentCycleIndex(viewRound);
-  const rec=coachRecommend(G);
-  const ratings=Array.isArray(G.cycleRatings)?G.cycleRatings:[];
-  G.coach={
-    cycle:idx, name:cycleName(idx),
-    recommend:rec, recommendName:ROLE_PLAN[rec].name,
-    options:coachOptions(G),
-    caStars:caStars(calcCA(G),G.clubTier),
-    pct:pctText(calcCA(G),G.clubTier),
-    patience:coachPatience(G),
-    cycleAvg:ratings.length?Math.round(ratings.reduce((a,b)=>a+b,0)/ratings.length*10)/10:0,
-    rounds:SEASON_CYCLES[idx]
-  };
-  G.coachCycle=idx;
-  G.cycleRatings=[];
-  return G.coach;
-}
-/* 玩家确认定位 */
-function chooseRole(roleId){
-  if(!G||!G.coach) return {ok:false,msg:'没有待处理的沟通。'};
-  const opt=G.coach.options.find(o=>o.id===roleId);
-  if(!opt) return {ok:false,msg:'无效的定位。'};
-  if(opt.locked) return {ok:false,msg:'教练不接受这个定位：先用场上表现证明自己。'};
-  const old=G.roleId;
-  G.roleId=roleId;
-  G.coach=null;
-  const changed=old!==roleId;
-  return {ok:true,msg:`已确认本周期定位：${ROLE_PLAN[roleId].name}${changed?'（变更）':''}`};
-}
+/* ---------- 赛季推进 ----------
+   1202.7：周期教练谈判已移除（coachNeeded/openCoachTalk/chooseRole 删除）。
+   定位纯表现驱动，见 checkRoleChange；变动事件由 G.roleTalk 承载。 */
 
 function advanceSeason(){
   const G_=G;
+  /* 1202.5：转会新闻只属于「刚过去的这个休赛期」。进入结算即清掉，
+     本休赛期没有续约/转会/租借就不会再有任何新闻弹出（用户要求）。 */
+  G_.lastTransferNews=null;
   const seasonSummary={
     season:G_.season, age:G_.age+1,
-    club:clubName(G_.clubTier,G_.clubIdx), tier:G_.clubTier,
+    club:myClubName(G_), tier:G_.clubTier,
     position:G_.position,   /* 赛季打分按位置分化贡献满额 */
     apps:G_.seasonStats.apps, goals:G_.seasonStats.goals, assists:G_.seasonStats.assists,
     keyPasses:G_.seasonStats.keyPasses||0, tackles:G_.seasonStats.tackles||0,
@@ -2250,34 +2318,27 @@ function advanceSeason(){
   } else if(standing<=3) G_.rep=clamp(G_.rep+4,0,100);
   else G_.rep=clamp(G_.rep+1,0,100);
 
-  /* 命运结算：租借赛季只归队；正常赛季按「球队成绩 × 个人数据」判定 */
-  if(G_.onLoan){
-    /* 租借到期：不再自动归队，把「归队 / 续租 / 转会」交给玩家选 */
-    seasonSummary.loanExpired=true;
-    seasonSummary.parentClub=clubName(G_.onLoan.tier,G_.onLoan.idx);
-    seasonSummary.parentTier=G_.onLoan.tier;
-  }else{
-    /* 升降级直接由积分榜名次决定：前 3 升、后 3 降。
-       边界：tier1（英超）是顶级，前三不再升级；tier5 是最低级别，最后三名不再降级。
-       英超前三只拿声望奖励，赛季总结显示「争冠成功/欧战区」而不是「升级成功」。 */
-    if(standing<=3 && G_.clubTier>1){
-      G_.clubTier--; seasonSummary.promoted=true;
-      G_.rep=clamp(G_.rep+5,0,100);
-    }else if(standing>=18 && G_.clubTier<5){
-      G_.clubTier++; seasonSummary.relegated=true;
-    }else if(G_.clubTier===1 && standing<=3){
-      /* 英超前三：欧战资格档声望，不触发升级事件 */
-      G_.rep=clamp(G_.rep+3,0,100);
-    }else if(G_.clubTier===5 && standing>=16){
-      /* 第五级别末段保级成功：小幅声望，不触发降级 */
-      G_.rep=clamp(G_.rep+1,0,100);
-    }
-    /* 命运事件：升降级已由积分榜决定，这里只取「挂牌出售 / 上级求购」
-       两类报价，不再用 seasonFate 的 promoted/relegated 改写名次。
-       用赛季所属级别（seasonSummary.tier），不是升降级后的新级别。 */
-    const fate=seasonFate({standing, playerGood, playerBad, clubTier:seasonSummary.tier});
-    if(fate.event) seasonSummary.fateEvent=fate.event;
+  /* 命运结算（1202.6：租借已移除，全部走转会）：
+     升降级直接由积分榜名次决定：前 3 升、后 3 降。
+     边界：tier1（英超）是顶级，前三不再升级；tier5 是最低级别，最后三名不再降级。
+     英超前三只拿声望奖励，赛季总结显示「争冠成功/欧战区」而不是「升级成功」。 */
+  if(standing<=3 && G_.clubTier>1){
+    G_.clubTier--; seasonSummary.promoted=true;
+    G_.rep=clamp(G_.rep+5,0,100);
+  }else if(standing>=18 && G_.clubTier<5){
+    G_.clubTier++; seasonSummary.relegated=true;
+  }else if(G_.clubTier===1 && standing<=3){
+    /* 英超前三：欧战资格档声望，不触发升级事件 */
+    G_.rep=clamp(G_.rep+3,0,100);
+  }else if(G_.clubTier===5 && standing>=16){
+    /* 第五级别末段保级成功：小幅声望，不触发降级 */
+    G_.rep=clamp(G_.rep+1,0,100);
   }
+  /* 命运事件：升降级已由积分榜决定，这里只取「挂牌出售 / 上级求购」
+     两类报价，不再用 seasonFate 的 promoted/relegated 改写名次。
+     用赛季所属级别（seasonSummary.tier），不是升降级后的新级别。 */
+  const fate=seasonFate({standing, playerGood, playerBad, clubTier:seasonSummary.tier});
+  if(fate.event) seasonSummary.fateEvent=fate.event;
   /* 升降级后：换成新级别里一支定位相近的球队
      （升班马落在下游、降级队落在上游，符合真实处境） */
   if(seasonSummary.promoted){
@@ -2327,16 +2388,20 @@ function advanceSeason(){
   if(seasonSummary.promoted||seasonSummary.relegated) seasonSummary.newClub=myName;
 
   G_.age++; G_.season++;
-  /* 新赛季联赛平均水平 ±20% 随机波动 */
-  G_.seasonMeanMul=0.97+rnd()*0.06;   /* 联赛水平小幅波动 ±3%（大幅波动会让星级乱跳） */
+  /* 新赛季联赛平均水平小幅波动 ±3%（大幅波动会让星级乱跳） */
+  G_.seasonMeanMul=0.97+rnd()*0.06;
   G_.seasonStats={apps:0,goals:0,assists:0,keyPasses:0,tackles:0,ratings:[],motm:0,impact:0,impactAtk:0,impactOrg:0,impactDef:0};
   G_.fitness=fitMax(G_); G_.month=1; G_.roundTrained=-1;
-  /* 新赛季：教练沟通重置，首个周期开始前会再次触发 */
-  G_.coach=null; G_.coachCycle=-1;
-  G_.roleId=coachRecommend(G_);
+  /* 新赛季（1202.7）：定位保留 —— 你没换队，地位不重置。
+     近 5 场评分窗与冷却清零，新赛季从头攒表现。 */
+  G_.lowStreakLog=[]; G_.roleChangeCd=0; G_.roleTalk=null;
+  refreshRole(G_);
   G_.promotedThisSeason=false; G_.relegatedThisSeason=false;
   G_.trainPlan=null; G_.planRound=-1; G_.pendingReport=null;
+  /* 模拟赛季策略只覆盖一季：赛季推进后清空，下季回到手动 */
+  G_.simPlan=null;
   initMonth();
+  initSeasonLog();
   /* 休赛期：彻底休整 */
 
   /* 29 岁起自然退化：先掉非核心属性，32 岁后核心属性也开始下滑 */
@@ -2354,51 +2419,54 @@ function advanceSeason(){
     if(rnd()<rp){ retire(G_); return {retired:true, summary:seasonSummary}; }
   }
   G_.contractYears--;
-  /* 报价生成优先级：赛季命运事件 > S 级巨头求购 > 合同到期续约报价。
-     S 级求购只在「非升级」赛季触发——升级已有专属命运事件与升级后的
-     球队变动叙事，不再叠加争冠队抢人。
-     offerUsed 在所有报价生成器间共享：同一休赛期每家俱乐部只出价一次 */
+  /* 报价生成（1202.7 现实化）：
+     赛季命运事件 > 荣誉/S 级求购 > 合同到期市场 > 表现画像市场。
+     · 夺冠 + A 级：同级争冠队求购（冠军成员的地位就是底价）
+     · S 级：更上一级保级队 + 同级争冠队
+     · hot/A/S：低一档平台「宁为鸡头」核心报价（最多 2 家）
+     · 续约报价保留现定位（你没换队，地位不重置）
+     offerUsed 跨生成器共享去重；外部报价总数裁剪到 10 家（续约不占额度）。 */
   const offerUsed=new Set();
-  const avgR=seasonSummary.apps>=8?seasonSummary.avgRating:0;
-  const sGrade=isSGradeSeason(seasonSummary) && !seasonSummary.promoted;
+  const form=marketForm(seasonSummary);
+  const gradeScore=seasonGradeScore(seasonSummary);
+  const sGrade=gradeScore>=0.82 && !seasonSummary.promoted;
+  const aGrade=gradeScore>=0.64 && gradeScore<0.82;
+  const champion=seasonSummary.standing===1;
+  const starMarket=sGrade || (aGrade && champion);
   if(seasonSummary.fateEvent==='upgrade') genUpgradeOffer(G_, offerUsed);
   else if(seasonSummary.fateEvent==='sell') genSellOffers(G_, offerUsed);
   else if(G_.contractYears<=0){
-    genOffers(G_, offerUsed);
-    /* S 级赛季：争冠队插队抢人（插到报价列表最前） */
-    if(sGrade) genChampionBid(G_, seasonSummary, offerUsed);
-    /* 合同到期：母队先递上一份续约合同，玩家可以签，也可以走 */
-    const bandName={title:'争冠',upper:'中上游',safe:'中游',releg:'保级'}[bandOf(G_.clubTier,G_.clubIdx)]||'中游';
+    genOffers(G_, offerUsed, form);
+    if(sGrade){ genEliteBid(G_, offerUsed); genChampionBid(G_, seasonSummary, offerUsed); }
+    else if(aGrade && champion){ genChampionBid(G_, seasonSummary, offerUsed); }
+    if(form==='hot' || aGrade || sGrade) genHeadlinerBids(G_, offerUsed);
+    /* 合同到期：母队先递上一份续约合同，定位原样保留 */
+    const bandName=BAND_LABEL[bandOf(G_.clubTier,G_.clubIdx)]||'中游';
+    const curRole=ROLE_ORDER.indexOf(G_.roleId)>=0?G_.roleId:'squad';
     G_.offers.unshift({
       kind:'renew',
       club:G_.clubName||clubName(G_.clubTier,G_.clubIdx),
       tier:G_.clubTier, clubIdx:G_.clubIdx, band:bandName,
-      role:ROLE_PLAN[coachRecommend(G_)].name,
+      role:ROLE_PLAN[curRole].name,
       salary:Math.round(G_.salary*1.18*10)/10,
       years:ri(2,3), fee:0, renew:true
     });
   }
-  else if(sGrade) genChampionBid(G_, seasonSummary, offerUsed);   /* S 级：巨头赛季，争冠队直接上门 */
-  else if(avgR>=6.6) genOffers(G_, offerUsed);          /* 打得好，自然有人来问 */
-  /* 租借请求：只给「有用一员 / 边缘球员」——主力不会被打发出去练级。
-     最多 3 家；租借定位不低于常规先发（去低级别球队踢主力才有意义）。 */
-  if(!G_.onLoan && (G_.roleId==='squad'||G_.roleId==='fringe')){
-    genLoanOffers(G_, offerUsed);
+  else if(starMarket){
+    if(sGrade) genEliteBid(G_, offerUsed);
+    genChampionBid(G_, seasonSummary, offerUsed);
+    genHeadlinerBids(G_, offerUsed);
   }
-  /* 租借中：额外给出「归队」这一选项 */
-  if(G_.onLoan){
-    const p=G_.onLoan;
-    offerUsed.add(p.tier+':'+p.idx);   /* 归队目标占坑，普通报价不再重复给母队 */
-    G_.offers.unshift({
-      kind:'return',
-      club:clubName(p.tier,p.idx), tier:p.tier, clubIdx:p.idx,
-      band:bandOf(p.tier,p.idx),
-      role:ROLE_PLAN[roleAtClub(G_,p.tier,p.idx)].name,
-      salary:Math.max(G_.salary,Math.round(G_.salary*1.05)),
-      years:Math.max(G_.contractYears,2),
-      fee:0
-    });
+  else if(form==='hot'){
+    genOffers(G_, offerUsed, form);   /* 打得好，自然有人来问（高级别/同级上游） */
+    genHeadlinerBids(G_, offerUsed);
   }
+  else if(form==='cold') genOffers(G_, offerUsed, form);  /* 打得差/出场少：低级别球队来捡人 */
+  /* 外部报价上限 10 家（续约是母队合同，不占市场额度）：
+     插队到最前的荣誉/鸡头报价优先保留，裁掉列表尾部的普通报价。 */
+  const renewOffers=G_.offers.filter(o=>o.kind==='renew');
+  const marketOffers=G_.offers.filter(o=>o.kind!=='renew').slice(0,10);
+  G_.offers=renewOffers.concat(marketOffers);
   return {retired:false, summary:seasonSummary};
 }
 
@@ -2453,43 +2521,81 @@ function seasonFate(o){
   return f;
 }
 
-/* 转会报价：固定 5 家问价（数量代表市场关注度，不掷骰）。
+/* 赛季表现画像（1202.5）：报价方向与待遇的唯一表现依据。
+   口径与 seasonFate 的 playerGood/playerBad 一致（本作评分标尺偏严，
+   赛季场均中位 ≈5.9~6.4）：
+     hot  = 出场 ≥5 且场均 ≥6.4   → 高级别球队来问价 / 同级更好待遇
+     cold = 出场 <5 或场均 <5.9   → 低级别报价 / 同级下游
+     warm = 其余                  → 同级市场，待遇随行就市
+   没踢过球（apps=0）不算 cold 也不算 hot：市场只按能力（CA/身价）估价。 */
+function marketForm(s){
+  const apps=(s&&s.apps)||0, avg=(s&&s.avgRating)||0;
+  if(apps>=5 && avg>=6.4) return 'hot';
+  if(apps>0 && (apps<5 || avg<5.9)) return 'cold';
+  return 'warm';
+}
+
+/* 转会报价（1202.6：上限 10 家；租借已移除，全部是永久转会）。
    定位逻辑：球队按档位（争冠/中上游/中游/保级）对球员能力有不同门槛——
-   保级队敢把核心位给新人，争冠队只肯给轮换位置。 */
-function genOffers(G_, used){
+   保级队敢把主力位给新人，争冠队只肯给轮换位置。
+
+   方向与表现挂钩（1202.5）：
+     hot  → 4 家高一级 + 6 家同级上游，薪资 ×1.25，不再出现低级别问价
+     cold → 2 家同级下游 + 8 家低一级，薪资 ×0.85
+     warm → 2 家按 CA/身价概率升级 + 2 家低一级 + 6 家同级 */
+function genOffers(G_, used, form){
   G_.offers=[];
   const ca=calcCA(G_);
-  /* 5 个报价：1 个可能升一级，1 个可能降一级，其余同级（强弱档随机）。
-     高一级的概率按 CA 与身价给 5%~60%：旧公式 (ca-10)/22 在 CA 110~285
-     时都大于 4，roll 永远超过 0.9，等于每次必出一家高一级俱乐部。 */
+  const f=form||'warm';
   const tiers=[];
-  const upChance=clamp(0.05+(ca-110)/300+Math.min(G_.marketValue,3000)/3000*0.10,0.05,0.60);
-  if(rnd()<upChance && G_.clubTier>=2) tiers.push(G_.clubTier-1); else tiers.push(G_.clubTier);
-  tiers.push(G_.clubTier);
-  tiers.push(G_.clubTier);
-  /* 只有第 4 家是「可能低一级」：旧写法这里是 ±1，等于又塞进一个高一级报价，
-     把 upChance 的意义抵消掉了。 */
-  tiers.push(G_.clubTier+1);
-  tiers.push(G_.clubTier);
-  tiers.forEach(t0=>{
+  const bands=[];   /* 与 tiers 一一对应：null=全联赛随机，[lo,hi]=档位区间 */
+  if(f==='hot'){
+    /* 表现好：高级别球队主动来问价（4 家），同级只挑上游（6 家） */
+    for(let i=0;i<4;i++){
+      if(G_.clubTier>1){ tiers.push(G_.clubTier-1); bands.push(null); }
+      else { tiers.push(1); bands.push([0,9]); }
+    }
+    for(let i=0;i<6;i++){ tiers.push(G_.clubTier); bands.push([0,9]); }
+  }else if(f==='cold'){
+    /* 表现差 / 出场少：同级只有下游肯接（2 家），其余是低级别问价（8 家）。
+       已在最低级别（tier5）时无处可降，全部落到同级下游。 */
+    for(let i=0;i<2;i++){ tiers.push(G_.clubTier); bands.push([10,19]); }
+    for(let i=0;i<8;i++){
+      tiers.push(clamp(G_.clubTier+1,1,5));
+      bands.push(G_.clubTier<5?null:[10,19]);
+    }
+  }else{
+    /* 中性：2 个可能升一级（概率按 CA 与身价 5%~60%），2 个低一级，6 个同级 */
+    const upChance=clamp(0.05+(ca-110)/300+Math.min(G_.marketValue,3000)/3000*0.10,0.05,0.60);
+    for(let i=0;i<2;i++){
+      if(rnd()<upChance && G_.clubTier>=2) tiers.push(G_.clubTier-1); else tiers.push(G_.clubTier);
+      bands.push(null);
+    }
+    for(let i=0;i<2;i++){ tiers.push(G_.clubTier+1); bands.push(null); }
+    for(let i=0;i<6;i++){ tiers.push(G_.clubTier); bands.push(null); }
+  }
+  /* 待遇随表现分化：hot 溢价 25%，cold 折价 15%（warm 维持原样） */
+  const payMul=f==='hot'?1.25:f==='cold'?0.85:1;
+  tiers.forEach((t0,i)=>{
     let tier=clamp(t0,1,5);
-    if(tier>G_.clubTier && rnd()<0.7) tier=G_.clubTier;
+    /* 中性档的「低一级」有 30% 概率被母队级别截回（旧逻辑保留）；
+       hot/cold 的方向是表现决定的，不再掷骰改写 */
+    if(f==='warm' && tier>G_.clubTier && rnd()<0.7) tier=G_.clubTier;
     tier=clamp(tier,1,5);
-    /* 档位分布：弱队比强队更愿意给核心位，所以 clubIdx 偏向中下游；
-       pickClubIdx 保证同一份报价列表里不会出现同一家俱乐部 */
-    const clubIdx=pickClubIdx(G_,tier,used,4,19);
+    const b=bands[i];
+    const clubIdx=pickClubIdx(G_,tier,used,b?b[0]:4,b?b[1]:19);
     G_.offers.push({
       kind:'contract',
       club:clubName(tier,clubIdx), tier, clubIdx,
       band:bandOf(tier,clubIdx),
-      role:ROLE_PLAN[offerRole(G_,tier,clubIdx)].name,
-      salary:Math.max(G_.salary+3,Math.round(G_.marketValue*0.012*(0.9+rnd()*0.6))+8),
+      role:ROLE_PLAN[marketRole(G_,tier,clubIdx)].name,
+      salary:Math.max(G_.salary+3,Math.round(G_.marketValue*0.012*(0.9+rnd()*0.6)*payMul)+8),
       years:ri(2,4)
     });
   });
 }
 
-/* 报价俱乐部去重：同一休赛期里每家俱乐部只出价一次（含巨头求购/租借/归队）。
+/* 报价俱乐部去重：同一休赛期里每家俱乐部只出价一次（含巨头求购/越级求购）。
    used 是跨所有报价生成器共享的 Set，键为 tier:clubIdx。
    首选区间 [lo,hi] 内拿不到新俱乐部时，放宽到全联赛 [0,19]；
    全部撞车（理论上不会发生：每级联赛 20 支队 > 最大报价数）再放开母队限制。 */
@@ -2512,6 +2618,15 @@ function pickClubIdx(G_,tier,used,lo,hi){
   return idx;
 }
 
+/* 定位降一档：1202.7 起只用于「跳高一级豪门」的沉淀降档
+   （key→starter / starter→squad / squad→squad），不再无差别压所有报价。
+   同级/低级别报价的地位保底见 marketRole。 */
+function offerRoleDown(roleId){
+  const i=ROLE_ORDER.indexOf(roleId);
+  if(i<=0) return ROLE_ORDER[0];
+  return ROLE_ORDER[i-1];
+}
+
 /* 转会时给出的定位：把「你的星级」放进目标联赛的坐标里估算。
    门槛按球队档位拉开差距——保级队求贤若渴（低门槛），争冠队人才济济（高门槛）。
 
@@ -2523,31 +2638,52 @@ function pickClubIdx(G_,tier,used,lo,hi){
      · 3.5★（略高于平均）          → 常规先发
      · 4.2★（明显强于平均）        → 核心球员
    档位修正：争冠队门槛再抬 0.5★、保级队降 0.3★ ——
-   强队不缺口人，弱队求贤若渴，这也符合真实转会。 */
+   强队不缺口人，弱队求贤若渴，这也符合真实转会。
+   注意：本函数只给「能力评估值」。1202.7 起最终写进报价前过
+   marketRole：同级/低级别保底当前定位，跳高一级才降一档。 */
 function offerRole(G_,tier,clubIdx){
   const st=caStars(calcCA(G_),tier);
-  const band=TIER_BAND_MAP[tier][clamp(clubIdx||0,0,19)];
-  const bandReq={title:0.5, upper:0.25, safe:0, releg:-0.3}[band]||0;
+  const band=bandOf(tier,clamp(clubIdx||0,0,19));
+  const bandReq=BAND_ROLE_REQ[band]||0;
   const gap=(st-3)-bandReq;
   if(gap>=1.2) return 'key';        /* 4.2★+ */
   if(gap>=0.5) return 'starter';    /* 3.5★+ */
-  if(gap>=-0.8) return 'squad';     /* 2.2★+ → 有用一员，先替补 */
-  return 'fringe';
+  return 'squad';                   /* 1202.6：最低档=有用一员（边缘球员已移除） */
 }
 
-/* S 级赛季判定（与成绩单 seasonGrade 同口径：贡献 + 场均评分，不含荣誉/出场）。
-   贡献满额表复制 ui.js seasonGrade 的 GRADE_TARGET，两处需同步修改 */
-function isSGradeSeason(s){
-  if(!s || s.apps===0) return false;
-  const GRADE_TARGET={前锋:26, 边锋:24, 中场:22, 边后卫:18, 后卫:16};
-  const tgt=GRADE_TARGET[s.position]||22;
+/* 赛季评级得分（与成绩单 seasonGrade 同口径：贡献 40% + 场均评分 60%，
+   不含荣誉/出场）。满额表 GRADE_TARGET 在 data.js，全站单一来源。
+   S ≥0.82 / A ≥0.64 / B ≥0.45 / C ≥0.26 / 其余 D。 */
+function seasonGradeScore(s){
+  if(!s || s.apps===0) return 0;
+  const tgt=(GRADE_TARGET[s.position]||GRADE_TARGET['中场']).impact;
   const impScore=clamp(Math.max(0,s.impact||0)/tgt,0,1);
   const ratingScore=clamp(((s.avgRating||5.5)-6.0)/1.6,0,1);
-  return (impScore*0.4+ratingScore*0.6)>=0.82;
+  return impScore*0.4+ratingScore*0.6;
+}
+function isSGradeSeason(s){ return seasonGradeScore(s)>=0.82; }
+function isAGradeSeason(s){ const x=seasonGradeScore(s); return x>=0.64 && x<0.82; }
+
+/* 报价定位的现实规则（1202.7）：卖方市场按「你刚踢出来的地位」出价，
+   不是买方联赛重新面试你。
+   · 同级 / 低级别 / 低一档球队：保底 = 你当前定位。核心球员收到的
+     报价至少是核心 —— 你在冠军队证明过的地位就是全市场公认的底价。
+   · 跳高一级豪门：允许降一档（key→starter）—— 去更高平台沉淀合理，
+     但不再无差别压到有用一员。
+   · 能力评估值高于保底时取高者（弱队抢强者可以给到超出你现定位的承诺）。
+   挂牌出售（sell）是例外：球队想甩掉你，报价按买方能力评估，不保底。 */
+function marketRole(G_, tier, clubIdx, opts){
+  const evalRole=offerRole(G_,tier,clubIdx);
+  const cur=ROLE_ORDER.indexOf(G_.roleId)>=0?G_.roleId:'squad';
+  if(opts && opts.noFloor) return evalRole;
+  let floor=cur;
+  if(tier<G_.clubTier) floor=offerRoleDown(cur);   /* 跳高一级：降一档 */
+  const fi=ROLE_ORDER.indexOf(floor), ei=ROLE_ORDER.indexOf(evalRole);
+  return ROLE_ORDER[Math.max(fi,ei)];
 }
 
-/* 巨头求购：S 级赛季且没有随队升级（升级已有专属命运事件）→
-   同级争冠队上门抢人。报价定位按能力正常评估，但队名取同级争冠档 */
+/* 巨头求购：S 级赛季，或「夺冠 + A 级」赛季（1202.7 荣誉加成）→
+   同级争冠队上门抢人。冠军成员的地位就是底价：定位走 marketRole 保底。 */
 function genChampionBid(G_, seasonSummary, used){
   const tier=G_.clubTier;
   /* 找同级争冠档的球队（非玩家母队，且不在已出价列表里） */
@@ -2563,17 +2699,83 @@ function genChampionBid(G_, seasonSummary, used){
     kind:'contract',
     club:pick0?pick0.name:clubName(tier,clubIdx), tier, clubIdx,
     band:'title',
-    role:ROLE_PLAN[offerRole(G_,tier,clubIdx)].name,
+    role:ROLE_PLAN[marketRole(G_,tier,clubIdx)].name,
     salary:Math.max(G_.salary*1.6,Math.round(G_.marketValue*0.016))+12,
     years:ri(3,4)
   });
 }
 
-/* 高一级球队求购（成绩一般/冲超失败 + 数据好 → 玩家选择去/不去） */
+/* S 级越级求购（1202.6）：表现达到 S 级 → 更上一级联赛（tier-2）的
+   保级队求购。跨两级是巨大的平台跃迁，但对方只承诺「有用一员」——
+   到了更高平台，一切从头证明自己。已在英冠/英超时无处可越，跳过。 */
+function genEliteBid(G_, used){
+  if(G_.clubTier<=2) return;
+  const tier=G_.clubTier-2;
+  const taken=used||new Set();
+  /* 找更上一级的保级档球队（非母队、未出价） */
+  const strength=leagueStrength(tier);
+  const relegClubs=strength
+    .map((t,i)=>({name:t.name, idx:i, band:bandOf(tier,i)}))
+    .filter(c=>c.band==='releg' && !taken.has(tier+':'+c.idx));
+  const pick0=relegClubs.length?relegClubs[ri(0,relegClubs.length-1)]:null;
+  const clubIdx=pick0?pick0.idx:pickClubIdx(G_,tier,taken,14,19);
+  if(pick0) taken.add(tier+':'+clubIdx);
+  G_.offers.unshift({
+    kind:'upgrade',
+    club:pick0?pick0.name:clubName(tier,clubIdx), tier, clubIdx,
+    band:'releg',
+    role:ROLE_PLAN.squad.name,   /* 越级求购只承诺有用一员 */
+    salary:Math.max(G_.salary*1.8,Math.round(G_.marketValue*0.018))+15,
+    years:ri(3,4)
+  });
+}
+
+/* 「宁为鸡头」报价（1202.7）：表现好（hot/A/S）的球员，低一档平台
+   （同级中游/保级队 + 低一级联赛球队）愿意给核心球员位置 + 溢价薪水。
+   现实逻辑：地位换平台 —— 在争冠队打轮换，不如去中游队当绝对核心。
+   最多 2 家，插到报价列表最前；总数仍受 10 家上限约束（调用方裁剪）。 */
+function genHeadlinerBids(G_, used){
+  const taken=used||new Set();
+  const myBand=bandOf(G_.clubTier,G_.clubIdx);
+  /* 只在「你现在平台不差」时出现：争冠/中上游球员才有鸡头报价 */
+  if(myBand!=='title' && myBand!=='upper') return;
+  const slots=[];
+  /* 同级中游/保级队（band safe/releg）：直接给核心 */
+  const strength=leagueStrength(G_.clubTier);
+  const lower=strength
+    .map((t,i)=>({idx:i,band:bandOf(G_.clubTier,i)}))
+    .filter(c=>(c.band==='safe'||c.band==='releg') && c.idx!==G_.clubIdx
+      && !taken.has(G_.clubTier+':'+c.idx));
+  if(lower.length){
+    const c=lower[ri(0,lower.length-1)];
+    taken.add(G_.clubTier+':'+c.idx);
+    slots.push({tier:G_.clubTier, clubIdx:c.idx, band:c.band});
+  }
+  /* 低一级联赛球队：也直接给核心（平台降一级，地位升满） */
+  if(G_.clubTier<5){
+    const t=G_.clubTier+1;
+    const idx=pickClubIdx(G_,t,taken,0,13);
+    slots.push({tier:t, clubIdx:idx, band:bandOf(t,idx)});
+  }
+  slots.forEach(s=>{
+    G_.offers.unshift({
+      kind:'contract',
+      club:clubName(s.tier,s.clubIdx), tier:s.tier, clubIdx:s.clubIdx,
+      band:s.band,
+      role:ROLE_PLAN.key.name,   /* 鸡头报价：核心球员位置是卖点 */
+      salary:Math.max(G_.salary*1.35,Math.round(G_.marketValue*0.015))+10,
+      years:ri(3,4)
+    });
+  });
+}
+
+/* 高一级球队求购（成绩一般/冲超失败 + 数据好 → 玩家选择去/不去）。
+   1202.7：跳高一级允许降一档沉淀（key→starter），但不再压到有用一员；
+   能力评估高于保底时取高者（marketRole）。 */
 function genUpgradeOffer(G_, used){
   const tier=clamp(G_.clubTier-1,1,5);
   const clubIdx=pickClubIdx(G_,tier,used||new Set(),0,19);
-  const role=ROLE_PLAN[offerRole(G_,tier,clubIdx)].name;
+  const role=ROLE_PLAN[marketRole(G_,tier,clubIdx)].name;
   G_.offers=[{
     kind:'upgrade',
     club:clubName(tier,clubIdx), tier, clubIdx,
@@ -2584,59 +2786,27 @@ function genUpgradeOffer(G_, used){
   }];
 }
 
-/* 球队出售 / 租借你（球队成绩好 + 你数据差 → 玩家选择去/不去）
-   租借规则统一：定位不低于常规先发 */
+/* 球队出售你（球队成绩好 + 你数据差 → 玩家选择去/不去）。
+   1202.6：租借已移除，全部是永久转会，多去同级或低一级。 */
 function genSellOffers(G_, used){
   G_.offers=[];
   const n=ri(1,2);
   for(let i=0;i<n;i++){
-    const loan=rnd()<0.45;
-    /* 出售多去同级或略低级别；租借多去低半档争取出场 */
-    let tier=G_.clubTier+(loan?(rnd()<0.7?1:-1):(rnd()<0.5?0:1));
+    /* 出售多去同级或略低级别 */
+    let tier=G_.clubTier+(rnd()<0.5?0:1);
     tier=clamp(tier,1,5);
-    if(!loan && tier===G_.clubTier && rnd()<0.5) tier=clamp(G_.clubTier+(G_.clubTier>1?-1:1),1,5);
-    /* 球队与定位必须用同一个 clubIdx：旧代码两次 ri(0,7) 会「按 A 队评定位、按 B 队发报价」；
-       pickClubIdx 保证多份出售/租借报价互不重复 */
+    if(tier===G_.clubTier && rnd()<0.5) tier=clamp(G_.clubTier+(G_.clubTier>1?-1:1),1,5);
+    /* 球队与定位必须用同一个 clubIdx；pickClubIdx 保证多份出售报价互不重复。
+       挂牌出售不保底：球队想甩掉你，报价按买方能力评估（noFloor）。 */
     const clubIdx=pickClubIdx(G_,tier,used||new Set(),0,19);
-    let r=offerRole(G_,tier,clubIdx);
-    if(loan){
-      const order=['fringe','squad','starter','key'];
-      if(order.indexOf(r)<order.indexOf('starter')) r='starter';
-    }
-    const role=ROLE_PLAN[r].name;
+    const role=ROLE_PLAN[marketRole(G_,tier,clubIdx,{noFloor:true})].name;
     G_.offers.push({
-      kind:loan?'loan':'sell',
+      kind:'sell',
       club:clubName(tier,clubIdx), tier, clubIdx,
       band:bandOf(tier,clubIdx),
       role,
       salary:Math.max(5,Math.round(G_.marketValue*0.01*(0.8+rnd()*0.5))+6),
-      years:loan?1:ri(2,3)
-    });
-  }
-}
-
-/* 租借请求（休赛期常规来源）：
-   · 只面向「有用一员 / 边缘球员」——主力不需要外租
-   · 最多 3 家问价
-   · 定位承诺不低于常规先发：租借是为了踢上球，不是去坐板凳 */
-function genLoanOffers(G_, used){
-  const n=ri(1,3);
-  const taken=used||new Set();
-  for(let i=0;i<n;i++){
-    /* 租借多去低半档的球队（下级联赛更需要即战力） */
-    const tier=clamp(G_.clubTier+(rnd()<0.75?1:-1),1,5);
-    /* 定位不低于常规先发：直接算，低于 starter 就顶到 starter */
-    const clubIdx=pickClubIdx(G_,tier,taken,0,19);
-    const r=offerRole(G_,tier,clubIdx);
-    const roleOrder=['fringe','squad','starter','key'];
-    const fixed=roleOrder.indexOf(r)<roleOrder.indexOf('starter')?'starter':r;
-    G_.offers.push({
-      kind:'loan',
-      club:clubName(tier,clubIdx), tier, clubIdx,
-      band:bandOf(tier,clubIdx),
-      role:ROLE_PLAN[fixed].name,
-      salary:Math.max(5,Math.round(G_.marketValue*0.01*(0.8+rnd()*0.5))+6),
-      years:1
+      years:ri(2,3)
     });
   }
 }
@@ -2647,8 +2817,8 @@ function genLoanOffers(G_, used){
    双重决定语气：
    1) 方向（升/平/降）定基调
    2) 合同定位定热度——核心球员 = 官宣即头条（教练极高评价、球迷狂喜）；
-      常规先发 = 积极但克制；有用一员 = 补深度（教练平淡、球迷无感）；
-      边缘球员 = 纯阵容填充（教练谈未来、球迷冷淡）。
+      常规先发 = 积极但克制；有用一员 = 补深度（教练平淡、球迷无感）。
+   1202.6：租借/归队/边缘球员已移除，只剩永久转会与续约。
    ============================================================ */
 const NEWS_LINES={
   up:{
@@ -2677,71 +2847,63 @@ const ROLE_NEWS={
   squad:{
     coach:['他给阵容增加了厚度，轮换会有更多选择。','我们需要他在需要的时候顶上来。','每个位置都需要竞争，他懂这个道理。'],
     fans:['签了个轮换球员，正常操作。','板凳厚度+1，没什么好激动的。','希望关键时候能顶上去吧。']
-  },
-  fringe:{
-    coach:['他有潜力，我们愿意给平台和时间。','先跟队训练，未来再看。','年轻球员需要机会，我们这里能给。'],
-    fans:['这是谁？青训营挖来的？','凑人数的签约吧。','二队见吧。']
   }
 };
 /* 球员本人发言按定位调整心态 */
 const ROLE_SELF={
   key:['教练把话说到这个份上，我只能用表现回报。','这里需要我，我也需要这里，就这么简单。','我会承担起责任，这是我来这里的原因。'],
   starter:['我会争取一个主力位置，这是我的目标。','能来这里我很高兴，剩下靠训练说话。','竞争?我从来不怕竞争。'],
-  squad:['能获得机会我就满足了，我会证明自己值得更多。','一步步来，先站稳脚跟。','哪怕从替补打起，我也没有问题。'],
-  fringe:['能站上这个平台已经是机会，我会拼命抓住它。','我知道自己要证明的东西很多。']
+  squad:['能获得机会我就满足了，我会证明自己值得更多。','一步步来，先站稳脚跟。','哪怕从替补打起，我也没有问题。']
 };
 
 function buildTransferNews(o, mode){
   const club=o.club, tier=tierName(o.tier);
   const oldTier=G.clubTier;
-  const dir = o.kind==='loan' ? 'flat'
-    : o.kind==='return' ? 'flat'
-    : o.tier<oldTier ? 'up' : o.tier>oldTier ? 'down' : 'flat';
+  const dir = o.tier<oldTier ? 'up' : o.tier>oldTier ? 'down' : 'flat';
   const pool=NEWS_LINES[dir];
-  /* 定位 id：从报价里的定位名反查（key/starter/squad/fringe） */
+  /* 定位 id：从报价里的定位名反查（key/starter/squad） */
   const roleId=(Object.keys(ROLE_PLAN).find(k=>ROLE_PLAN[k].name===o.role))||'squad';
   const rolePool=ROLE_NEWS[roleId]||ROLE_NEWS.squad;
   const who=G.name;
   const lines=[];
 
-  if(o.kind==='loan'){
-    lines.push({who:'俱乐部官方', text:`${who}以租借形式加盟${club}，租期至赛季结束。`});
-    lines.push({who:'主教练', text:pick(['他需要稳定的出场时间，这里能给他。','我们先看他能不能适应这个级别。','租借对三方都好，剩下的看他。'])});
-    lines.push({who:'球迷', text:pick(['租来的，能有多大心思？','先踢出来再说吧。','希望他别只是来镀金。'])});
-    lines.push({who:who, text:pick(['我想踢球，这就够了。','谢谢信任，我会用表现说话。'])});
-  }else if(o.kind==='return'){
-    lines.push({who:'俱乐部官方', text:`${who}结束租借，回归${club}。`});
-    lines.push({who:'主教练', text:pick(['他在外面证明了自己，现在轮到我们看看。','回来就得按这里的标准来。','我们会给他机会，但要自己抓住。'])});
-    lines.push({who:'球迷', text:pick(['自家孩子回来了。','希望这次别再被租出去。','先看看训练状态。'])});
-    lines.push({who:who, text:pick(['回家的感觉很好。','我准备好了。'])});
-  }else{
-    lines.push({who:'俱乐部官方', text:`${club}正式宣布签下${who}，合同 ${o.years} 年，周薪 €${Math.round(o.salary)}k。`});
-    /* 主教练与球迷：方向基调 + 定位热度各出一半概率，
-       核心球员时热度线必出（极积极），有用一员时基调线本身已平淡 */
-    lines.push({who:'主教练', text:pick(roleId==='key'?rolePool.coach:(rnd()<0.5?rolePool.coach:pool.coach))});
-    lines.push({who:'球迷', text:pick(roleId==='key'?rolePool.fans:(rnd()<0.5?rolePool.fans:pool.fans))});
-    lines.push({who:who, text:pick(ROLE_SELF[roleId]||ROLE_SELF.squad)});
-  }
+  lines.push({who:'俱乐部官方', text:`${club}正式宣布签下${who}，合同 ${o.years} 年，周薪 €${Math.round(o.salary)}k。`});
+  /* 主教练与球迷：方向基调 + 定位热度各出一半概率，
+     核心球员时热度线必出（极积极），有用一员时基调线本身已平淡 */
+  lines.push({who:'主教练', text:pick(roleId==='key'?rolePool.coach:(rnd()<0.5?rolePool.coach:pool.coach))});
+  lines.push({who:'球迷', text:pick(roleId==='key'?rolePool.fans:(rnd()<0.5?rolePool.fans:pool.fans))});
+  lines.push({who:who, text:pick(ROLE_SELF[roleId]||ROLE_SELF.squad)});
   return {
-    kicker:o.kind==='loan'?'租借快讯':o.kind==='return'?'归队快讯':'转会快讯',
-    title:`${who}${o.kind==='loan'?'租借加盟':o.kind==='return'?'回归':'加盟'}${club}`,
+    kind:o.kind||'contract',
+    kicker:'转会快讯',
+    title:`${who}加盟${club}`,
     sub:`${tier} · 定位 ${o.role||'—'} · 周薪 €${Math.round(o.salary)}k`,
     lines
   };
 }
 
+/* 报价 → 球队索引：优先用报价自带的 clubIdx（所有生成器都已携带）。
+   旧实现按队名 indexOf 反查，玩家自定义队名（clubName）与联赛池名不一致时
+   反查失败会静默落到第 0 支队。名字反查只作旧存档兜底。 */
+function offerClubIdx(o){
+  if(typeof o.clubIdx==='number' && o.clubIdx>=0 && o.clubIdx<=19) return o.clubIdx;
+  const t=CLUB_TIERS.find(c=>c.tier===o.tier);
+  const i=t?t.clubs.indexOf(o.club):-1;
+  return i>=0?i:0;
+}
 function acceptOffer(idx){
   const o=G.offers[idx]; if(!o) return;
   const oldTier=G.clubTier;
   if(o.kind==='renew'){
-    /* 续约：留在本队，涨薪，合同年限重置 */
+    /* 续约：留在本队，涨薪，合同年限重置。
+       1202.7：定位原样保留 —— 你没换队，核心身份不重置。 */
     G.salary=o.salary; G.contractYears=o.years;
-    G.roleId=coachRecommend(G);
     G.offers=[];
     G.lastTransferNews={
+      kind:'renew',
       kicker:'续约快讯',
       title:`${G.name}与${o.club}续约`,
-      sub:`${tierName(o.tier)} · 定位 ${o.role} · 周薪 €${Math.round(o.salary)}k`,
+      sub:`${tierName(o.tier)} · 定位 ${ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:o.role} · 周薪 €${Math.round(o.salary)}k`,
       lines:[
         {who:'俱乐部官方', text:`${o.club}宣布与${G.name}完成续约，新合同 ${o.years} 年。`},
         {who:'主教练', text:pick(['他在这里待得舒服，这是好事。','我们需要他留下来，位置也留给他。'])},
@@ -2751,57 +2913,32 @@ function acceptOffer(idx){
     };
     return;
   }
-  if(o.kind==='return'){
-    /* 归队：定位按能力重新评估，不再保留租借身份 */
-    G.clubTier=o.tier; G.clubIdx=o.clubIdx;
-    G.clubName=clubName(o.tier,o.clubIdx);   /* 归队后俱乐部名必须同步回母队 */
-    G.onLoan=null;
-    G.salary=o.salary; G.contractYears=o.years;
-    /* 归队同样清「保位」标记：租借期间的核心球员身份不该带回母队 */
-    G.coachRoleStale=true;
-    G.cycleRatings=[];
-    G.roleId=coachRecommend(G);
-    /* 归队也要重建联赛：否则积分榜、赛程还停在租借球队 */
-    G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G));
-    if(G.league.teams[G.clubIdx]){
-      G.league.teams[G.clubIdx].name=G.clubName;
-      G.league.teams[G.clubIdx].ca=Math.round(calcCA(G)*0.95);
-    }
-    G.offers=[];
-    return;
-  }
-  if(o.kind==='loan'){
-    /* 租借：记下母队，赛季末归队；合同与薪资随母队保留 */
-    G.onLoan={tier:G.clubTier,idx:G.clubIdx};
-    G.clubTier=o.tier; G.clubName=o.club;
-    G.clubIdx=CLUB_TIERS.find(c=>c.tier===o.tier).clubs.indexOf(o.club);
-    if(G.clubIdx<0) G.clubIdx=0;
-    G.rep=clamp(G.rep+2,0,100);
-  }else{
-    /* 永久转会：若正处租借期，接受即中断租借不再归队 */
-    G.onLoan=null;
-    /* 记录转会历史：一人一城成就以「生涯零转会」为准 */
-    if(!Array.isArray(G.transferHistory)) G.transferHistory=[];
-    G.transferHistory.push({season:G.season, from:G.clubName||clubName(G.clubTier,G.clubIdx),
-      to:o.club, kind:o.kind});
-    G.clubTier=o.tier; G.clubName=o.club;
-    G.clubIdx=CLUB_TIERS.find(c=>c.tier===o.tier).clubs.indexOf(o.club);
-    if(G.clubIdx<0) G.clubIdx=0;
-    G.salary=o.salary; G.contractYears=o.years;
-    G.rep=clamp(G.rep+(o.tier<oldTier?8:2),0,100);
-  }
-  /* 换队（租借/转会）后必须重建联赛：积分榜、赛程、球迷态度、排名都指向新球队；
+  /* 1202.6：租借/归队已移除，只剩续约与永久转会 */
+  /* 永久转会 */
+  /* 记录转会历史：一人一城成就以「生涯零转会」为准 */
+  if(!Array.isArray(G.transferHistory)) G.transferHistory=[];
+  G.transferHistory.push({season:G.season, from:G.clubName||clubName(G.clubTier,G.clubIdx),
+    to:o.club, kind:o.kind});
+  G.clubTier=o.tier; G.clubName=o.club;
+  G.clubIdx=offerClubIdx(o);
+  G.salary=o.salary; G.contractYears=o.years;
+  G.rep=clamp(G.rep+(o.tier<oldTier?8:2),0,100);
+  /* 换队后必须重建联赛：积分榜、赛程、球迷态度、排名都指向新球队；
      否则数据面板的「联赛排名」还在读旧联赛的旧队，赛季结算也会对不上。 */
   G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G));
   if(G.league.teams[G.clubIdx]){
     G.league.teams[G.clubIdx].name=G.clubName;
     G.league.teams[G.clubIdx].ca=Math.round(calcCA(G)*0.95);
   }
+  /* 1202.7：起始定位 = 报价承诺的定位（谈判层已移除，承诺即起点）。
+     之后的升降纯靠在新球队的表现（checkRoleChange）。 */
   if(o.role) G.roleId=Object.keys(ROLE_PLAN).find(k=>ROLE_PLAN[k].name===o.role)||G.roleId;
-  /* v1201.3：换队/租借后必须重新证明自己 —— 清掉「保位」标记，
-     否则在新球队里，哪怕上家的核心球员身份也会被 coachRecommend 一直抱住。 */
-  G.coachRoleStale=true;
-  G.cycleRatings=[];
+  /* 换队后表现记录清零：近 5 场评分窗 / 近期均分都是「在这家队的表现」，
+     不带上家的数据；冷却与待弹谈话一并重置。 */
+  G.perfAvg=0;
+  G.lowStreakLog=[];
+  G.roleChangeCd=0;
+  G.roleTalk=null;
   G.offers=[];
 }
 
@@ -2946,14 +3083,16 @@ function importLegacySave(){
 }
 
 /* 旧键 → 新键（属性体系第 4 版：身体4/技术4/精神4）
-   老档里没有的属性用近义键补，缺失则按 5 兜底 */
+   老档里没有的属性用近义键补，缺失则按 6 兜底。
+   门将键（diving/reflexes/handling/command/kicking）已删：
+   五位置体系没有门将，这些映射目标键不在任何 ATTRS_BY_POS 里，永远查不到。 */
 const ATTR_KEY_MAP={
   attack:'finishing', finishing:'finishing', defense:'strength', physical:'strength',
-  diving:'reflexes', command:'command', communication:'command',
+  communication:'teamwork',
   positioning:'positioning', offball:'offball', dribbling:'dribbling', technique:'technique',
   passing:'passing', crossing:'passing', vision:'vision', decisions:'decisions',
   composure:'composure', pace:'pace', acceleration:'pace', stamina:'stamina',
-  reflexes:'reflexes', handling:'handling', aerial:'heading', kicking:'kicking',
+  aerial:'heading',
   setpiece:'technique', jumping:'jumping', strength:'strength',
   marking:'marking', heading:'heading', tackling:'tackling'
 };
@@ -3036,7 +3175,10 @@ function migrateSave(S){
           S.attr[k]=clamp(Math.round(S.attr.marking),3,16);      /* 防守站位 ≈ 旧盯人 */
         }
         else if(k==='offball' && typeof S.attr.vision==='number'){
-          S.attr[k]=clamp(Math.round((S.attr.vision+S.attr.composure||S.attr.vision)/2),3,16);
+          /* 旧档 composure 可能缺失：先兜底再相加。
+             旧写法 (vision+composure||vision) 因 + 优先于 || 语义错误 */
+          const comp=(typeof S.attr.composure==='number')?S.attr.composure:S.attr.vision;
+          S.attr[k]=clamp(Math.round((S.attr.vision+comp)/2),3,16);
         }
         else{
           S.attr[k]=clamp(Math.round(avg+(rnd()*2-1)*1.5),3,16);
@@ -3059,7 +3201,8 @@ function migrateSave(S){
       }[S.position]||{};
       S.fieldRoleId=GUESS[best]||((ROLES_BY_POS[S.position]||[])[0]||{}).id||null;
     }
-    if(!S.spTask) S.spTask='none';
+    /* 1202.6：「不参与」已移除，旧档默认改主罚手 */
+    if(!S.spTask || S.spTask==='none') S.spTask='taker';
     S.attrVersion=5;
   }
 
@@ -3082,8 +3225,13 @@ function migrateSave(S){
   if(typeof S.roundTrained!=='number') S.roundTrained=-1;
   if(!Array.isArray(S.matchLog)) S.matchLog=[];
   if(!Array.isArray(S.transferHistory)) S.transferHistory=[];
-  if(!Array.isArray(S.cycleRatings)) S.cycleRatings=[];
   if(!Array.isArray(S.lowStreakLog)) S.lowStreakLog=[];
+  /* 1202.7：周期谈判层移除 —— 旧档的周期评分/沟通状态/保位标记清掉，
+     补上纯表现驱动的冷却与待弹谈话字段。定位本身原样保留。 */
+  delete S.cycleRatings; delete S.coach; delete S.coachCycle;
+  delete S.coachRoleStale; delete S.roleDemoted;
+  if(typeof S.roleChangeCd!=='number') S.roleChangeCd=0;
+  if(!('roleTalk' in S)) S.roleTalk=null;
   if(!S.seasonStats) S.seasonStats={apps:0,goals:0,assists:0,keyPasses:0,tackles:0,ratings:[],motm:0,impact:0,impactAtk:0,impactOrg:0,impactDef:0};
   ['impactAtk','impactOrg','impactDef','keyPasses','tackles'].forEach(k=>{ if(typeof S.seasonStats[k]!=='number') S.seasonStats[k]=0; });
   if(!S.careerStats) S.careerStats={apps:0,goals:0,assists:0,cleanSheets:0,motm:0,ratings:[],seasons:0};
@@ -3100,6 +3248,16 @@ function migrateSave(S){
   S.trainDays=clamp(Math.round(S.trainDays),0,WEEK_DAYS);
 
   if(typeof S.seasonMeanMul!=='number') S.seasonMeanMul=1;
+  /* 模拟赛季策略：旧档没有则补空。
+     1202.5：reportArchive（月报归档）已随生涯归档功能移除，旧档里的残留一并清掉 */
+  S.simPlan=S.simPlan?normalizeSimPlan(S.simPlan):null;
+  delete S.reportArchive;
+  /* 种子随机流：旧档没有 rngState，用 seed 重建（seed 也缺则给固定值，
+     保证旧档读入后同样可复现）。流状态随存档 JSON 自动保存/恢复。 */
+  if(typeof S.seed!=='number') S.seed=1;
+  S.seed=(S.seed>>>0)||1;
+  if(typeof S.rngState!=='number') S.rngState=S.seed;
+  S.rngState=S.rngState>>>0;
   if(oldTierSchema){
     /* 旧世界 3 级 / 8 队 → 新世界 5 级 / 20 队：
        级别 1/2/3（中超/中甲/中乙）原样落到英超/英冠/英甲；
@@ -3121,15 +3279,30 @@ function migrateSave(S){
   else if(wasOldSchema) S.fitness=clamp(Math.round(S.fitness/100*maxFit),0,maxFit);
   S.fitness=clamp(S.fitness,0,maxFit);
 
-  /* 定位：旧档的 rotate 已废弃 */
-  const roleOrder=['fringe','squad','starter','key'];
-  if(roleOrder.indexOf(S.roleId)<0) S.roleId=coachRecommend(S);
-  if(typeof S.coachCycle!=='number') S.coachCycle=-1;
-  if(!('coach' in S)) S.coach=null;
+  /* 定位：旧档的 rotate / fringe（边缘球员）已废弃。
+     1202.6：fringe 并入 squad（有用一员），其余非法值按能力重算。 */
+  if(S.roleId==='fringe') S.roleId='squad';
+  if(ROLE_ORDER.indexOf(S.roleId)<0) S.roleId=coachRecommend(S);
+  /* 1202.7：谈判层字段已在上方统一 delete，这里不再补默认值
+     （旧版在此处又把 coach / coachCycle 补回来，等于迁移没生效）。 */
+  /* 1202.6：租借逻辑整体移除 —— 旧档的租借身份/母队/租借报价全部清掉。
+     正在租借中的旧档：就地转为当前球队的永久球员（合同至少保 1 年）。 */
+  if(S.onLoan){
+    S.onLoan=null;
+    S.contractYears=Math.max(1,Math.round(Number(S.contractYears)||1));
+  }
+  delete S.parentClub;
+  if(Array.isArray(S.offers)){
+    S.offers=S.offers.filter(o=>o && o.kind!=='loan' && o.kind!=='return');
+  }
+  /* 定位球任务：「不参与」已移除，旧档 none 转主罚手 */
+  if(!S.spTask || S.spTask==='none') S.spTask='taker';
   /* 训练安排 / 月报（v1129.2 起） */
   if(!('trainPlan' in S)) S.trainPlan=null;
   if(typeof S.planRound!=='number') S.planRound=-1;
   if(!('month' in S)) S.month=null;
+  if(!('seasonLog' in S)) S.seasonLog=null;
+  if(!('lastTransferNews' in S)) S.lastTransferNews=null;
   if(!('pendingReport' in S)) S.pendingReport=null;
   if(!S.trainPlan){
     S.trainPlan={line:S.trainLine||'tech',nature:S.trainNature||'basic',
