@@ -297,7 +297,7 @@ body{
      左下角的签直接贴边；正方之后纵向多出近一倍空间，
      内容可以摊开排（见 .t-main / .fx-who / .lg-band 的间距调整）。
      兜底 max宽 = (可用高 - 行距 - chrome) / 3，正方形宽高同值。 */
-  width:100%;max-width:var(--tile-max,calc((100dvh - 420px)/3));justify-self:center;
+  width:100%;max-width:var(--tile-max,100%);justify-self:center;
   box-shadow:var(--hard-sh);transition:transform .12s}
 .tile:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--ink)}
 /* 网点纹理（v1201.17）：只在右下角露一片，向左上淡出
@@ -568,7 +568,7 @@ body{
   /* 默认值（JS 未跑时的兜底）：三排、正方形，故 max宽 = (可用高 - 两条行距 - chrome) / 3。
      chrome 取 420px（顶栏 + 底栏 + 上下留白），是三排布局的实测值。
      v1201.17：aspect-ratio 5/3 → 1/1，与 .tile 同步回正方形。 */
-  width:100%;max-width:var(--tile-max,calc((100dvh - 420px)/3));justify-self:center;
+  width:100%;max-width:var(--tile-max,100%);justify-self:center;
   aspect-ratio:1/1;min-height:0}
 /* 半格（赛程/积分榜）：高度由 t-col 的 flex 分配，不用 aspect-ratio；
    底边距跟整卡走 --pad-b，两格左下角的签才有呼吸。 */

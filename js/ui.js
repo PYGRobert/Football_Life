@@ -481,6 +481,8 @@ function switchScreen(id){
   const el=$('#'+id);
   if(el) el.classList.add('active');
   window.scrollTo(0,0);
+  /* v1202.1：切屏后布局变了，方格尺寸要重新量（等下一帧，display 生效后再算） */
+  refitTiles();
 }
 
 /* ---------- 主操作 ---------- */
@@ -893,6 +895,7 @@ function loanOffers(){ return (G&&G.offers||[]).filter(o=>offerKind(o)==='loan')
 function showOffseason(){
   switchScreen('offseason');
   renderOffseason();
+  refitTiles();          /* v1202.1：休赛期 2×2 网格要独立量一次 */
   saveGame();
 }
 
@@ -1120,29 +1123,67 @@ function renderAll(){
   fitTiles();
 }
 
-/* 主界面方格按可视高度收缩，保证整屏不出现纵向滚动。
+/* 主界面 / 休赛期的方格尺寸。
+   ------------------------------------------------------------
+   v1202.1：从「按屏幕高度压缩，保证整屏不滚动」改成
+   「以列宽为准，高度只做软上限，宁可滚动也不缩格子」。
 
-   v1201.17：卡片改回正方形（aspect-ratio 1/1）—— 用户要求「拉高卡片、变方形」。
-   一排三格、三排：每格可用高度 perRow=(avail-24)/3（3 排 + 两条 12px 行距）。
-   正方形下 width == height，所以 max 直接取 perRow，不再乘 5/3。
-   --tile-max 单位仍是「宽度」，同时约束 .tile 与 .t-col。
+   玩家原话：「游戏页面现在的高度锁死了，导致手机高度不够时会导致方格缩小」
+             「休赛期页面存在同样甚至更严重的问题」
 
-   沿革（供后续排查）：
-   - v1201.9：格子从正方压到 5/3，fitTiles 改成 width = height*(5/3)。
-   - v1201.11：赛程格拆成「赛程 + 积分榜」两个半格，5 格变 6 格，
-     排列 3 行 × 2 列；行数常量 2→3，perRow=(avail-24)/3。
-   - v1201.10 曾输出 --tile-h（通栏赛程格用），v1201.11 赛程格回半格后删除。 */
+   旧做法（v1201.17）：max = (innerHeight - top - 88 - 24) / 3，
+   一律按「3 排 + 主界面顶栏/底栏」算。两个毛病：
+     ① 只缩不放，且没有真正的下限 —— 667px 屏缩到 155，
+        568px 屏缩到 96（Math.max 兜底值），字全糊在一起；
+     ② **写死 3 排、且只取第一个 .tiles**。休赛期是 2×2（两排），
+        永远拿不到 --tile-max，只能用 CSS 的 (100dvh-420px)/3 兜底 ——
+        那个公式是按主界面 3 排 + 顶栏底栏写的，套到 2 排的休赛期上：
+        800px 屏算出 126px、667px 屏 82px、568px 屏 49px，
+        比主界面还惨，这就是「更严重」的来源。
+
+   现在的规则：
+     · 格子宽度**先占满列宽**（正方形，宽 = 高 = 列宽），
+       宽度本身已经被 body 的 max-width:480px 限死，所以不会无限变大；
+     · 高度只做**软上限**：算出的每排可用高若 >= FLOOR 才用来压，
+       否则视为"屏幕太矮，压了就不能看"，保持列宽、让页面滚动。
+     · 行数 / 列数**从网格自身推导**（子元素数 ÷ 列数），
+       主界面 3 排、休赛期 2 排各算各的，不再共用一套常量。 */
+/* 方格尺寸：**只由列宽决定，永不按屏幕高度压缩**。
+   ------------------------------------------------------------
+   玩家原话：「游戏页面现在的高度锁死了，导致手机高度不够时会导致方格缩小」
+             「休赛期页面存在同样甚至更严重的问题」
+
+   旧做法（v1201.17）追求「整屏不出现纵向滚动」，所以
+   max = (innerHeight - 顶栏 - 底栏 - 行距) / 3，把格子压到能塞进一屏。
+   这条路本身是错的，两个证据：
+
+     ① **在 800px 高的常规手机上就已经在缩**。480 宽屏内容区 452，
+        两列各 220；而 800 高按公式只算出 186 —— 白白让掉 34px，
+        格子变成 186×186 的小方块，屏幕上还剩下半屏空白。
+        也就是说这不是"极端矮屏才触发的兜底"，是常态。
+     ② **写死 3 排、且只取第一个 .tiles**，休赛期是 2 排（2×2），
+        永远拿不到 --tile-max，只能吃 CSS 里的 (100dvh-420px)/3 兜底，
+        那个公式是按主界面 3 排 + 顶栏底栏写的：
+        800px 屏算出 126、667px 屏 82、568px 屏 49 —— 比主界面更惨，
+        这就是玩家说的「更严重」。
+
+   现在的规则只有一条：**宽 = 高 = 列宽**（正方形），
+   列宽天然被 body 的 max-width:480px 限住，不会无限放大；
+   屏幕装不下就让页面滚动 —— 滚动条是可接受的代价，
+   把格子压成邮票、字糊成一团是不可接受的。
+
+   于是这个函数不再需要任何计算：`--tile-max` 的 CSS 兜底值就是 100%，
+   格子自己按网格列宽撑满即可。保留函数名是为兼容现有调用点。 */
 function fitTiles(){
-  const tiles=$('.tiles'); if(!tiles) return;
-  const r=tiles.getBoundingClientRect();
-  if(r.top<=0) return;
-  const reserve=88;
-  const avail=window.innerHeight-r.top-reserve;
-  const perRow=(avail-24)/3;               /* 三排 + 两条 12px 行间距 */
-  const max=Math.max(96,Math.floor(perRow)); /* v1201.17 正方形：宽 == 高 */
-  tiles.style.setProperty('--tile-max',max+'px');
+  /* 显式清掉可能残留的内联变量（老版本存档页面 / Tauri 热重载会留下） */
+  $$('.tiles').forEach(tiles=>{
+    if(tiles.style.getPropertyValue('--tile-max')) tiles.style.removeProperty('--tile-max');
+  });
 }
+/* 切屏 / 旋转后重新量一次（等下一帧，display 生效后再算） */
+function refitTiles(){ requestAnimationFrame(fitTiles); }
 window.addEventListener('resize',()=>{ if(G) fitTiles(); });
+window.addEventListener('orientationchange',()=>{ if(G) refitTiles(); });
 
 function renderTop(){
   if(!G) return;
