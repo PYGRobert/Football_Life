@@ -86,7 +86,7 @@ const cons=run(`(function(){
   /* 实际结算：cupPlayWeek 后日志里的对手必须与公布一致 */
   const r=cupPlayWeek(null,G);
   const log=r&&r.res?r.res:null;
-  const playedOpp=r&&r.pend?r.pend.opp:null;
+  const playedOpp=r&&r.pend&&r.pend.opp?r.pend.opp.name:null;
   const playMatch=announced&&playedOpp===announced.opp;
   /* 结算后 drawnRound 清空 */
   const cleared=e.st.drawnRound===null;

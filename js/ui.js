@@ -34,6 +34,15 @@ let slotMode='load';      /* 存档槽面板模式：load=读取 / replace=替�
    纯队名）用兄弟节点挂徽，不要把徽塞进文字元素里。 */
 const CREST_BY_NAME={};
 LEAGUE_TIERS.forEach(t=>t.clubs.forEach((c,i)=>{ CREST_BY_NAME[c.name]=t.id+'-'+i; }));
+/* 1203.19：身份键优先 —— 队对象/摘要里带的 crestKey 是权威来源
+   （玩家队升级后 = 出身队徽，AI 队 = 池位）。
+   调用口径：crestHtml(tier,idx,name,size,crestKey)。
+   有 crestKey 直接用；否则 tier+idx 拼；再否则队名反查；都没有落兜底盾。 */
+function crestKeyOf(tier,idx,name,crestKey){
+  if(crestKey) return crestKey;
+  if(tier!=null&&idx!=null) return tier+'-'+idx;
+  return CREST_BY_NAME[name]||null;
+}
 function crestColors(name){
   let h=0;
   for(let i=0;i<name.length;i++) h=(h*31+name.charCodeAt(i))>>>0;
@@ -43,16 +52,46 @@ function crestColors(name){
   const p=P[h%P.length];
   return {c1:p[0],c2:p[1]};
 }
-function crestHtml(tier,idx,name,size){
+function crestHtml(tier,idx,name,size,crestKey){
   const s=size||18;
-  const key=(tier!=null&&idx!=null)?(tier+'-'+idx):(CREST_BY_NAME[name]||null);
+  const key=crestKeyOf(tier,idx,name,crestKey);
   const ini=(name||'?').slice(0,1);
   const c=crestColors(name||'');
+  /* 1203.19：去掉 loading="lazy" —— 徽只有几 KB~几十 KB，懒加载的
+     收益远小于「滚动到才发请求」的首屏空白代价；配合启动预加载，
+     所有徽在首次渲染前就进缓存。 */
   const img=key
-    ?`<img src="assets/crests/${key}.png" alt="" loading="lazy" onerror="this.parentNode.classList.add('no-img');this.remove()">`
+    ?`<img src="assets/crests/${key}.png" alt="" onerror="this.parentNode.classList.add('no-img');this.remove()">`
     :'';
   return `<span class="crest${key?'':' no-img'}" style="--cs:${s}px;--c1:${c.c1};--c2:${c.c2}">${img}<i class="crest-fb">${ini}</i></span>`;
 }
+/* 1203.19：启动预加载 —— 100 张徽全部提前进浏览器缓存。
+   页面一加载就发请求（不等 DOMContentLoaded 的渲染链），
+   玩家开档/读档/进面板时徽已在缓存里，不再「初始化慢」。
+   用 Image 对象而非 <link rel=preload>：后者对未立即使用的资源
+   会报 console 警告，且 100 条 link 标签污染 head。
+   并发交给浏览器（HTTP/1.1 同域 6 连接排队），总量 ~4MB 可接受。 */
+let crestPreloaded=false;
+let crestIdentityWarmed=null;
+function preloadCrests(){
+  try{
+    const warm=key=>{ const img=new Image(); img.src='assets/crests/'+key+'.png'; };
+    if(!crestPreloaded){
+      crestPreloaded=true;
+      Object.keys(CREST_BY_NAME).forEach(name=>warm(CREST_BY_NAME[name]));
+    }
+    /* 身份键可能不在名字反查表里（自定义队名/老档迁移键）。
+       开档/读档/转会后键会变 —— 每次调用补热当前键，只热一次。 */
+    if(typeof G!=='undefined'&&G&&G.clubCrestKey&&G.clubCrestKey!==crestIdentityWarmed){
+      crestIdentityWarmed=G.clubCrestKey;
+      warm(G.clubCrestKey);
+    }
+  }catch(e){ /* 预加载失败不影响功能：渲染时仍会正常请求 */ }
+}
+/* 脚本一执行就预热（ui.js 在 body 末尾，DOM 已就绪）——
+   不等 DOMContentLoaded 的绑定链，开档面板亮出来时徽已在路上。
+   typeof Image 守卫：vm 测试桩没有 Image 构造器，跳过即可。 */
+if(typeof Image!=='undefined') preloadCrests();
 
 /* 当前训练模块 */
 function currentModule(){
@@ -89,6 +128,7 @@ window.onerror=function(msg,src,line){
 
 /* ---------- 初始化 ---------- */
 document.addEventListener('DOMContentLoaded',()=>{
+  preloadCrests();   /* 读档/开档后再补一次：身份键徽（自定义队名）此时才确定 */
   importLegacySave();
   bindCreate();
   bindPanels();
@@ -916,7 +956,7 @@ async function runSimSeason(plan){
           const cupPers=cm.played
             ?` · ${cm.goals}球${cm.assists}助 · ${cm.rating.toFixed(1)}分`
             :' · 未登场';
-          det=`${crestHtml(null,null,cr.pend&&cr.pend.opp?cr.pend.opp.name:null,13)}${cm.score[0]}-${cm.score[1]} ${resTxt}${cupPers}`;
+          det=`${crestHtml(null,null,cr.pend&&cr.pend.opp?cr.pend.opp.name:null,13,cr.pend&&cr.pend.opp?cr.pend.opp.crestKey:null)}${cm.score[0]}-${cm.score[1]} ${resTxt}${cupPers}`;
           cupCls=champion?'won':(advanced?'win':'lose');
         }
         const cupRow=simCineRow('cup '+cupCls,cupLabel,det);
@@ -1400,9 +1440,11 @@ function showSeasonReport(s,unl,pendingOffers){
      成绩单标题从未被更新过。 */
   $('#sr-title').textContent=s.season+' 赛季 · '+s.club;
   $('#sr-sub').textContent=tierName(s.tier)+' · '+s.age+' 岁 · 第 '+G.season+' 赛季生涯';
-  /* Phase D：头部挂俱乐部队徽（自定义队名查不到时自动落兜底盾） */
+  /* Phase D：头部挂俱乐部队徽。身份键优先 —— 升级后 s.tier 是新级别，
+     但徽必须还是出身队的（clubCrestKey）；老档没有键才按名字反查。 */
   const crestEl=$('#sr-crest');
-  if(crestEl) crestEl.innerHTML=crestHtml(s.tier,null,s.club,44);
+  if(crestEl) crestEl.innerHTML=crestHtml(s.tier,null,s.club,44,
+    (G&&G.clubName===s.club&&G.clubCrestKey)?G.clubCrestKey:null);
 
   /* Phase D 重排版：前四项（出场/进球/助攻/评分）升格 2×2 大数字卡，
      后四项（排名/杯赛/影响/动向）保留逐行清单。大数字卡与休赛期回顾
@@ -2111,7 +2153,7 @@ async function playCupDrawCine(draws,done){
   const views=draws.map(cupDrawView);
   const v0=views[0];
   const rowHtml=(pr)=>{
-    const side=t=>`${crestHtml(t.tier,t.idx,t.name,15)}${t.name}<small>L${t.tier}</small>`;
+    const side=t=>`${crestHtml(t.tier,t.idx,t.name,15,t.crestKey)}${t.name}<small>L${t.tier}</small>`;
     return `<div class="cd-row${pr.mine?' mine':''}">
       <span class="cd-h">${side(pr.h)}</span>
       <span class="cd-vs">vs</span>
@@ -2213,6 +2255,7 @@ function showOffers(opts){
 /* ---------- 渲染 ---------- */
 function renderAll(){
   if(!G) return;
+  preloadCrests();   /* 开档/读档/转会后身份键已定，补热自定义队名徽 */
   renderTop();
   renderTiles();
   renderTrainUI();
@@ -2585,7 +2628,7 @@ function renderCupCompPanel(id){
         parts.push(`
           <div class="cw-head">
             <div class="cw-title">${live.roundName} · ${whenTxt}</div>
-            <div class="cw-sub">${live.home?'主场':'客场'} vs ${crestHtml(live.oppTier,live.oppIdx,live.opp,16)}${live.opp}
+            <div class="cw-sub">${live.home?'主场':'客场'} vs ${crestHtml(live.oppTier,live.oppIdx,live.opp,16,live.oppCrestKey)}${live.opp}
               <span class="cw-tier">${cupTierLabel(live.oppTier)}</span></div>
             <div class="cup-gap ${gap.cls}">${gap.txt}</div>
           </div>
@@ -2617,11 +2660,11 @@ function renderCupCompPanel(id){
       const drawn=(st&&st.drawnRound)?st.drawnRound:null;
       if(drawn&&Array.isArray(drawn.pairs)&&drawn.pairs.length){
         /* Phase D：idx 透传（与 cupDrawView 同一口径），签表行才能定位队徽 */
-        const slim=t=>t?{name:t.name,tier:t.tier,idx:t.idx,isPlayer:!!t.isPlayer}:null;
+        const slim=t=>t?{name:t.name,tier:t.tier,idx:t.idx,crestKey:t.crestKey,isPlayer:!!t.isPlayer}:null;
         const rows=drawn.pairs.map(pr=>({h:slim(pr.h),a:slim(pr.a),
           mine:!!(pr.h.isPlayer||pr.a.isPlayer)}));
         const ordered=[...rows.filter(r=>r.mine),...rows.filter(r=>!r.mine)];
-        const side=t=>`${crestHtml(t.tier,t.idx,t.name,15)}${t.name}<small>L${t.tier}</small>`;
+        const side=t=>`${crestHtml(t.tier,t.idx,t.name,15,t.crestKey)}${t.name}<small>L${t.tier}</small>`;
         parts.push(`<div class="cc-draw-head">${drawn.roundName} 签表 · ${drawn.pairs.length} 场对决${drawn.bye?' · 1 队轮空':''}</div>
           <div class="cd-list cc-draw">${ordered.map(pr=>`
             <div class="cd-row${pr.mine?' mine':''}">
@@ -2804,7 +2847,8 @@ function renderFixtureTile(){
     const bye=shieldWk&&cw&&cw.bye;
     crestEl.innerHTML=(!bye&&showOpp&&showOpp!=='本轮轮空')
       ?crestHtml(shieldWk&&cw?cw.oppTier:G.clubTier,
-        shieldWk&&cw?cw.oppIdx:null,showOpp,34):'';
+        shieldWk&&cw?cw.oppIdx:null,showOpp,34,
+        shieldWk&&cw?cw.oppCrestKey:null):'';
   }
 
   if(rdEl){
@@ -3088,7 +3132,7 @@ function renderFixturePanel(){
       cupCard.innerHTML=`<div class="fxc-card">
         <div class="fxc-head"><span class="fxc-tag">${cw.cupName}</span>
           <span class="fxc-rd">${cw.roundName} · ${cupDay}</span></div>
-        <div class="fxc-opp">${cw.bye?'本轮轮空 · 直接晋级':(cw.home?'主场 vs ':'客场 @ ')+crestHtml(cw.oppTier,cw.oppIdx,cw.opp,16)+cw.opp}</div>
+        <div class="fxc-opp">${cw.bye?'本轮轮空 · 直接晋级':(cw.home?'主场 vs ':'客场 @ ')+crestHtml(cw.oppTier,cw.oppIdx,cw.opp,16,cw.oppCrestKey)+cw.opp}</div>
         <div class="fxc-foot">
           ${gap?`<span class="cup-gap ${gap.cls}">${gap.txt}</span>`:''}
           <span class="fxc-app">${roleName} · 按定位出战</span>
@@ -3237,7 +3281,7 @@ function renderFixtureDuel(fx){
     const note=formNote(team);
     return `<div class="fx-side${isMe?' me':''}">
       <span class="fx-side-tag">${tag}</span>
-      <div class="fx-side-name">${crestHtml(L.tier,team.idx,team.name,20)}<span class="cc-name">${team.name}</span></div>
+      <div class="fx-side-name">${crestHtml(L.tier,team.idx,team.name,20,team.crestKey)}<span class="cc-name">${team.name}</span></div>
       <div class="fx-form">${formDotsHtml(team)}</div>
       <div class="fx-side-rank">第 <b>${pos}</b> 名<span class="fx-side-of">/ ${L.teams.length} 队</span></div>
       <div class="fx-side-note ${note.cls}">${note.txt}</div>
@@ -3516,7 +3560,7 @@ function leagueTableHtml(limit){
       const t=r.t, gd=t.gf-t.ga;
       const zone=r.pos<=3?'up':(r.pos>=18?'down':'play');
       return `<tr class="lg-row ${zone}${t.idx===L.clubIdx?' me':''}">
-        <td class="lg-pos">${r.pos}</td><td class="lg-club"><span class="crest-cell">${crestHtml(L.tier,t.idx,t.name)}<span class="cc-name">${t.name}</span></span></td>
+        <td class="lg-pos">${r.pos}</td><td class="lg-club"><span class="crest-cell">${crestHtml(L.tier,t.idx,t.name,16,t.crestKey)}<span class="cc-name">${t.name}</span></span></td>
         <td>${t.pl}</td><td>${t.w}</td><td>${t.d}</td><td>${t.l}</td>
         <td>${gd>0?'+':''}${gd}</td><td class="lg-pts">${t.pts}</td></tr>`;
     }).join('')}</tbody></table></div>`;
@@ -3531,7 +3575,7 @@ function renderLeaguePanel(){
   const out=rd.slice(0,6).map(m=>{
     const h=L.teams[m.h], a=L.teams[m.a];
     const me=(m.h===L.clubIdx||m.a===L.clubIdx);
-    return `<div class="lg-result${me?' me':''}"><span>${crestHtml(L.tier,h.idx,h.name)}<span class="cc-name">${h.name}</span></span><b>${m.gh!=null?m.gh:'-'} : ${m.ga!=null?m.ga:'-'}</b><span>${crestHtml(L.tier,a.idx,a.name)}<span class="cc-name">${a.name}</span></span></div>`;
+    return `<div class="lg-result${me?' me':''}"><span>${crestHtml(L.tier,h.idx,h.name,15,h.crestKey)}<span class="cc-name">${h.name}</span></span><b>${m.gh!=null?m.gh:'-'} : ${m.ga!=null?m.ga:'-'}</b><span>${crestHtml(L.tier,a.idx,a.name,15,a.crestKey)}<span class="cc-name">${a.name}</span></span></div>`;
   });
   $('#lg-results').innerHTML=out.length?out.join(''):'<div class="muted">还没有比赛</div>';
 }
@@ -3845,8 +3889,9 @@ function startMatchPlayback(m,fx,roundNo,ups,unl){
   /* Phase D：HUD 队名行带双方队徽（主左客右，与比分行同序）。
      杯赛对手只有名字时走 CREST_BY_NAME 反查；找不到徽自动落兜底盾。 */
   const myN=myClubName(G), opN=fx.opp;
-  const myC=crestHtml(G.clubTier,G.league?G.league.clubIdx:null,myN,20);
-  const opC=crestHtml(null,null,opN,20);
+  const myC=crestHtml(G.clubTier,G.league?G.league.clubIdx:null,myN,20,G.clubCrestKey);
+  const opTeam=G.league?G.league.teams.find(t=>t.name===opN):null;
+  const opC=crestHtml(null,null,opN,20,opTeam?opTeam.crestKey:null);
   $('#mh-teams').innerHTML=fx.home
     ?`<span class="mh-teams-row">${myC}<span class="mh-name">${myN}</span><span class="mh-name">${opN}</span>${opC}</span>`
     :`<span class="mh-teams-row">${opC}<span class="mh-name">${opN}</span><span class="mh-name">${myN}</span>${myC}</span>`;
