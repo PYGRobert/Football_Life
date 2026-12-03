@@ -174,6 +174,19 @@ function starsFromPct(p){
   return clamp(Math.round((3+(p-0.5)*5)*2)/2,0.5,5);
 }
 function caStars(v,tier){ return starsFromPct(caPercentile(v,tier)); }
+/* 1203.23 全位置巅峰定标：星级门控 t=((stars-3)/2)^4。
+   用户定标（5★ 世界级）：前锋 35+10 / 边锋与拖后 20+15 / 前腰 10+20。
+   放宽只给「远高于联赛」的巅峰画像：5★ t=1 吃满，4.5★ t=0.316，
+   3.5★ t=0.004 几乎不动 —— 低星观感（无 S、均分 6.1~7.0）完整保留。
+   指数取 4 而非 3：4.5★ poacher 在 gateP=3 时 0.576 球/场，
+   顶穿 rating-balance/mid-balance 的 ≤0.55 护栏；gateP=4 压到 0.548。
+   所有巅峰放宽参数（big 供给/转化率/助攻/份额/射门权重）统一走这个门控，
+   避免「无条件放宽」把低星一起带飞（实验 E1 的教训：3.5★ 冒 S、极差超标）。 */
+function starGate(g){
+  const gg=g||G;
+  const t=clamp((caStars(calcCA(gg),gg.clubTier)-3)/2,0,1);
+  return t*t*t*t;
+}
 function starsText(v){
   const n=Math.round(v*2)/2;
   return (Math.round(n*10)/10)+'★';
@@ -1200,17 +1213,21 @@ function eventSuccessProb(need,isBig){
   }
   ab=tw?ab/tw:0; lm=tw?lm/tw:10;
   /* 大机会（射门/关键传球/争顶）对能力的敏感度更高：
-     顶级前锋能把「形成机会」这一步也做得更稳 */
-  const slope=isBig?0.058:0.055;
+     顶级前锋能把「形成机会」这一步也做得更稳。
+     1203.23：big 斜率 0.058 → 0.075 只对 5★ 巅峰画像放开（星级门控），
+     低星仍走 0.058 —— 世界级球员把大机会做稳的能力是真实差距。 */
+  const slope=isBig?0.058+0.017*starGate():0.055;
   return clamp(0.50+(ab-lm)*slope,0.07,0.96);
 }
 /* 转化率（射正 → 进球 / 扑救成功）：看具体那几项属性 */
 /* 转化率：这里统计的是「已经形成机会的射门」，不是远射乱开火，
    所以基准比现实的总射门转化率（约 11%）要高。
-   1203 攻防平衡：基准 0.26 → 0.23。旧值下顶级前锋单季 30+ 球过于常态，
-   进球的稀缺感被稀释。0.23 让「25 球 = 大杀四方」重新成立，
-   中游前锋回到 10~14 球/季；防守端评分/贡献同步提升（见 data.js），
-   攻防两端都有话语权，而不是只有数据栏好看的人赢。 */
+   1203 攻防平衡：基准 0.26 → 0.23，压住「人人 30+ 球」的虚高。
+   1203.22 巅峰数据上调：斜率 0.040 → 0.050、封顶 0.50 → 0.62
+   （基准 0.20 不动，见函数内注释）。收益集中在「远超联赛均值」的
+   巅峰画像：英超 5★ 抢点前锋 19.3 → 23.5 球、评分 6.98 → 7.11，
+   3.5★ 只 +11%；中游与低星几乎不动，星级单调性保持。
+   防守端评分/贡献不受影响（conversionProb 只用于玩家射门/头球）。 */
 function conversionProb(keys_, weights){
   /* 传入权重时按权重算（射门以 finishing 为主），否则等权。
      1203.16：属性不在本位置属性表里（中场/后卫没有 finishing、
@@ -1261,7 +1278,23 @@ function conversionProb(keys_, weights){
   /* 缺失属性兜底后 mean≈lmConv → 基准 0.20，再乘位置折减：
      5★ 前腰运动战转化 ≈0.20×0.72≈0.14（×good 成功率 ≈0.65 →
      每脚 big 射门 ≈9% 进球），配合 shot 供给回到一季 5~9 球。 */
-  return clamp((0.20+(mean-lmConv)*0.040)*finMul,0.04,0.50);
+  /* 1203.22 巅峰数据上调：斜率 0.040 → 0.050、封顶 0.50 → 0.62。
+     与 bigChance 放宽配套（见 simMatch）。转化率只作用于玩家自己的
+     射门/头球（扑救走独立模型），所以这是纯粹的「巅峰射手手感」杠杆：
+     英超 5★ 射术 17 vs 均值 13.1 → 转化 0.20+3.9×0.050≈0.395（旧 0.356），
+     每脚 big 射门进球率 ≈27%（旧 22%）。低级别放大仍被三层约束压住：
+     ①persGoalExpect 的球队份额封顶（3★ 0.34 / 5★ 0.62）；
+     ②teamBgLam = teamXG - persXG，个人进球算在球队期望之内（1203.4）；
+     ③封顶 0.62 只在「远超联赛均值」时才摸到，中游画像（差值 ≈1）几乎不变。
+     实测：5★ 抢点前锋 19.3 → 23.5 球，3.5★ 8.4 → 9.3 球，
+     4.5★ 16.9 球（0.44 球/场，落在 rating-balance 的 0.25~0.55 区间内）。
+     1203.23 全位置巅峰定标：斜率 0.050 → 0.080、封顶 0.62 → 0.95，
+     全部走星级门控（5★ 才吃满）。AM 角色额外终结 ×1.9（门控内）——
+     前腰 10+20 定标里「10 球」需要后插上射门有真实威胁，
+     中场 POS_FIN 0.85 的位置折减保留（不是射手，但顶级前腰能进球）。 */
+  const tC=starGate();
+  const amFin=(G.fieldRoleId==='AM')?(1+0.9*tC):1;
+  return clamp((0.20+(mean-lmConv)*(0.050+0.030*tC))*finMul*amFin,0.04,0.62+0.33*tC);
 }
 
 /* 助攻供给系数（1203 攻防平衡）：关键传球/传中 → 助攻的现实门槛。
@@ -1290,6 +1323,18 @@ function assistSupply(g){
   const r=ASSIST_SUPPLY_ROLE[gg.fieldRoleId];
   return r!=null?r:p;
 }
+/* 1203.23 全位置巅峰定标：助攻是本次上调的主诉求（用户：「尤其是助攻数据，
+   现在整体偏低」）。诊断：关键传球供给充足（36~70/季），瓶颈在转化率仅 5~13%。
+   放宽走星级门控 + 角色权重：
+   · 基础转化 ×(1+0.3t)、封顶 0.40→0.55、总乘数 0.80→1.60、输出封顶 0.50→0.80
+   · 角色供给门控：poacher 0.90→2.0（世界级前锋做球也是真本事，35+10 的「10」）、
+     winger 1.10→1.35、insidef 1.00→1.10、AM 1.15→0.90（AM 靠基础转化放宽
+     已够 20 助，供给反而收一点防止 25+ 助失控）
+   · PEAK_ASSIST_W：box2box/DM/边后卫的放宽打折 —— 他们的招牌是防守/跑动，
+     不该变成 15 助攻球员（mid-balance 的 S 率/均分护栏）。 */
+const PEAK_ASSIST_W={box2box:0.12, DM:0.30, wingback:0.45, fullback:0.40};
+/* big 供给放宽的角色权重（1203.23）：box2box/DM 打折，防止 S 批发 */
+const PEAK_BIG_W={box2box:0.4, DM:0.5};
 /* 关键传球 → 助攻的转化概率（替代旧的 conversionProb+0.15）：
    基础转化 × 供给系数 × 0.80。1203 三次校准：
    顶级组织者（传球 17）转化 ≈ 0.35×1.0×0.80 ≈ 28%，单季 12~14 助攻；
@@ -1309,8 +1354,16 @@ function assistConvProb(keys_, weights){
     v+=(G.attr[k]||0)*wt; sum+=wt;
   });
   const mean=sum?v/sum:10;
-  const base=clamp(0.17+(mean-8)*0.018,0.06,0.40);
-  return clamp(base*assistSupply()*0.80,0.02,0.50);
+  /* 1203.23：星级门控 × 角色权重（见 PEAK_ASSIST_W 注释）。
+     低星 t≈0 → 公式退回 1203.22 原样，观感不变。 */
+  const tA=starGate()*(PEAK_ASSIST_W[G.fieldRoleId]!=null?PEAK_ASSIST_W[G.fieldRoleId]:1);
+  const supA=G.fieldRoleId==='poacher'?0.90+1.10*tA
+    :G.fieldRoleId==='winger'?1.10+0.25*tA
+    :G.fieldRoleId==='AM'?1.15-0.25*tA
+    :G.fieldRoleId==='insidef'?1.00+0.10*tA
+    :assistSupply();
+  const base=clamp((0.17+(mean-8)*0.018)*(1+0.3*tA),0.06,0.40+0.15*tA);
+  return clamp(base*supA*(0.80+0.80*tA),0.02,0.50+0.30*tA);
 }
 
 /* 个人进球份额（1203.4 平衡审计，结构性修正）。
@@ -1339,7 +1392,12 @@ const PERS_SHARE_MAX = 0.34;   /* 联赛平均水准（3★）球员：最多包
    （英乙/全国联赛金靴 25~35 球很常见），而英超顶级射手约占 25~30%。
    注意这只改「球队进球的内部分配」，球队总进球仍由 teamXG 锁定 ——
    所以放宽份额不会让弱班底变强，升班马照样先保级。 */
-const PERS_SHARE_STAR = 0.62;
+const PERS_SHARE_STAR = 0.85;
+/* 1203.23：5★ 份额上限 0.62 → 0.85（用户定标前锋 35+10，个人占比 ≈45%）。
+   放宽仍走星级二次曲线（t²）：4.5★ 只到 0.68、3.5★ 几乎不动。
+   个人占比护栏同步按新定标上调（balance-audit ≤48%）——
+   「不双计」的结构性约束不变：teamBgLam = teamXG - persXG，
+   球队总进球仍由 teamXG 锁定，放宽的只是内部分配。 */
 /* 未封顶的个人产出估算（≈ 旧模型下你实际能进多少） */
 function persGoalRaw(g,oppDef,bigChance){
   const gg=g||G;
@@ -1349,13 +1407,13 @@ function persGoalRaw(g,oppDef,bigChance){
      旧值把他们的进球估成 0.07/场，persScale 封顶时自我锁死。 */
   const SHOT_SHARE={前锋:0.46, 边锋:0.32, 中场:0.26, 边后卫:0.08, 后卫:0.06};
   const share=SHOT_SHARE[gg.position]!=null?SHOT_SHARE[gg.position]:0.20;
-  /* 成功率：与 eventSuccessProb 同一套（big 斜率 0.058），再吃对手防守 */
+  /* 成功率：与 eventSuccessProb 同一套（big 斜率 0.058 + 巅峰门控 0.017），再吃对手防守 */
   const need=(ATTRS_BY_POS[gg.position]||[]).indexOf('finishing')>=0
     ? {finishing:6,composure:3,technique:1} : {technique:4,composure:3,decisions:3};
   let ab=0,lm=0,tw=0;
   for(const k in need){ ab+=(gg.attr[k]||0)*need[k]; lm+=leagueMean(k,tier)*need[k]; tw+=need[k]; }
   ab=tw?ab/tw:0; lm=tw?lm/tw:10;
-  const succ=Math.max(0.07,Math.min(0.96,0.50+(ab-lm)*0.058));
+  const succ=Math.max(0.07,Math.min(0.96,0.50+(ab-lm)*(0.058+0.017*starGate(gg))));
   const oppF=Math.max(0.70,Math.min(1.22,1-(1-(oppDef||1))*0.55));
   const conv=conversionProb(['finishing','composure','technique'],[6,3,1]);
   /* 定位球供给（1203.9）：主罚手不再打门（纯助攻），不给进球加成；
@@ -1371,7 +1429,8 @@ function persGoalExpect(g,teamXG,oppDef,bigChance){
   const gg=g||G;
   const st=caStars(calcCA(gg),gg.clubTier);
   const t=Math.max(0,Math.min(1,(st-3)/2));
-  const cap=PERS_SHARE_MAX+(PERS_SHARE_STAR-PERS_SHARE_MAX)*t;
+  /* 1203.23：5★ 上限 0.85 走 t² 曲线（4.5★ 0.68 / 3.5★ ≈0.35），低星几乎不动 */
+  const cap=PERS_SHARE_MAX+(PERS_SHARE_STAR-PERS_SHARE_MAX)*t*t;
   return Math.min(persGoalRaw(gg,oppDef,bigChance),teamXG*cap);
 }
 
@@ -1619,10 +1678,26 @@ function simMatch(G_, opp, isHome, tactic, h1Seed, opts){
     AM:.06,box2box:.02,DM:-.03,
     wingback:.03,fullback:-.04,stopper:-.05,ballplaying:-.02}[G_.fieldRoleId]||0;
   /* 1203 三次校准：基准 0.26 → 0.23、斜率 0.028 → 0.020、封顶 0.62 → 0.52。
-     big 池是进球/助攻/关键防守的总供给。顶级画像（精神 17，联赛均值 ≈13.7）
-     big ≈ 0.44×10 节点 ≈ 4.4/场；配合转化率下调，前锋进球回到 22~26 球标尺。
-     斜率收窄同时压住低级别联赛的放大（均值低 → 差值大 → 旧斜率下 big 顶到封顶）。 */
-  const bigChance=clamp((0.23+(mindAvg-mindLm)*0.020)*bigBonus*bodyHeat+roleBigAdj,0.10,0.52);
+     1203.22 巅峰数据上调：基准 0.23 → 0.26、斜率 0.020 → 0.024、封顶 0.52 → 0.60。
+     玩家反馈「巅峰期没有球王的数据，玩的不爽」。实测（8 seed 星级精确画像）：
+     旧值下英超 5★ 抢点型前锋只有 19.3 球 / 6.98 分 / 评级分 0.79（S 3/8），
+     够不上「大杀四方」的观感。放宽 big 供给 + 转化率（见 conversionProb）后
+     5★ 回到 23~26 球 / 7.1 分 / 评级分 0.87（S 6/8），而 3.5★ 只从 8.4 → 9.3 球
+     （+11%），4.5★ 14.8 → 16.9 球 —— 收益集中在「远高于联赛」的巅峰画像，
+     低星与中游几乎不动，星级单调性与个人占比护栏（≤40%）全部保持。
+     斜率同步放宽是因为精神线差值在低级别更大，只抬基准会让低级别先顶到封顶。 */
+  /* 1203.22：供给放宽只作用于进攻位置（前锋/边锋/中场，bigBonus≥1.05）。
+     边后卫/后卫保留旧基准 —— 实测全位置放宽会把防守 big 池一起扩大，
+     防守失败镜头随之增多，3.5★ 中卫 <5.0 场次占比 4.6%→5.9%，
+     顶穿 rating-balance 的 ≤5% 护栏。巅峰数据诉求是进球/助攻，
+     防守球员的关键镜头供给不需要加量（他们的评分靠零封/防守支柱）。 */
+  const bigUp=bigBonus>=1.05;
+  /* 1203.23 全位置巅峰定标：进攻位置的 big 供给再放宽（0.26→0.32 / 0.024→0.030 /
+     0.60→0.72），全部走星级门控。PEAK_BIG_W：box2box/DM 的放宽打折 ——
+     他们的评分靠零封/防守支柱，big 池放宽会让 S 批发（mid-balance 护栏）。 */
+  const tB=starGate(G_)*(PEAK_BIG_W[G_.fieldRoleId]!=null?PEAK_BIG_W[G_.fieldRoleId]:1);
+  const bigBase=bigUp?0.26+0.06*tB:0.23, bigSlope=bigUp?0.024+0.006*tB:0.020, bigCap=bigUp?0.60+0.12*tB:0.52;
+  const bigChance=clamp((bigBase+(mindAvg-mindLm)*bigSlope)*bigBonus*bodyHeat+roleBigAdj,0.10,bigCap);
 
   const tlFrom=h1Seed?46:1;
   /* 1203.4 平衡审计（结构性修正）：个人进球必须算在球队期望**之内**。
@@ -1774,9 +1849,12 @@ function simMatch(G_, opp, isHome, tactic, h1Seed, opts){
       poacher:{shot:1.7,keypass:0.75}, target:{duel:1.9,shot:1.1,keypass:2.0,pass:1.2,offball:1.2},
       /* 边锋（1203.17：边前腰并入边锋）：内锋吃内切射门；
          边锋主助次球 —— 并入边前腰的肋部组织（keypass/pass），
-         传中抬权重，射门从 1.4 收到 0.8 */
-      insidef:{dribble:1.8,shot:1.5},
-      winger:{dribble:1.6,shot:0.8,keypass:2.0,cross:1.8,pass:1.3},
+         传中抬权重，射门从 1.4 收到 0.8。
+         1203.23 巅峰定标：射门权重星级门控上调（insidef 1.5→1.8 /
+         winger 0.8→2.9）—— 边锋 20+15 的「20 球」需要内切/抢点有真实戏份，
+         低星仍走旧权重（主助次球定位不变）。 */
+      insidef:{dribble:1.8,shot:1.5+0.3*starGate(G_)},
+      winger:{dribble:1.6,shot:0.8+2.1*starGate(G_),keypass:2.0,cross:1.8,pass:1.3},
       /* 中场：前腰吃进攻输出 / 后腰吃扫荡
          1203：AM keypass 2.0→1.6（组织核心助攻 26→13 的供给端），
          DM/wingback/fullback tackle 同步收（抢断回到现实频次）
@@ -2859,16 +2937,18 @@ function keyMatchOf(g){
 /* 校验/归一化策略对象（弹窗与存档迁移共用）。
    1202.7：role（定位意愿）已移除，旧档里的 role 字段直接丢弃。
    1203.9：cup（杯赛态度）已移除 —— 杯赛出场一视同仁按球员定位，
-   与联赛同一套规则，旧档里的 cup 字段直接丢弃。 */
+   与联赛同一套规则，旧档里的 cup 字段直接丢弃。
+   1203.21：fit（体能分配）选项对玩家关闭 —— 模拟一律「专注比赛」。
+   玩家原话：「一旦不选择专注比赛就会导致关键战回来体能降到20多，
+   根本恢复不上来。应该把体能分配这个模拟选项关了，默认就是专注比赛。
+   玩家想要卡着体能更多训练就手动操作，算是一种奖励。」
+   归一化层强制 fit='focus'：旧档的 full/balance/rest 一律迁移过来，
+   引擎内部保留三档算法（手动玩法与测试仍可用），但模拟入口只走 focus。 */
 function normalizeSimPlan(p){
   p=p||{};
-  /* 1203.10：旧档 rest（养生）→ focus（专注比赛）。
-     两者语义最接近（都是「保体能」），迁移后玩家不会突然被切到全力。 */
-  let fit=p.fit;
-  if(fit==='rest') fit='focus';
   return {
     line: (p.line==='avg'||SIM_LINES.indexOf(p.line)>=0)?p.line:'avg',
-    fit:  (fit in SIM_FIT_RESERVE)?fit:'balance',
+    fit:  'focus',
     half: (['normal','tempo','cautious','adaptive'].indexOf(p.half)>=0)?p.half:'normal',
     stop: !!p.stop
   };
@@ -3005,6 +3085,8 @@ function advanceSeason(){
     club:myClubName(G_), tier:G_.clubTier,
     position:G_.position,   /* 赛季打分按位置分化贡献满额 */
     role:G_.fieldRoleId||null,   /* 1203.16：中场满额按角色细分（AM/box2box/DM） */
+    /* 1203.23：满额随星级放宽需要知道赛季末星级（中场三角色 5★ ×1.5） */
+    stars:caStars(calcCA(G_),G_.clubTier),
     apps:G_.seasonStats.apps, goals:G_.seasonStats.goals, assists:G_.seasonStats.assists,
     keyPasses:G_.seasonStats.keyPasses||0, tackles:G_.seasonStats.tackles||0,
     avgRating:G_.seasonStats.ratings.length?
@@ -3476,7 +3558,15 @@ function offerRole(G_,tier,clubIdx){
    既有回归基线与低出场赛季的判定完全不受影响。 */
 function seasonGradeScore(s){
   if(!s || s.apps===0) return 0;
-  const tgt=gradeTargetOf(s).impact;
+  /* 1203.23：中场三角色（AM/box2box/DM）满额随星级放宽 ——
+     5★ ×1.5（t³ 门控，4.5★ ×1.21 / 3.5★ 几乎不动）。
+     用户定标前腰 10+20 后，5★ 中场的产出期望远高于 1203.16 的满额
+     （AM 52 是按「6 球 10 助」定的）；不放宽则 S 批发（实测 8/8）。
+     其他位置满额不动：前锋 35+10 的 impact 本就该拿 S（球王赛季）。
+     老存档 summary 无 stars → 按 4★ 兜底（×1.03，几乎无影响）。 */
+  const midRole=['AM','box2box','DM'].indexOf(s.role)>=0;
+  const tG=clamp(((s.stars||4)-3)/2,0,1);
+  const tgt=gradeTargetOf(s).impact*(midRole?(1+0.5*tG*tG*tG):1);
   const apps=s.apps||0;
   const impact=(apps>38)?(s.impact||0)*38/apps:(s.impact||0);
   const impScore=clamp(Math.max(0,impact)/tgt,0,1);

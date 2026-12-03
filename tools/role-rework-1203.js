@@ -74,8 +74,12 @@ const biasSeg=engSrc.slice(engSrc.indexOf('/* 角色偏置'),engSrc.indexOf('con
 ok('EVENT_BIAS.role 段无 false9/wideAM 条目', !/false9:|wideAM:/.test(biasSeg));
 const mTarget=engSrc.match(/target:\{duel:([\d.]+),shot:([\d.]+),keypass:([\d.]+)/);
 ok('target 事件偏置：keypass > shot（做球戏份多于旧支点）', !!mTarget&&parseFloat(mTarget[3])>parseFloat(mTarget[2]), mTarget&&mTarget[0]);
-const mWinger=engSrc.match(/winger:\{dribble:([\d.]+),shot:([\d.]+),keypass:([\d.]+)/);
-ok('winger 事件偏置：keypass > shot（主助次球）', !!mWinger&&parseFloat(mWinger[3])>parseFloat(mWinger[2]), mWinger&&mWinger[0]);
+/* 1203.23：winger shot 改为星级门控表达式 0.8+2.1*starGate(G_)。
+   结构锁改验「基础权重 keypass > shot」：低星（gate≈0）主助次球定位不变，
+   5★ 巅峰才放开射门（用户定标边锋 20+15）。 */
+const mWinger=engSrc.match(/winger:\{dribble:([\d.]+),shot:([\d.]+)\+([\d.]+)\*starGate\(G_\),keypass:([\d.]+)/);
+ok('winger 事件偏置：基础 keypass > shot（主助次球；巅峰门控放开射门）',
+  !!mWinger&&parseFloat(mWinger[4])>parseFloat(mWinger[2]), mWinger&&mWinger[0]);
 ok('roleBigAdj 源码无 false9/wideAM', !/roleBigAdj=\{[^}]*false9/.test(engSrc));
 
 /* A6. 老存档迁移：单级映射直达最终 id */

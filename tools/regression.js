@@ -285,7 +285,10 @@ ok('冷却后再 3 场高分升核心（starter→key）', rd.up2&&rd.afterUp2==
 ok('核心连续 5 场 <6.0 降回先发', rd.down1&&rd.afterDown==='starter', roleDrive);
 ok('4 场低分不触发降级（窗口不足）', rd.noDown===false, roleDrive);
 
-/* ---- 8e. 体能分配三档（1203.10：全力/平衡/专注比赛） ---- */
+/* ---- 8e. 体能分配（1203.21：模拟入口关闭选项，一律专注比赛） ----
+   引擎内部保留三档算法（手动玩法/探针仍可用），但 normalizeSimPlan
+   强制 fit='focus' —— 旧档 full/balance/rest 全部迁移到专注比赛。
+   这里直接构造 plan 对象验证三档算法本身没坏，再验证归一化强制。 */
 const fitRes=run(`(function(){
   newGame('回归','前锋','hometown','none','poacher','none',31337);
   G.attr.stamina=17; G.fitness=fitMax(G);
@@ -293,7 +296,7 @@ const fitRes=run(`(function(){
   const out={};
   ['tech','mind','body'].forEach(line=>{
     ['full','balance','focus'].forEach(fit=>{
-      const plan=normalizeSimPlan({line,fit});
+      const plan={line,fit,half:'normal',stop:true};   /* 绕过归一化，直测算法 */
       const d=simTrainDays(plan,line);
       const pv=weekFitnessPreview(findTrainModule(line,'basic'),d,{stopAt:'league'});
       out[line+'_'+fit]={days:d,after:pv.afterPct};
@@ -304,7 +307,7 @@ const fitRes=run(`(function(){
   const low={};
   ['tech','mind','body'].forEach(line=>{
     ['full','balance','focus'].forEach(fit=>{
-      const plan=normalizeSimPlan({line,fit});
+      const plan={line,fit,half:'normal',stop:true};
       const d=simTrainDays(plan,line);
       const pv=weekFitnessPreview(findTrainModule(line,'basic'),d,{stopAt:'league'});
       low[line+'_'+fit]={days:d,after:pv.afterPct};
@@ -318,12 +321,15 @@ const fitRes=run(`(function(){
     const sv=viewRound, sc=G.doubleWeekCache, svl=G.doubleWeekValue;
     viewRound=dw-1; G.doubleWeekCache=-1; G.fitness=fitMax(G);
     ['full','balance','focus'].forEach(fit=>{
-      const plan=normalizeSimPlan({line:'tech',fit});
-      dbl[fit]=simTrainDays(plan,'tech');
+      dbl[fit]=simTrainDays({line:'tech',fit,half:'normal',stop:true},'tech');
     });
     viewRound=sv; G.doubleWeekCache=sc; G.doubleWeekValue=svl;
   }
-  return JSON.stringify({out,low,dbl});
+  /* 1203.21：归一化强制 focus —— 任何输入（含旧档 full/balance/rest/非法值）
+     出来的 plan.fit 都必须是 focus */
+  const forced=['full','balance','rest','focus','???',undefined].map(f=>
+    normalizeSimPlan({line:'tech',fit:f}).fit);
+  return JSON.stringify({out,low,dbl,forced});
 })()`);
 const frAll=JSON.parse(fitRes), fr=frAll.out, frLow=frAll.low, frDbl=frAll.dbl;
 /* 全力 = 练满 5 天；平衡 = 休息 1 天 = 4 天；专注比赛 = 满血开场（after≥100） */
@@ -348,6 +354,9 @@ ok('低体能下专注比赛比全力练得少', focusVsFull, JSON.stringify(frL
 /* 双赛周三档上限缩到 3：全力 3 / 平衡 2 / 专注 ≤3 */
 const dblOk=frDbl.full===3&&frDbl.balance===2&&frDbl.focus<=3;
 ok('双赛周三档上限自动缩到 3（3/2/≤3）', dblOk, JSON.stringify(frDbl));
+/* 1203.21：模拟入口强制专注比赛 —— 任何 fit 输入归一化后都是 focus */
+ok('normalizeSimPlan 强制 fit=focus（full/balance/rest/非法值全迁移）',
+  frAll.forced.every(f=>f==='focus'), JSON.stringify(frAll.forced));
 
 /* ---- 8f. 半场偏好：非核心无话语权 + adaptive 三态 ---- */
 const halfTac=run(`(function(){
@@ -384,7 +393,7 @@ const planLife=run(`(function(){
 })()`);
 const pl=JSON.parse(planLife);
 ok('旧档 simPlan 归一化保留（rest→focus 迁移）', pl.kept&&pl.kept.line==='mind'&&pl.kept.fit==='focus', planLife);
-ok('非法 simPlan 回落到默认', pl.fallback&&pl.fallback.line==='avg'&&pl.fallback.fit==='balance', planLife);
+ok('非法 simPlan 回落到默认（1203.21：fit 恒 focus）', pl.fallback&&pl.fallback.line==='avg'&&pl.fallback.fit==='focus', planLife);
 ok('旧档 reportArchive 残留被清除', pl.archGone===true, planLife);
 ok('旧档 simPlan 定位意愿字段被丢弃', pl.roleGone===true, planLife);
 
@@ -915,6 +924,92 @@ ok('旧档 intense 迁移为 focus 且天数越界被钳制',
   t3.migratedNature==='focus'&&t3.migratedDays===5&&t3.migrated0===1&&t3.moduleOk===true, train1203);
 ok('U22 均衡加成 ×1.15 保留',
   t3.youthAge<=22&&t3.youthMul===1.15, train1203);
+
+/* ---- 13a. 1203.22/23 巅峰数据上调：参数结构锁 ----
+   1203.22：bigChance 供给放宽 + conversionProb 斜率/封顶 + 成长 BASE 2.2。
+   1203.23 全位置巅峰定标（用户：前锋 35+10 / 边锋与拖后 20+15 / 前腰 10+20）：
+     · 星级门控 starGate t=((stars-3)/2)^4 —— 只有 5★ 吃满放宽
+     · bigChance 进攻档再放宽 0.26→0.32 / 0.024→0.030 / 0.60→0.72（门控内）
+     · conversionProb 斜率 0.050→0.080、封顶 0.62→0.95、AM 终结 ×1.9（门控内）
+     · assistConvProb 基础 ×1.3 / 乘数 0.80→1.60 / 封顶 0.50→0.80（门控内）
+     · 份额 PERS_SHARE_STAR 0.62→0.85（t² 曲线）
+     · 中场满额 5★ ×1.5（S 可达但不廉价）
+   护栏全绿；这里锁参数本身，防止无声回退。 */
+{
+  const eng=load('engine.js'), data=load('data.js');
+  ok('starGate 星级门控 t^4（只有 5★ 吃满巅峰放宽）',
+    /function starGate\(g\)\{/.test(eng) && /return t\*t\*t\*t;/.test(eng));
+  ok('bigChance 进攻/防守分档 + 巅峰门控放宽',
+    /const bigUp=bigBonus>=1\.05;/.test(eng)
+    && /const bigBase=bigUp\?0\.26\+0\.06\*tB:0\.23, bigSlope=bigUp\?0\.024\+0\.006\*tB:0\.020, bigCap=bigUp\?0\.60\+0\.12\*tB:0\.52;/.test(eng));
+  ok('conversionProb 斜率 0.080 封顶 0.95 + AM 终结门控（巅峰射手手感）',
+    /return clamp\(\(0\.20\+\(mean-lmConv\)\*\(0\.050\+0\.030\*tC\)\)\*finMul\*amFin,0\.04,0\.62\+0\.33\*tC\);/.test(eng));
+  ok('assistConvProb 巅峰门控（助攻整体上调的主杠杆）',
+    /const base=clamp\(\(0\.17\+\(mean-8\)\*0\.018\)\*\(1\+0\.3\*tA\),0\.06,0\.40\+0\.15\*tA\);/.test(eng)
+    && /return clamp\(base\*supA\*\(0\.80\+0\.80\*tA\),0\.02,0\.50\+0\.30\*tA\);/.test(eng));
+  ok('比赛成长 BASE=2.2（巅峰期 26~28 岁到英超 5★）',
+    /const MATCH_GROWTH_BASE=2\.2;/.test(data));
+  /* 行为锁：全 17 顶级前锋画像（英超中游队 idx8）单季进球必须
+     够得着「大杀四方」（≥20），且低星画像不被带飞（3★ 档 ≤18 由
+     balance-audit 分桶断言覆盖，这里只锁巅峰下限）。 */
+  const peak=JSON.parse(run(`(function(){
+    newGame('巅峰','前锋','genius','tech','poacher','none',424242);
+    G.clubTier=1; G.clubIdx=8; G.roleId='key';
+    ATTRS_BY_POS['前锋'].forEach(k=>{G.attr[k]=17;});
+    G.attr.stamina=16; G.potential=300; G.fitness=fitMax(G);
+    const ca=calcCA(G);
+    G.league=createLeague(1,8,null,ca);
+    fixtures=genFixture(G); viewRound=0;
+    let goals=0,rSum=0;
+    for(let r=0;r<38;r++){
+      prepareMatchFitness();
+      const fx=fixtures[viewRound];
+      const m=simMatch(G,fx.opp,fx.home,'normal');
+      viewRound++; goals+=m.goals; rSum+=m.rating;
+      G.fitness=fitMax(G);
+    }
+    return JSON.stringify({goals,avg:+(rSum/38).toFixed(2),stars:caStars(ca,1)});
+  })()`));
+  ok('全 17 顶级前锋英超单季 ≥20 球（巅峰球王数据下限）',
+    peak.goals>=20, `${peak.goals} 球 / ${peak.avg} 分 / ${peak.stars}★`);
+  ok('巅峰画像评分 ≥6.9（数据与评分同步上调）',
+    peak.avg>=6.9, `${peak.avg}`);
+}
+
+/* ---- 13b. 1203.23 全位置巅峰定标：用户硬指标行为锁 ----
+   用户定标（5★ 世界级，英超中游队 idx8，8 seed 平均）：
+     前锋 poacher 35+10 / 边锋与拖后 20+15 / 前腰 10+20。
+   阈值取定标的 ~90%（容忍 seed 噪声），实测值见 detail。
+   这是「玩的不爽」诉求的最终验收口径，任何回退都会在这里 FAIL。 */
+{
+  const probeSrc=fs.readFileSync(path.join(ROOT,'tools/_probe-mid.js'),'utf8');
+  let SEASON=probeSrc.match(/const SEASON=`([\s\S]*?)`;/)[1];
+  SEASON=SEASON.replace('const summary={apps','const summary={stars:caStars(realCA,1),apps');
+  vm.runInContext('const PEAK_SEASON='+SEASON,ctx);
+  const avg=a=>a.reduce((x,y)=>x+y,0)/a.length;
+  const bench=(pos,role)=>{
+    let g=0,a=0;
+    for(let i=0;i<8;i++){
+      const r=JSON.parse(run(`PEAK_SEASON('${pos}','${role}',5,${20000+i*131})`));
+      g+=avg(r.rows.map(x=>x.goals))*38; a+=avg(r.rows.map(x=>x.assists))*38;
+    }
+    return {goals:g/8,assists:a/8};
+  };
+  const pch=bench('前锋','poacher'), tgt=bench('前锋','target');
+  const ins=bench('边锋','insidef'), wgr=bench('边锋','winger');
+  const am=bench('中场','AM');
+  const f1=x=>x.toFixed(1);
+  ok('5★ 前锋 ≥32 球 ≥9 助（定标 35+10）',
+    pch.goals>=32&&pch.assists>=9, `${f1(pch.goals)}+${f1(pch.assists)}`);
+  ok('5★ 拖后中锋 ≥22 球 ≥13 助（定标 20+15）',
+    tgt.goals>=22&&tgt.assists>=13, `${f1(tgt.goals)}+${f1(tgt.assists)}`);
+  ok('5★ 内锋 ≥18 球 ≥13 助（定标 20+15）',
+    ins.goals>=18&&ins.assists>=13, `${f1(ins.goals)}+${f1(ins.assists)}`);
+  ok('5★ 边锋 ≥17 球 ≥15 助（定标 20+15）',
+    wgr.goals>=17&&wgr.assists>=15, `${f1(wgr.goals)}+${f1(wgr.assists)}`);
+  ok('5★ 前腰 ≥9 球 ≥19 助（定标 10+20）',
+    am.goals>=9&&am.assists>=19, `${f1(am.goals)}+${f1(am.assists)}`);
+}
 
 console.log(`\n== regression: ${pass} passed, ${fail} failed ==`);
 process.exit(fail?1:0);

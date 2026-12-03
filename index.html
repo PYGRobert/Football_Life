@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=202612040130">
+<link rel="stylesheet" href="assets/style.css?v=202612040300">
 </head>
 <body>
 
@@ -301,14 +301,12 @@
         </div>
         <p class="ss-note">平均 = 逐周轮换三条线；偏重 = 整季只练该线（均衡性质）。</p>
       </div>
+      <!-- 1203.21：体能分配选项已移除 —— 模拟一律「专注比赛」（满血开场）。
+           不选专注比赛时关键战回来体能掉到 20+ 恢复不上来，体验太差；
+           想卡体能多训练的玩家走手动周循环，那是手动操作的奖励。 -->
       <div class="ss-group">
         <h4>体能分配</h4>
-        <div class="ss-opts" data-ss="fit">
-          <button class="ss-btn" data-v="full">全力 · 练满每天</button>
-          <button class="ss-btn" data-v="balance">平衡 · 休息一天</button>
-          <button class="ss-btn" data-v="focus">专注比赛 · 满血开场</button>
-        </div>
-        <p class="ss-note">全力练满本周可练天数，长得最快但腿最沉；平衡固定歇一天，细水长流；专注比赛按体能反解训练量，保证每场都满血开场。</p>
+        <p class="ss-note">模拟一律<b>专注比赛</b>：按体能反解训练量，保证每场满血开场。想卡着体能多练？回到手动模式自己安排，那是手动的奖励。</p>
       </div>
       <div class="ss-group">
         <h4>半场偏好 <span class="muted">（仅核心球员生效）</span></h4>
@@ -904,11 +902,11 @@
 
 
 <!-- 依赖顺序：配置数据 → 联赛内核 → 杯赛内核 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=202612040130"></script>
-<script src="js/data.js?v=202612040130"></script>
-<script src="js/league.js?v=202612040130"></script>
-<script src="js/cups.js?v=202612040130"></script>
-<script src="js/engine.js?v=202612040130"></script>
-<script src="js/ui.js?v=202612040130"></script>
+<script src="js/leagues.js?v=202612040300"></script>
+<script src="js/data.js?v=202612040300"></script>
+<script src="js/league.js?v=202612040300"></script>
+<script src="js/cups.js?v=202612040300"></script>
+<script src="js/engine.js?v=202612040300"></script>
+<script src="js/ui.js?v=202612040300"></script>
 </body>
 </html>

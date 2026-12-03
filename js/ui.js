@@ -717,7 +717,9 @@ function bindActions(){
    停在「赛季训练汇总 + 成绩单」，命运决策仍归玩家。
    策略执行全部在 engine.js（simTrainLine/simTrainDays/simMatchWithPlan），
    UI 只负责编排与展示。1202.7：定位纯表现驱动，不再有意愿选项。 */
-let ssPick={line:'avg',fit:'balance',half:'normal',stop:true};
+/* 1203.21：fit 恒为 focus（体能分配选项已关闭，模拟一律专注比赛）。
+   normalizeSimPlan 会强制覆盖，这里的初值只是语义对齐。 */
+let ssPick={line:'avg',fit:'focus',half:'normal',stop:true};
 function openSimSeason(){
   if(!G||G.retired) return;
   if(viewRound>=fixtures.length){ toast('本赛季已经结束，直接点「继续」看成绩单。'); return; }
@@ -1414,13 +1416,19 @@ function seasonGrade(s){
        满额目标 = 该位置顶级球员一个赛季的合理产出
      满额表 GRADE_TARGET 在 data.js（与 engine.isSGradeSeason 共用单一来源） */
   const tgt=gradeTargetOf(s);
+  /* 1203.23：中场三角色满额随星级放宽（与 engine.seasonGradeScore 同口径）：
+     5★ ×1.5（t³ 门控）。用户定标前腰 10+20 后 5★ 中场产出期望更高，
+     满额不放宽则 S 批发。老存档无 stars → 按 4★ 兜底。 */
+  const midRole=['AM','box2box','DM'].indexOf(s.role)>=0;
+  const tG=clamp(((s.stars||4)-3)/2,0,1);
+  const tgtImpact=tgt.impact*(midRole?(1+0.5*tG*tG*tG):1);
   /* 贡献分：impact 为主指标（三维合计，含个人失误丢球的负分），球/助作辅助上限
      1203 Phase C：杯赛让一季最多 48 场。出场 >38 时把贡献折算回 38 场基准，
      与 engine.seasonGradeScore 同口径 —— 评级衡量「每场踢得多好」，不是「踢了多少场」。 */
   const apps=s.apps||0;
   const impRaw=Math.max(0,s.impact||0);
   const imp=(apps>38)?impRaw*38/apps:impRaw;
-  const impScore=clamp(imp/tgt.impact,0,1);
+  const impScore=clamp(imp/tgtImpact,0,1);
   /* 评分分：6.0 = 联赛中位 → 0 分；7.4 = 整季持续高光 → 满分
      （1203.16：旧满额 7.6 实测不可达，与 engine.seasonGradeScore 同步） */
   const noApps=s.apps===0;
@@ -1682,9 +1690,22 @@ function lastSeason(){
 function seasonTeamHeadline(s){
   if(!s) return {txt:'—',cls:''};
   const cupWon=Object.keys(s.cups||{}).filter(id=>s.cups[id]&&s.cups[id].won);
-  if(s.standing===1&&cupWon.length) return {txt:'双冠王',cls:'rv-hi'};
+  /* 1203.21：多冠按总数动态命名 —— 联赛冠军 + 杯赛冠军一起数。
+     旧版只要「联赛夺冠 + 任一冠军」就写死「双冠王」，
+     三冠/四冠赛季也被压成双冠，玩家的高光被吞了。
+     2 冠=双冠王、3 冠=三冠王、4 冠=四冠王（联赛+社区盾+联赛杯+足总杯）。 */
+  if(s.standing===1&&cupWon.length){
+    const n=1+cupWon.length;
+    const CN=['','','双','三','四','五','六'];
+    return {txt:(CN[n]||n)+'冠王',cls:'rv-hi'};
+  }
   if(s.standing===1) return {txt:'联赛冠军',cls:'rv-hi'};
   if(s.promoted) return {txt:'升级成功',cls:'rv-hi'};
+  if(cupWon.length>1){
+    /* 没拿联赛但包揽多座杯赛：同样按数量命名（双冠王/三冠王） */
+    const CN=['','','双','三','四','五','六'];
+    return {txt:(CN[cupWon.length]||cupWon.length)+'冠王',cls:'rv-hi'};
+  }
   if(cupWon.length) return {txt:`${s.cups[cupWon[0]].name}冠军`,cls:'rv-hi'};
   if(s.relegated) return {txt:'不幸降级',cls:'rv-lo'};
   if(s.tier===1&&s.standing<=4) return {txt:'欧冠区',cls:'rv-good'};
