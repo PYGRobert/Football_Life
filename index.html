@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=202612040600">
+<link rel="stylesheet" href="assets/style.css?v=202612040700">
 </head>
 <body>
 
@@ -771,6 +771,24 @@
         <div class="t-sub" id="os-approach-sub">向心仪球队抛出橄榄枝</div>
         <div class="t-foot">浏览球队 ›</div>
       </button>
+      <!-- 1204.4 话语权：薪资不是可支配的钱，而是更衣室地位。
+           薪资地位(0~50) + 留队年资(0~30) + 上季表现(0~20)，
+           每休赛期可提一个要求（补强/战术倾斜/设施改善）。
+           布局：横贯整行的宽幅格（grid-column:1/-1 + 横向排布）。
+           为什么不做第 5 个正方格：2 列网格下 5 格 = 3 行，末行单格
+           留一半空白，且总高会顶到 880px 溢出手机视口。话语权是
+           「我和俱乐部的关系」的决策枢纽，独占一行反而更合语义。 -->
+      <button class="tile t-voice t-wide" id="os-voice">
+        <div class="t-head"><span class="t-name">话语权</span></div>
+        <div class="vo-cover">
+          <span class="vo-cover-score" id="os-voice-score">—</span>
+          <span class="vo-cover-txt">
+            <b id="os-voice-sub">—</b>
+            <i>薪资地位 + 留队年资 + 上季表现</i>
+          </span>
+        </div>
+        <div class="t-foot">向俱乐部提要求 ›</div>
+      </button>
     </div>
   </div>
   <div id="os-bar">
@@ -909,6 +927,30 @@
   </div>
 </div>
 
+<!-- ===== 1204.4 话语权面板（休赛期第 5 格点开）=====
+     结构按「玩家要做的判断」排，不是按数据表排：
+       1 我说话有多大分量   总分大字 + 三分量条（薪资/年资/表现）
+       2 为什么是这个分     一句人话解释处境（小球队顶薪 vs 豪门）
+       3 我能要求什么       三张要求卡：门槛 / 成功率 / 效果 / 代价
+       4 已经提过什么       本休赛期记录（成功/被拒）
+     每休赛期只能提一个要求；被拒不扣机会但掉声望，且该要求作废。 -->
+<div class="overlay" role="dialog" aria-modal="true" id="ov-voice">
+  <div class="panel">
+    <div class="panel-head"><span>话语权</span><button class="panel-close" data-close="ov-voice">×</button></div>
+    <div class="panel-body">
+      <div class="vo-head">
+        <div class="vo-score"><b id="vo-total">—</b><span>话语权</span></div>
+        <div class="vo-chance" id="vo-chance">—</div>
+      </div>
+      <div class="vo-bar" id="vo-bar"></div>
+      <div class="vo-legend" id="vo-legend"></div>
+      <div class="vo-why" id="vo-why">—</div>
+      <div class="vo-reqs" id="vo-reqs"></div>
+      <div class="vo-log" id="vo-log"></div>
+    </div>
+  </div>
+</div>
+
 <!-- ===== 存档槽 ===== -->
 <div class="overlay" role="dialog" aria-modal="true" id="slot-layer">
   <div class="panel">
@@ -924,11 +966,11 @@
 
 
 <!-- 依赖顺序：配置数据 → 联赛内核 → 杯赛内核 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=202612040600"></script>
-<script src="js/data.js?v=202612040600"></script>
-<script src="js/league.js?v=202612040600"></script>
-<script src="js/cups.js?v=202612040600"></script>
-<script src="js/engine.js?v=202612040600"></script>
-<script src="js/ui.js?v=202612040600"></script>
+<script src="js/leagues.js?v=202612040700"></script>
+<script src="js/data.js?v=202612040700"></script>
+<script src="js/league.js?v=202612040700"></script>
+<script src="js/cups.js?v=202612040700"></script>
+<script src="js/engine.js?v=202612040700"></script>
+<script src="js/ui.js?v=202612040700"></script>
 </body>
 </html>

@@ -541,6 +541,11 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed){
     /* 1204.2 主动示好：每休赛期 3 次机会；approachLog 记录已示好的球队与结果
        （同一休赛期不能重复示好同一家；兴趣值掷骰只在这里消耗一次 RNG） */
     approachesLeft:3, approachLog:[],
+    /* 1204.4 话语权：薪资=更衣室地位。tenureSeasons 连续留队季数（转会清零），
+       demandLeft 每休赛期 1 次要求机会，demandTried 本季已尝试过的要求种类，
+       clubBoost 补强累计班底点数，tacticsTilt 本季战术倾斜，facilityTier 设施等级 */
+    tenureSeasons:0, demandLeft:1, demandTried:[], demandLog:[],
+    clubBoost:0, tacticsTilt:false, facilityTier:0,
     camMode:'full',
     simPlan:null,            /* 模拟赛季策略（null=未启用；弹窗确认后写入） */
     idleWeeks:0,    seasonStats:{apps:0,minutes:0,goals:0,assists:0,keyPasses:0,tackles:0,ratings:[],motm:0,impact:0,impactAtk:0,impactOrg:0,impactDef:0,cupApps:0,cupGoals:0,cupAssists:0},
@@ -896,10 +901,10 @@ function weekFitWalk(g,module,days,dbl,from,startDay,stopAt,forceShield){
     let gain=0, cost=0;
     if(day.kind==='train'){
       trainIdx++;
-      gain=max*FIT_RECOVER_TRAIN/100;
+      gain=max*fitRecoverTrain(g)/100;
       cost=max*(module.cost*TRAIN_COST_MUL+FIT_TRAIN_DAY_EXTRA*trainIdx)*costMul/100;
     }else if(day.kind==='rest'||day.kind==='off'){
-      gain=max*FIT_RECOVER_REST/100;
+      gain=max*fitRecoverRest(g)/100;
     }else if(day.kind==='cup'){
       cost=cupCost;
     }
@@ -969,7 +974,7 @@ function weekFitnessPreview(module, days, opts){
     overflow:0,
     ledger:w.ledger,
     /* 训练日净变化（第 1 天）：正=训练也回血，负=训练在掉血 */
-    netPerDay:Math.round(max*FIT_RECOVER_TRAIN/100-max*(module.cost*TRAIN_COST_MUL+FIT_TRAIN_DAY_EXTRA)*w.costMul/100)
+    netPerDay:Math.round(max*fitRecoverTrain(gg)/100-max*(module.cost*TRAIN_COST_MUL+FIT_TRAIN_DAY_EXTRA)*w.costMul/100)
   };
 }
 
@@ -1158,7 +1163,7 @@ function myClubName(g){
 
 /* 赛程直接取联赛日程：每轮对手与主客场都由赛程表决定（20 队 = 38 轮） */
 function genFixture(G_){
-  if(!G_.league) G_.league=createLeague(G_.clubTier, G_.clubIdx, null, calcCA(G_), false, G_.clubName, G_.clubCrestKey);
+  if(!G_.league) G_.league=createLeague(G_.clubTier, G_.clubIdx, null, calcCA(G_), false, G_.clubName, G_.clubCrestKey, G_.clubBoost||0);
   const L=G_.league;
   const rounds=[];
   for(let r=0;r<L.schedule.length;r++){
@@ -1433,8 +1438,25 @@ function persGoalExpect(g,teamXG,oppDef,bigChance){
   const st=caStars(calcCA(gg),gg.clubTier);
   const t=Math.max(0,Math.min(1,(st-3)/2));
   /* 1203.23：5★ 上限 0.85 走 t² 曲线（4.5★ 0.68 / 3.5★ ≈0.35），低星几乎不动 */
-  const cap=PERS_SHARE_MAX+(PERS_SHARE_STAR-PERS_SHARE_MAX)*t*t;
-  return Math.min(persGoalRaw(gg,oppDef,bigChance),teamXG*cap);
+  let cap=PERS_SHARE_MAX+(PERS_SHARE_STAR-PERS_SHARE_MAX)*t*t;
+  /* 1204.4 战术倾斜（话语权要求「教练把球权交给你」）。
+     ------------------------------------------------------------
+     踩过的坑：初版只把**份额上限** +5%，实测对 5★ 完全无效 ——
+     顶级球员的个人产出 raw 通常已经低于 teamXG×cap（没触顶），
+     抬上限等于什么都没做，却照扣球队 xG ×0.96 → 变成纯负面要求。
+     所以倾斜必须同时作用在**产出本身**：
+       · raw ×1.06：球权与终结机会真的变多（教练让你多打门）；
+       · cap +5%（硬上限 0.90）：触顶的极端画像也能再往上走一点。
+     代价在调用方：球队整体 xG ×0.96（见 simMatch）——
+     围着你转会让整体效率下降，你多拿的那部分是从队友嘴里抢的。
+     净效果：个人 +6%、球队总期望 −4%，是**取舍**而不是白拿的增益。
+     只覆盖一季，赛季推进即失效（tacticsTilt=false）。 */
+  let raw=persGoalRaw(gg,oppDef,bigChance);
+  if(gg.tacticsTilt){
+    cap=Math.min(0.90,cap+TILT_SHARE_BONUS);
+    raw*=TILT_RAW_MUL;
+  }
+  return Math.min(raw,teamXG*cap);
 }
 
 /* ---------- 单场仿真 ----------
@@ -1557,7 +1579,13 @@ function simMatch(G_, opp, isHome, tactic, h1Seed, opts){
      这样「加快节奏」真的会让比分变大（两边都涨），
      而不是只有我方受益 —— 代价是体能，不是成功率。 */
   const tacXG=1+(TAC_SUCC-1)*0.5;
-  const teamXG=clamp((isHome?lam.h:lam.a)*tacXG,0.45,3.6);
+  /* 1204.4 战术倾斜的代价：球队整体期望 ×0.96。
+     「让全队围着你转」在真实足球里是有成本的 —— 进攻套路变单一、
+     队友的跑位要为你的习惯让路。所以个人份额 +5% 不是白拿的：
+     球队总进球期望降 4%，你多拿的那部分是从队友嘴里抢的。
+     这条护栏保证「战术倾斜」不会变成纯增益（平衡审计的关键约束）。 */
+  const tiltXG=G_.tacticsTilt?TILT_TEAM_XG:1;
+  const teamXG=clamp((isHome?lam.h:lam.a)*tacXG*tiltXG,0.45,3.6);
   /* 不登场的球员不该用自己的防守属性影响比分：场上是另外 11 个人。
      1202.6：边缘球员已移除，三档定位都登场，防守影响恒生效。 */
   const oppXG=clamp((isHome?lam.a:lam.h)*defFactor*tacXG,0.45,3.6);
@@ -1717,8 +1745,12 @@ function simMatch(G_, opp, isHome, tactic, h1Seed, opts){
   const persXG=persGoalExpect(G_,teamXG,oppDef,bigChance);
   /* 个人产量缩放：封顶后 / 未封顶估算。班底弱 → teamXG 低 → 缩放小 →
      你在保级队进 15 球而不是 32 球（真实顶级射手的处境差异）。
-     班底足够强时缩放 = 1，个人产量完全由能力决定（爽感保留）。 */
-  const persScale=clamp(persXG/persGoalRaw(G_,oppDef,bigChance),0.15,1);
+     班底足够强时缩放 = 1，个人产量完全由能力决定（爽感保留）。
+     1204.4：分母必须与 persGoalExpect 内部的 raw 同口径 —— 战术倾斜把
+     raw ×1.06 了，这里若仍用未放大的 raw，缩放会 >1 被钳回 1，
+     倾斜在转化率上就被悄悄抵消（只剩 xG 代价）。 */
+  const persRaw=persGoalRaw(G_,oppDef,bigChance)*(G_.tacticsTilt?TILT_RAW_MUL:1);
+  const persScale=clamp(persXG/persRaw,0.15,1);
   const teamBgLam=clamp(teamXG-persXG,0.05,2.8);
   let teamBg=poisson(teamBgLam);
   let oppBg=poisson(clamp(oppXG*0.82,0.08,3));
@@ -3070,8 +3102,12 @@ function updateValue(G_){
   v+=seasonGoals*seasonGoals*1.5*tierF*10;
   v=clamp(v,3,12000);
   G_.marketValue=Math.round(v*10)/10;
-  /* 周薪：单位千欧/周 ≈ 身价(万欧) × 0.08，下限 1 千，上限 250 千 */
-  G_.salary=Math.round(clamp(v*0.08,0.8,250)*10)/10;
+  /* 周薪：单位千欧/周 ≈ 身价(万欧) × 0.08，下限 0.8 千。
+     1204.4：上限改为「俱乐部给得起的顶薪」（clubTopPay），全局硬顶 250。
+     小球队给不起高薪 —— 这是话语权系统的经济基础，也让「去豪门」
+     第一次有了真实的收入动机（而不只是级别虚荣）。 */
+  const payCap=Math.min(SALARY_CEIL,clubTopPay(G_));
+  G_.salary=Math.round(clamp(v*0.08,0.8,payCap)*10)/10;
 }
 
 /* ---------- 赛季推进 ----------
@@ -3086,6 +3122,10 @@ function advanceSeason(){
   /* 1204.2：示好机会按休赛期重置（3 次），示好记录清空 */
   G_.approachesLeft=APPROACHES_PER_OFFSEASON;
   G_.approachLog=[];
+  /* 1204.4：话语权要求机会按休赛期重置（1 次），本季尝试记录清空。
+     年资的累加放在函数末尾（那时才知道这一季有没有留队）。 */
+  G_.demandLeft=VOICE_DEMANDS_PER_OFFSEASON;
+  G_.demandTried=[];
   const seasonSummary={
     season:G_.season, age:G_.age+1,
     club:myClubName(G_), tier:G_.clubTier,
@@ -3238,8 +3278,14 @@ function advanceSeason(){
     });
     if(!Object.keys(groupRanks).length) groupRanks=null;
   }
+  /* 1204.4：补强班底的自然流失必须在联赛重建**之前**结算 ——
+     人会老、会被卖，买来的阵容不会永久保值（每季 −2 点，下限 0）。
+     所以「一直要求补强」是持续投入，不是一次性买断。
+     战术倾斜只覆盖一季：新赛季回到常规战术（想再要就得再提要求）。 */
+  if((G_.clubBoost||0)>0) G_.clubBoost=Math.max(0,G_.clubBoost-REINFORCE_DECAY);
+  G_.tacticsTilt=false;
   G_.league=createLeague(G_.clubTier, G_.clubIdx, groupRanks, calcCA(G_), seasonSummary.promoted,
-    G_.clubName, G_.clubCrestKey);
+    G_.clubName, G_.clubCrestKey, G_.clubBoost||0);
   const myName=G_.clubName||clubName(G_.clubTier,G_.clubIdx);
   G_.clubName=myName;
   /* 老档没有 clubCrestKey：用升级前的旧键兜底（migrateSave 已补），
@@ -3249,6 +3295,14 @@ function advanceSeason(){
     G_.league.teams[G_.clubIdx].name=myName;
     G_.league.teams[G_.clubIdx].ca=Math.round(calcCA(G_)*0.95);
   }
+  /* 1204.4：薪资天花板必须按**新**俱乐部的财力重算。
+     踩过的坑：updateValue 只在每场比赛后调用，用的是当时的 clubTier；
+     赛季结算里升降级改了级别却不重算薪水，于是出现「降级到英冠、
+     周薪还停在英超的 179k（超出该级顶薪 110k）」—— 话语权薪资分
+     直接满分，小球队给不起高薪这条设计当场失效。
+     这里在联赛重建之后补一次 updateValue：级别/档位/集团都已落定，
+     payCap 取的就是新东家的顶薪。身价同步按新级别曝光系数重估。 */
+  updateValue(G_);
   /* 1203 Phase C：新赛季重建杯赛签表。
      必须在联赛重建之后（签表读玩家队的真实攻防），
      且 cupArchiveSeason 已把上季冠军存进 cupHistory（社区盾资格要读）。 */
@@ -3309,7 +3363,15 @@ function advanceSeason(){
      但不会无限踢下去。主动退役不设年龄下限（UI 层已放开）。 */
   if(G_.age>=36){
     const rp = G_.age>=39?0.95 : G_.age>=38?0.8 : 0.5;
-    if(rnd()<rp){ retire(G_); return {retired:true, summary:seasonSummary}; }
+    if(rnd()<rp){
+      /* 1204.4：退役也要结算一季 EFFECT 的失效 —— 否则强制退役这条
+         提前 return 会绕过下面的清理，存档里留下「已退役但倾斜仍生效 /
+         补强点数不流失」的脏状态（读档回看荣誉墙时数值对不上）。 */
+      if((G_.clubBoost||0)>0) G_.clubBoost=Math.max(0,G_.clubBoost-REINFORCE_DECAY);
+      G_.tacticsTilt=false;
+      retire(G_);
+      return {retired:true, summary:seasonSummary};
+    }
   }
   G_.contractYears--;
   /* 1204.3：被动报价市场整体移除 —— 签约改主动项（1204.2 兴趣值系统）。
@@ -3330,6 +3392,26 @@ function advanceSeason(){
       years:ri(2,3), fee:0, renew:true
     });
   }
+  /* 1204.4 话语权结算（用户定案：「首先要留队，其次得薪资高」）
+     ------------------------------------------------------------
+     放在函数最末尾：此刻升降级、联赛重建、history 归档都已完成，
+     才知道这一季到底有没有留在同一支球队。
+     · 留队（没转会、也没随队升降级换实体）→ 年资 +1，封顶 5 季；
+     · 随队升降级 → 俱乐部实体换了（新级别的新球队），年资清零。
+       这与「一人一城」成就的 newClub 判定同源，口径一致。
+     话语权本身不存字段 —— 它是 salary/年资/上季表现的**派生值**
+     （voiceScore 现算），所以涨薪、留队、踢得好都会立刻反映出来。
+     全程确定性，零 RNG 消耗。 */
+  const stayedClub=!seasonSummary.newClub
+    && !(G_.transferHistory||[]).some(t=>t.season===seasonSummary.season);
+  if(stayedClub){
+    G_.tenureSeasons=Math.min(VOICE_TENURE_MAX/VOICE_TENURE_PER_SEASON,(G_.tenureSeasons||0)+1);
+  }else{
+    G_.tenureSeasons=0;
+  }
+  /* 战术倾斜与补强流失已在联赛重建前结算（见上文），此处不再重复扣。 */
+  seasonSummary.voice=voiceScore(G_);
+  seasonSummary.tenureSeasons=G_.tenureSeasons;
   return {retired:false, summary:seasonSummary};
 }
 
@@ -3483,6 +3565,186 @@ function approachClub(g,tier,clubIdx){
   }
   rec.offer=false;
   return {ok:true,interest,offer:null,rec};
+}
+
+/* ============================================================
+   1204.4 话语权系统（薪资 = 更衣室地位，不是可支配的钱）
+   ------------------------------------------------------------
+   用户原话：「薪资其实不应该被看成钱，因为没法真实享受到，额外的恢复
+   这些会出戏。薪资高代表了更衣室的地位高，意味着有更强的话语权。」
+
+   于是周薪不再换任何消费品，它换的是**说话的分量**：
+     话语权 = 薪资地位(0~50) + 留队年资(0~30) + 上季表现(0~20)
+   · 薪资地位：你的周薪 ÷ 这家俱乐部的顶薪水平。小球队给得起的顶薪低，
+     你在英乙拿 5 千欧就是队内顶薪（50 分满）；在英超争冠队拿 250 千欧
+     也只是中上（≈31 分）。→ 「宁为鸡头」的取舍真实成立。
+   · 留队年资：连续留队每季 +6，封顶 30（5 季）。**转会清零**。
+   · 上季表现：S=20 / A=14 / B=8 / C=3 / 其余 0。
+
+   一石二鸟（用户指出的两个好处）：
+     ① 小球队留不住人 —— 给不起高薪，球员的话语权天花板就低；
+     ② 鼓励留队 —— 年资是白给的 30 分，转会一次全部归零。
+   与主动示好（1204.2）正好构成闭环：走，还是留，两边都有真实代价。
+
+   休赛期只能提**一个**要求，三档门槛：
+     补强 ≥40 / 战术倾斜 ≥55 / 设施改善 ≥70
+   球队有概率拒绝（成功率随话语权上升，45%~92%，不是必成）。
+   拒绝不消耗那一次机会，但掉 2 点声望，且**同一要求本休赛期不能再提**
+   （防止反复掷骰刷成功 —— 每种要求每休赛期只尝试一次）。
+
+   三个要求都是「俱乐部的行为」，不是球员超能力：
+     · 补强    → 俱乐部买人：母队班底 +2~4 点（累计上限 10，每季自然流失 2）
+     · 战术倾斜 → 教练把球权交给你：个人份额上限 +5%，但**球队整体 xG ×0.96**
+                  （球队围着你转，整体效率是要付代价的；队友有微词）
+     · 设施改善 → 训练基地升级：恢复率提升（累计 3 级，长期资产）
+
+   随机纪律：voiceScore / 门槛 / 成功率预览**全部确定性、零 RNG**；
+   只有 makeDemand 真正提交时消耗一次 rnd()（与 approachClub 同一原则）。 */
+const VOICE_TENURE_PER_SEASON=6;      /* 连续留队每季 +6 */
+const VOICE_TENURE_MAX=30;            /* 年资分封顶（5 季） */
+const VOICE_PAY_MAX=50;               /* 薪资地位分封顶 */
+const VOICE_FORM={S:20,A:14,B:8,C:3}; /* 上季表现分 */
+const VOICE_REQ_MIN={reinforce:40, tactics:55, facility:70};
+const VOICE_DEMANDS_PER_OFFSEASON=1;  /* 每休赛期只能提一个要求 */
+const VOICE_REFUSE_REP=2;             /* 被拒绝掉的声望 */
+/* 俱乐部顶薪水平（千欧/周）：按级别 × 档位。
+   ------------------------------------------------------------
+   这同时是**薪资天花板**（1204.4）—— 一家俱乐部给不起超出财力的薪水。
+   为什么必须让周薪上限跟着俱乐部走：
+     旧版周薪硬上限 250 千欧，而英甲顶薪才 32~60。天才球员在英甲
+     就已经拿满 250 → 薪资地位分恒为满分 50，用户明确要的
+     「小球队给不起高薪、所以留不住人」根本不存在，低级别反而白送话语权。
+   现在 salary ≤ clubTopPay：
+     · 全国联赛保级队顶薪 4 千欧/周 → 你在那里就是拿 4（地位分虽满，
+       但绝对收入极低，且这家俱乐部买不起人）；
+     · 英超争冠队顶薪 400 → 5★ 拿 250 只是队内中上（地位分 ≈31）。
+   于是「留在小球队当鸡头」与「去豪门当凤尾」是两种真实不同的生涯。 */
+const CLUB_TOP_PAY={
+  1:{title:400, upper:300, safe:220, releg:170},
+  2:{title:150, upper:110, safe:80,  releg:60},
+  3:{title:60,  upper:45,  safe:32,  releg:24},
+  4:{title:25,  upper:18,  safe:13,  releg:10},
+  5:{title:10,  upper:7,   safe:5,   releg:4}
+};
+const SALARY_CEIL=250;                /* 全局硬上限（千欧/周），与旧版一致 */
+const REINFORCE_CAP=10;               /* 补强累计上限（班底点数） */
+const REINFORCE_DECAY=2;              /* 每季自然流失（人会老、会被卖） */
+const FACILITY_CAP=3;                 /* 设施等级上限 */
+const FACILITY_REST_PER_LV=1.5;       /* 每级：休息日恢复 +1.5%（容量） */
+const FACILITY_TRAIN_PER_LV=1.0;      /* 每级：训练日基础恢复 +1.0% */
+const TILT_SHARE_BONUS=0.05;          /* 战术倾斜：个人份额上限 +5% */
+const TILT_RAW_MUL=1.06;              /* 战术倾斜：个人产出 ×1.06（球权真的变多） */
+const TILT_TEAM_XG=0.96;              /* 代价：球队整体期望 ×0.96 */
+
+/* 这家俱乐部的顶薪水平（确定性） */
+function clubTopPay(g,tier,clubIdx){
+  const gg=g||G;
+  const t=(tier!=null?tier:gg.clubTier);
+  const idx=(clubIdx!=null?clubIdx:gg.clubIdx);
+  const row=CLUB_TOP_PAY[t]||CLUB_TOP_PAY[3];
+  return row[bandOf(t,idx)]||row.safe;
+}
+/* 上季表现分：读 history 最后一条的评级（与成绩单同口径） */
+function voiceFormScore(summary){
+  if(!summary) return 0;
+  const x=seasonGradeScore(summary);
+  const grade=x>=0.82?'S':x>=0.64?'A':x>=0.45?'B':x>=0.26?'C':'D';
+  return VOICE_FORM[grade]||0;
+}
+/* 话语权分解（纯确定性，预览与结算共用；零 RNG） */
+function voiceScore(g){
+  const gg=g||G;
+  const top=clubTopPay(gg);
+  const pay=clamp((gg.salary||0)/Math.max(1,top)*VOICE_PAY_MAX,0,VOICE_PAY_MAX);
+  const tenure=clamp((gg.tenureSeasons||0)*VOICE_TENURE_PER_SEASON,0,VOICE_TENURE_MAX);
+  const summary=(gg.history&&gg.history.length)?gg.history[gg.history.length-1]:null;
+  const form=voiceFormScore(summary);
+  return {pay,tenure,form,top,total:clamp(pay+tenure+form,0,100),
+    tenureSeasons:gg.tenureSeasons||0};
+}
+/* 提交要求时的成功率（确定性预览）：门槛处 45%，每高 1 分 +1.2%，封顶 92% */
+function demandChance(voice,kind){
+  const min=VOICE_REQ_MIN[kind];
+  if(min==null) return 0;
+  if(voice<min) return 0;
+  return clamp(0.45+(voice-min)*0.012,0.45,0.92);
+}
+/* 三个要求的元信息（UI 与引擎共用同一份，避免两张皮） */
+const VOICE_REQ_INFO={
+  reinforce:{name:'要求补强',   who:'俱乐部', desc:'让俱乐部在这个窗口买人，补强你身边的班底',
+    effect:'母队班底 +2~4 点（累计上限 10，每季自然流失 2）', long:'长期资产'},
+  tactics:  {name:'要求战术倾斜', who:'主教练', desc:'让教练把进攻重心交给你，更多球权与终结机会',
+    effect:'个人进球份额上限 +5%，球队整体期望 ×0.96（仅本赛季）', long:'一季有效'},
+  facility: {name:'要求改善设施', who:'俱乐部', desc:'升级训练与恢复基地，让身体扛得住密集赛程',
+    effect:'休息日恢复 +1.5% / 训练日 +1.0%（每级，累计 3 级）', long:'长期资产'}
+};
+/* 提交一个要求。消耗一次机会（成功时）+ 一次掷骰。
+   拒绝：不扣机会、掉 2 声望、该要求本休赛期作废（可改提另一个）。 */
+function makeDemand(g,kind){
+  const gg=g||G;
+  const info=VOICE_REQ_INFO[kind];
+  if(!info) return {ok:false,reason:'badKind'};
+  if((gg.demandLeft||0)<=0) return {ok:false,reason:'noChance'};
+  if((gg.demandTried||[]).indexOf(kind)>=0) return {ok:false,reason:'tried'};
+  const v=voiceScore(gg);
+  const min=VOICE_REQ_MIN[kind];
+  if(v.total<min) return {ok:false,reason:'lowVoice',voice:v.total,min};
+  const chance=demandChance(v.total,kind);
+  const roll=rnd();
+  const granted=roll<chance;
+  if(!Array.isArray(gg.demandTried)) gg.demandTried=[];
+  gg.demandTried.push(kind);
+  const rec={kind,name:info.name,season:gg.season,voice:Math.round(v.total),
+    chance:Math.round(chance*100),granted,club:myClubName(gg)};
+  if(granted){
+    gg.demandLeft--;
+    if(kind==='reinforce'){
+      const add=ri(2,4);
+      const before=gg.clubBoost||0;
+      gg.clubBoost=clamp(before+add,0,REINFORCE_CAP);
+      rec.gain=gg.clubBoost-before;
+      rec.clubBoost=gg.clubBoost;
+      /* 班底变了必须重建联赛表（休赛期 round=0，重建无副作用）：
+         沿用本赛季已确定的集团洗牌，只把补强点数灌进球队份额。 */
+      refreshClubStrength(gg);
+    }else if(kind==='tactics'){
+      gg.tacticsTilt=true;
+      rec.tilt=true;
+    }else if(kind==='facility'){
+      const before=gg.facilityTier||0;
+      gg.facilityTier=clamp(before+1,0,FACILITY_CAP);
+      rec.gain=gg.facilityTier-before;
+      rec.facilityTier=gg.facilityTier;
+    }
+  }else{
+    gg.rep=clamp((gg.rep||0)-VOICE_REFUSE_REP,0,100);
+    rec.repLoss=VOICE_REFUSE_REP;
+  }
+  if(!Array.isArray(gg.demandLog)) gg.demandLog=[];
+  gg.demandLog.push(rec);
+  return {ok:true,granted,rec,chance,voice:v};
+}
+/* 把当前补强点数灌进联赛表（保留集团洗牌与队名/队徽身份） */
+function refreshClubStrength(g){
+  const gg=g||G;
+  if(!gg||!gg.league) return;
+  const ranks=gg.league.groupRanks||null;
+  const promoted=!!gg.promotedThisSeason;
+  gg.league=createLeague(gg.clubTier,gg.clubIdx,ranks,calcCA(gg),promoted,
+    gg.clubName,gg.clubCrestKey,gg.clubBoost||0);
+  if(gg.league.teams[gg.clubIdx]){
+    gg.league.teams[gg.clubIdx].name=myClubName(gg);
+    gg.league.teams[gg.clubIdx].ca=Math.round(calcCA(gg)*0.95);
+  }
+}
+/* 设施带来的恢复加成（读档兜底：老档无 facilityTier → 0，恢复率不变） */
+function fitRecoverRest(g){
+  const gg=g||G;
+  return FIT_RECOVER_REST+clamp((gg&&gg.facilityTier)||0,0,FACILITY_CAP)*FACILITY_REST_PER_LV;
+}
+function fitRecoverTrain(g){
+  const gg=g||G;
+  return FIT_RECOVER_TRAIN+clamp((gg&&gg.facilityTier)||0,0,FACILITY_CAP)*FACILITY_TRAIN_PER_LV;
 }
 
 /* ============================================================
@@ -3661,6 +3923,14 @@ function acceptOffer(idx){
   G.clubCrestKey=o.tier+'-'+G.clubIdx;
   G.salary=o.salary; G.contractYears=o.years;
   G.rep=clamp(G.rep+(o.tier<oldTier?8:2),0,100);
+  /* 1204.4：转会 = 更衣室从零开始。年资清零 → 话语权的 30 分年资分归零；
+     在新东家你既不是老臣、也还没拿到队内地位，得重新挣。
+     这正是用户要的「转会代价可感」：示好能换来高薪，但换来的是新人身份。
+     设施等级与补强点数属于**旧俱乐部的资产**，一并留在旧东家。 */
+  G.tenureSeasons=0;
+  G.clubBoost=0;
+  G.tacticsTilt=false;
+  G.facilityTier=0;
   /* 换队后必须重建联赛：积分榜、赛程、球迷态度、排名都指向新球队；
      否则数据面板的「联赛排名」还在读旧联赛的旧队，赛季结算也会对不上。 */
   G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G), false, G.clubName, G.clubCrestKey);
@@ -3981,6 +4251,21 @@ function migrateSave(S){
   /* 1204.2：主动示好字段兜底（旧档没有 → 给满 3 次机会，记录清空） */
   if(typeof S.approachesLeft!=='number') S.approachesLeft=APPROACHES_PER_OFFSEASON;
   if(!Array.isArray(S.approachLog)) S.approachLog=[];
+  /* 1204.4：话语权字段兜底。老档没有这些字段 → 全部给零值：
+     年资从读档后的下一季开始攒（不追溯补发，否则老档白拿 30 分），
+     设施/补强/倾斜都是 0 → 恢复率与球队强度与旧版完全一致。
+     要求机会给满 1 次，让老档玩家进休赛期就能用上新功能。 */
+  if(typeof S.tenureSeasons!=='number') S.tenureSeasons=0;
+  S.tenureSeasons=clamp(Math.round(S.tenureSeasons),0,VOICE_TENURE_MAX/VOICE_TENURE_PER_SEASON);
+  if(typeof S.demandLeft!=='number') S.demandLeft=VOICE_DEMANDS_PER_OFFSEASON;
+  S.demandLeft=clamp(Math.round(S.demandLeft),0,VOICE_DEMANDS_PER_OFFSEASON);
+  if(!Array.isArray(S.demandTried)) S.demandTried=[];
+  if(!Array.isArray(S.demandLog)) S.demandLog=[];
+  if(typeof S.clubBoost!=='number') S.clubBoost=0;
+  S.clubBoost=clamp(Math.round(S.clubBoost),0,REINFORCE_CAP);
+  if(typeof S.facilityTier!=='number') S.facilityTier=0;
+  S.facilityTier=clamp(Math.round(S.facilityTier),0,FACILITY_CAP);
+  S.tacticsTilt=!!S.tacticsTilt;
   /* 1202.7：周期谈判层移除 —— 旧档的周期评分/沟通状态/保位标记清掉，
      补上纯表现驱动的冷却与待弹谈话字段。定位本身原样保留。 */
   delete S.cycleRatings; delete S.coach; delete S.coachCycle;
@@ -4119,7 +4404,7 @@ function migrateSave(S){
     || +L.tier!==S.clubTier || L.playerIdx!==S.clubIdx
     || !L.teams[S.clubIdx];
   if(badLeague){
-    S.league=createLeague(S.clubTier,S.clubIdx,null,calcCA(S),false,S.clubName,S.clubCrestKey);
+    S.league=createLeague(S.clubTier,S.clubIdx,null,calcCA(S),false,S.clubName,S.clubCrestKey,S.clubBoost||0);
     if(S.league.teams[S.clubIdx]){
       S.league.teams[S.clubIdx].name=S.clubName||clubName(S.clubTier,S.clubIdx);
       S.clubName=S.league.teams[S.clubIdx].name;
@@ -4130,6 +4415,29 @@ function migrateSave(S){
     L.teams.forEach((t,i)=>{
       if(!t.crestKey) t.crestKey=(i===S.clubIdx)?S.clubCrestKey:(L.tier+'-'+i);
     });
+    /* 1204.4：补强点数必须真的落在联赛表上，不能只存字段。
+       正常档要保留积分榜与已踢轮次，所以不整体重建 —— 只把补强增量
+       补进玩家队的**球队份额**（baseAtk/baseDef），再按存档的权重
+       重新混合出 atk/def。球员份额 plAtk/plDef 与权重原样不动。
+       幂等：用 baseAtkRaw（未含补强的原始基本盘）做锚，反复读档不会叠乘。 */
+    const me=L.teams[S.clubIdx];
+    const boost=clamp(S.clubBoost||0,0,REINFORCE_CAP);
+    if(me && me.baseAtk!=null){
+      if(me.baseAtkRaw==null) me.baseAtkRaw=me.baseAtk;
+      if(me.baseDefRaw==null) me.baseDefRaw=me.baseDef;
+      const rb=boost*REINFORCE_ATK_PER_PT;
+      me.baseAtk=me.baseAtkRaw*(1+rb);
+      me.baseDef=me.baseDefRaw/(1+rb);
+      const wT=(typeof me.wTeam==='number')?me.wTeam:1;
+      const wP=(typeof me.wPlayer==='number')?me.wPlayer:0;
+      if(me.plAtk!=null&&wP){
+        me.atk=Math.min(wT*me.baseAtk+wP*me.plAtk,MATCH_ATK_CAP);
+        me.def=Math.max(wT*me.baseDef+wP*me.plDef,MATCH_DEF_FLOOR);
+      }else{
+        me.atk=me.baseAtk; me.def=me.baseDef;
+      }
+      me.strength=me.atk/me.def;
+    }
   }
   /* 1203 Phase C：杯赛存档迁移。
      旧档没有 cups → 建一份新签表，然后把「已经过去的周」自动补完

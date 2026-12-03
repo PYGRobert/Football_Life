@@ -326,7 +326,15 @@ function leagueGroupPlan(tierId, overrideRanks){
   return out;
 }
 
-function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted, playerName, playerCrestKey){
+/* clubBoost（1204.4，可选）= 话语权「要求补强」累计的班底 CA 点数（0~10）。
+   只作用于**玩家所在队**的球队份额（baseAtk/baseDef）——
+   你要求俱乐部买人，买的是你自己这支队的中轴线，不是整个联赛。
+   幅度：每点 +0.4% 进攻 / −0.4% 失球倾向，满额 10 点 ≈ +4%。
+   护栏：① 上限 10 点；② 每季自然流失 2 点（人会老、会被卖）；
+   ③ 不动 W_TEAM/W_PLAYER 权重，混合模型总量纲不漂移。
+   预览路径（示好列表 / 杯赛对手池）不传此参 → 0，既有基线完全不变。 */
+const REINFORCE_ATK_PER_PT = 0.004;
+function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted, playerName, playerCrestKey, clubBoost){
   const t = LEAGUE_TIERS.find(x => x.id === +tierId);
   if (!t) return [];
   const plan = leagueGroupPlan(tierId, overrideRanks);
@@ -355,10 +363,21 @@ function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted, pl
     const p = plan[i] || { group:'mid', groupName:'中下游', atk:0.98, def:Math.pow(1/Math.pow(0.98,1.5),1/1.4), rank:10 };
     /* 同集团内按 CA 做微小扰动：不改变档位，但避免「队队相同」 */
     const jitter = ((c.ca - t.mean) / t.sd) * 0.02;
-    const teamAtk = (p.atk + jitter) * T;
-    const teamDef = (p.def - jitter * 0.75) / T;
+    let teamAtk = (p.atk + jitter) * T;
+    let teamDef = (p.def - jitter * 0.75) / T;
+    /* 1204.4：原始基本盘（未含话语权补强）。存档迁移用它做幂等锚点 ——
+       反复读档时从 Raw 重算，不会把补强增量一次次叠乘上去。 */
+    const rawAtk = teamAtk, rawDef = teamDef;
     let atk = teamAtk, def = teamDef;
     const isMyClub = hasPlayer && i===+playerIdx;
+    /* 1204.4 话语权补强：只抬玩家队的**球队基本盘**（其余 10 人的质量），
+       球员份额 plAtk/plDef 完全不动 —— 「买人」买的不是你自己。 */
+    if(isMyClub && clubBoost>0){
+      const rb = Math.min(10, Math.max(0, clubBoost)) * REINFORCE_ATK_PER_PT;
+      teamAtk *= (1 + rb);
+      teamDef /= (1 + rb);
+      atk = teamAtk; def = teamDef;
+    }
     if(isMyClub){
       /* 加权混合：球队定位份额 + 球员绝对质量份额。
          球员质量也要吃级别基准 T —— 否则低级别联赛里
@@ -386,6 +405,7 @@ function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted, pl
          plAtk/plDef     = 球员绝对质量份额（含 T，非玩家队为 null）；
          wTeam/wPlayer   = 该队当季的权重（升班马已被压缩）。 */
       baseAtk: teamAtk, baseDef: teamDef,
+      baseAtkRaw: rawAtk, baseDefRaw: rawDef,
       plAtk: isMyClub ? pAtkQ*T : null,
       plDef: isMyClub ? pDefQ/T : null,
       wTeam: isMyClub ? wTeam : 1,

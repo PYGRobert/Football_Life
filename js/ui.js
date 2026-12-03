@@ -1702,6 +1702,25 @@ function renderOffseason(){
   $('#os-approach-sub').textContent=log.length
     ?`已示好 ${log.length} 家 · ${got} 家递报价`
     :'向心仪球队抛出橄榄枝';
+
+  /* 1204.4 话语权封面：分值 + 一句「能提什么」。
+     不点开也要能扫到结论 —— 玩家进休赛期最关心的是
+     「我在这家俱乐部说话算不算数」。 */
+  const vo=voiceScore(G);
+  const $vs=$('#os-voice-score'); if($vs) $vs.textContent=Math.round(vo.total);
+  const $vb=$('#os-voice-sub');
+  if($vb){
+    const tried=(G.demandTried||[]).length;
+    const left=(typeof G.demandLeft==='number')?G.demandLeft:VOICE_DEMANDS_PER_OFFSEASON;
+    const okKinds=Object.keys(VOICE_REQ_MIN).filter(k=>vo.total>=VOICE_REQ_MIN[k]);
+    $vb.textContent=left<=0
+      ?'本休赛期的要求已提出'
+      :tried
+        ?'被拒了一次 · 还可换个要求提'
+        :okKinds.length
+          ?`可提：${okKinds.map(k=>VOICE_REQ_INFO[k].name.replace('要求','')).join(' / ')}`
+          :`分量还不够（补强需 ${VOICE_REQ_MIN.reinforce}）`;
+  }
 }
 
 /* ============================================================
@@ -2084,6 +2103,145 @@ function renderReview(){
     :'想去更高的舞台？休赛期主动向心仪球队示好，用这一季的表现打动他们。';
 }
 
+/* ============================================================
+   1204.4 话语权面板
+   ------------------------------------------------------------
+   薪资 = 更衣室地位。面板要回答三个问题：
+     我说话有多大分量 / 为什么是这个分 / 我能要求什么。
+   全部数值走引擎的确定性函数（voiceScore / demandChance），
+   打开面板、切 tab、反复看都不消耗 RNG（预览零随机原则）。
+   只有点「提出要求」才掷骰（makeDemand）。 */
+function renderVoice(){
+  if(!G) return;
+  const v=voiceScore(G);
+  const left=(typeof G.demandLeft==='number')?G.demandLeft:VOICE_DEMANDS_PER_OFFSEASON;
+  const tried=G.demandTried||[];
+  $('#vo-total').textContent=Math.round(v.total);
+  $('#vo-chance').textContent=left>0?`本休赛期还可提 ${left} 个要求`:'本休赛期的要求已提出';
+  /* 三分量条：宽度按各自满分归一（薪资 50 / 年资 30 / 表现 20），
+     这样条长直接反映「这一项拿满了没有」，而不是被总分稀释。 */
+  const seg=[
+    {cls:'pay',   val:v.pay,    max:VOICE_PAY_MAX,      label:'薪资地位'},
+    {cls:'tenure',val:v.tenure, max:VOICE_TENURE_MAX,   label:'留队年资'},
+    {cls:'form',  val:v.form,   max:VOICE_FORM.S,       label:'上季表现'}
+  ];
+  $('#vo-bar').innerHTML=seg.map(s=>
+    `<i class="${s.cls}" style="width:${(s.val/s.max*100).toFixed(1)}%"></i>`).join('');
+  $('#vo-legend').innerHTML=seg.map(s=>
+    `<span>${s.label} ${s.val.toFixed(0)}/${s.max}</span>`).join('');
+  /* 为什么是这个分：把「小球队 vs 豪门」的取舍讲成人话 */
+  const top=v.top, pay=G.salary;
+  const tenureTxt=v.tenureSeasons>0
+    ?`连续留队 ${v.tenureSeasons} 季`
+    :'刚来这家球队，还没有年资';
+  let why;
+  if(pay>=top*0.98){
+    why=`你拿的就是这家俱乐部的顶薪（${moneyWk(pay)}/周）—— 更衣室里没人比你地位更高。但${tierName(G.clubTier)}的顶薪只有这个数，想要更高的收入与更强的班底，得去更大的俱乐部。`;
+  }else if(pay>=top*0.6){
+    why=`周薪 ${moneyWk(pay)} / 这家俱乐部顶薪约 ${moneyWk(top)} —— 你是队内高薪层，说话有分量，但还不是说一不二的那个人。`;
+  }else{
+    why=`周薪 ${moneyWk(pay)} / 这家俱乐部顶薪约 ${moneyWk(top)} —— 在薪资结构里你还排不到前面，更衣室的话语权自然有限。`;
+  }
+  $('#vo-why').textContent=`${why}${tenureTxt}（转会会清零）。`;
+  /* 三张要求卡 */
+  const box=$('#vo-reqs'); box.innerHTML='';
+  ['reinforce','tactics','facility'].forEach(kind=>{
+    const info=VOICE_REQ_INFO[kind], min=VOICE_REQ_MIN[kind];
+    const enough=v.total>=min;
+    const chance=demandChance(v.total,kind);
+    const done=tried.indexOf(kind)>=0;
+    const rec=(G.demandLog||[]).filter(r=>r.season===G.season&&r.kind===kind).pop();
+    const card=document.createElement('div');
+    card.className='vo-req'+(enough?'':' locked')+(done?' done':'');
+    /* 当前生效状态：补强点数 / 设施等级 / 本季倾斜 */
+    let stateTxt='';
+    if(kind==='reinforce'&&(G.clubBoost||0)>0) stateTxt=`当前班底补强 +${G.clubBoost} 点`;
+    if(kind==='facility'&&(G.facilityTier||0)>0) stateTxt=`当前设施 ${G.facilityTier} 级`;
+    if(kind==='tactics'&&G.tacticsTilt) stateTxt='本赛季已倾斜';
+    card.innerHTML=`<div class="vo-req-head">
+        <b>${info.name}</b><span class="vo-who">${info.who}</span>
+        <span class="vo-min ${enough?'ok':'no'}">门槛 ${min}</span>
+      </div>
+      <div class="vo-req-desc">${info.desc}</div>
+      <div class="vo-req-eff">${info.effect}</div>
+      ${stateTxt?`<div class="vo-req-state">${stateTxt}</div>`:''}
+      <div class="vo-req-foot">
+        <span class="vo-chance-pct">${enough?`成功率 ${(chance*100).toFixed(0)}%`:'分量不足'}</span>
+        <span class="vo-long">${info.long}</span>
+      </div>`;
+    const btn=document.createElement('button');
+    btn.className='vo-btn';
+    if(done){
+      btn.textContent=rec&&rec.granted?'已答应':'已拒绝';
+      btn.disabled=true; btn.classList.add(rec&&rec.granted?'yes':'no');
+    }else if(!enough){
+      btn.textContent=`需 ${min}`; btn.disabled=true;
+    }else if(left<=0){
+      btn.textContent='无机会'; btn.disabled=true;
+    }else{
+      btn.textContent='提出要求';
+      btn.onclick=()=>doDemand(kind);
+    }
+    card.appendChild(btn);
+    box.appendChild(card);
+  });
+  /* 本休赛期记录 */
+  const log=(G.demandLog||[]).filter(r=>r.season===G.season);
+  const lb=$('#vo-log');
+  lb.innerHTML=log.length
+    ?'<div class="vo-log-title">本休赛期交涉记录</div>'+log.map(r=>
+      `<div class="vo-log-row"><span>${r.name}</span>
+        <span class="vo-res ${r.granted?'yes':'no'}">${r.granted?'俱乐部答应':'被拒绝'} · 成功率 ${r.chance}%</span></div>`).join('')
+    :'';
+}
+/* 提出要求：先确认（这是有代价的决策），再掷骰 */
+function doDemand(kind){
+  const info=VOICE_REQ_INFO[kind];
+  const v=voiceScore(G);
+  const chance=demandChance(v.total,kind);
+  openConfirm(`向${info.who}提出「${info.name}」？`,()=>{
+    const res=makeDemand(G,kind);
+    if(!res.ok){
+      toast(res.reason==='noChance'?'本休赛期的要求机会用完了'
+        :res.reason==='tried'?'这个要求本休赛期已经提过了'
+        :res.reason==='lowVoice'?`话语权不足（需 ${res.min}）`:'要求无效');
+      return;
+    }
+    saveGame();
+    renderVoice(); renderOffseason(); renderContract();
+    const r=res.rec;
+    if(res.granted){
+      const gainTxt=kind==='tactics'?'本赛季进攻重心交给你'
+        :kind==='reinforce'?`班底补强 +${r.gain} 点（现 +${r.clubBoost}）`
+        :`设施升到 ${r.facilityTier} 级`;
+      openConfirm(`${info.who}答应了你的要求。`,()=>{},{
+        sub:gainTxt,
+        yes:'知道了', no:'关闭',
+        extra:`<div class="vo-result">${kind==='tactics'
+          ?'代价：球队整体进攻期望下降 4% —— 队友的跑位要为你的习惯让路，教练组之外也有微词。'
+          :kind==='reinforce'
+            ?'买来的阵容不会永久保值：每季自然流失 2 点，想维持就得持续提要求。'
+            :'训练与恢复基地升级，密集赛程里身体扛得更住。'}</div>`
+      });
+    }else{
+      openConfirm(`${info.who}没有答应。`,()=>{},{
+        sub:`成功率 ${r.chance}% · 声望 −${r.repLoss}`,
+        yes:'知道了', no:'关闭',
+        extra:`<div class="vo-result">这次交涉没有消耗你的要求机会，但「${info.name}」本休赛期不能再提 —— 换个要求，或者攒够分量再来。</div>`
+      });
+    }
+  },{
+    sub:`${info.effect}`,
+    yes:'提出', no:'再想想',
+    warn:`成功率 ${(chance*100).toFixed(0)}%。被拒不消耗机会，但掉 ${VOICE_REFUSE_REP} 点声望，且这个要求本休赛期作废。`,
+    extra:`<div class="vo-result">${kind==='tactics'
+      ?'注意：这是取舍不是白拿 —— 你多拿的球权是从队友嘴里抢的，球队整体期望会降 4%。'
+      :kind==='reinforce'
+        ?'注意：补强每季自然流失 2 点（人会老、会被卖），累计上限 10 点。'
+        :'注意：设施是长期资产，但转会时会留在旧东家。'}</div>`
+  });
+}
+
 function filterOffers(kinds){
   return (G.offers||[]).filter(o=>kinds.includes(offerKind(o)));
 }
@@ -2104,6 +2262,9 @@ function bindOffseason(){
   /* 1204.2 主动示好 */
   const ap=$('#os-approach');
   if(ap) ap.onclick=()=>{ renderApproach(); openPanel('ov-approach'); };
+  /* 1204.4 话语权 */
+  const vo=$('#os-voice');
+  if(vo) vo.onclick=()=>{ renderVoice(); openPanel('ov-voice'); };
   const go=$('#btn-os-continue');
   if(go) go.onclick=()=>{ ensureContract(); playOffseasonCine(); };
 }
@@ -2130,11 +2291,16 @@ function ensureContract(){
 function renderContract(){
   const body=$('#contract-body'); if(!body) return;
   const band=BAND_LABEL[bandOf(G.clubTier,G.clubIdx)]||'中游';
+  /* 1204.4：周薪后面标出俱乐部顶薪 —— 玩家要能一眼看出
+     「我在这家队的薪资结构里排第几」，这正是话语权的来源。 */
+  const v=voiceScore(G);
   const rows=[
     ['俱乐部', `${myClubName(G)}（${tierName(G.clubTier)}）`],
     ['球队目标', band],
     ['承诺定位', ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:'—'],
     ['周薪', moneyWk(G.salary)+' / 周'],
+    ['队内顶薪', `约 ${moneyWk(v.top)} / 周`],
+    ['话语权', `${Math.round(v.total)} 分（连续留队 ${v.tenureSeasons} 季）`],
     ['合同剩余', `${Math.max(0,G.contractYears)} 年`],
     ['身价', moneyW(G.marketValue)]
   ];

@@ -496,7 +496,12 @@ const mf=run(`JSON.stringify([
 ok('marketForm：hot/cold/cold/warm/warm',
   JSON.parse(mf).join(',')==='hot,cold,cold,warm,warm', mf);
 
-/* ---- 10b. 1204.3：合同到期 → 只有母队续约，不再有外部市场 ---- */
+/* ---- 10b. 1204.3：合同到期 → 只有母队续约，不再有外部市场 ----
+   1204.4：周薪上限改随俱乐部财力（clubTopPay），英甲顶薪仅 32~60 千欧。
+   旧版预设 salary=100 已超出该级财力，advanceSeason 里的 updateValue
+   会把它压到顶薪 —— 于是「续约涨薪 > 100」的前提不再成立。
+   改为：先让引擎按新财力定薪，再以**那个值**为基准断言续约涨薪。
+   这既保住「续约必涨薪」的语义，也顺带锁住「薪水不超俱乐部财力」。 */
 const renewOnly=run(`(function(){
   newGame('回归','前锋','hometown','none','poacher','none',9090);
   G.clubTier=3; G.clubIdx=8; G.marketValue=2000; G.salary=100; G.roleId='key';
@@ -506,14 +511,18 @@ const renewOnly=run(`(function(){
   G.seasonStats.goals=24; G.seasonStats.assists=10; G.seasonStats.impact=45;
   advanceSeason();
   const renew=G.offers.filter(o=>o.kind==='renew');
+  const cap=clubTopPay(G);
   return JSON.stringify({total:G.offers.length, renewN:renew.length,
-    role:renew[0]&&renew[0].role, salaryUp:renew[0]&&renew[0].salary>100,
+    role:renew[0]&&renew[0].role, salaryUp:renew[0]&&renew[0].salary>G.salary,
+    withinCap:G.salary<=cap+1e-9, cap:cap, salary:G.salary,
     club:renew[0]&&renew[0].club===myClubName(G)});
 })()`);
 const ro=JSON.parse(renewOnly);
 ok('到期结算只有 1 份母队续约（无外部报价）', ro.total===1&&ro.renewN===1, renewOnly);
 ok('续约保留现定位且涨薪、俱乐部为母队',
   ro.role==='核心球员'&&ro.salaryUp===true&&ro.club===true, renewOnly);
+ok('1204.4 周薪不超俱乐部财力上限（小球队给不起高薪）',
+  ro.withinCap===true, `英甲顶薪 ${ro.cap} / 实际 ${ro.salary}`);
 
 /* ---- 10c. 转会 vs 留队（1202.7 重写）：承诺即起点 / 留队保留身份 ----
    谈判层（coachOptions / cycleRatings / coachRoleStale）已整体移除。 */

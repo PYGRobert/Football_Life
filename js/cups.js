@@ -511,7 +511,7 @@ function cupLeagueRecovery(g){
      判定用 plan.shield（开播时锁定的口径）：结算已把 shieldDone 置 true，
      此刻再问 shieldPending 会得到 false。 */
   if(plan&&plan.shield){
-    gg.fitness=clamp(before+max*FIT_RECOVER_REST/100,0,max);
+    gg.fitness=clamp(before+max*fitRecoverRest(gg)/100,0,max);
     return Math.round(gg.fitness-before);
   }
   const days=(plan&&plan.round===viewRound)?plan.days:(gg.trainDays||TRAIN_DAYS_DEFAULT);
@@ -998,7 +998,7 @@ function cupWeekPreview(g){
     /* 杯赛（周三）与联赛（周六）之间隔 2 天恢复；揭幕周只有周日 1 天。
        下一场开场体能 = 本场赛后 + recDays 个休息日回血（轮休已补满，不再叠加）。 */
     const leagueFit=id==='rest'?fitMax(gg)
-      :clamp(after+fitMax(gg)*FIT_RECOVER_REST/100*recDays,0,fitMax(gg));
+      :clamp(after+fitMax(gg)*fitRecoverRest(gg)/100*recDays,0,fitMax(gg));
     return {id,name:d.name,desc:d.desc,minutes,cost,
       fitAfterPct:fitPctOf(gg,after),
       leagueFitPct:fitPctOf(gg,leagueFit),
