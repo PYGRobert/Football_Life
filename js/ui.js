@@ -2229,11 +2229,21 @@ function showOffers(opts){
     b.className='btn small'; b.style.cssText='background:var(--grass);color:#fff';
     b.textContent=info.accept;
     b.onclick=()=>{
+      const kind=offerKind(o);
       acceptOffer(i);
       $('#offer-layer').classList.remove('show');
-      G.lastTransferNews = buildTransferNews(o);
+      /* 1203.20：续约不产生转会新闻 —— acceptOffer 的 renew 分支已生成
+         「续约快讯」（无 fromClub，报纸卡只摆当前队徽）。
+         旧版这里无条件 buildTransferNews 覆盖，续约被写成「加盟」，
+         还从 transferHistory 拿到很久以前的旧东家，摆出
+         「初始队 → 当前队」的假转会对照。 */
+      if(kind!=='renew'){
+        G.lastTransferNews = buildTransferNews(o);
+        toast(`体检、签字、举起球衣——你正式成为 ${o.club} 的人。`);
+      }else{
+        toast(`签字落笔——你和 ${o.club} 的故事继续。`);
+      }
       if($('#offseason') && $('#offseason').classList.contains('active')) renderOffseason();
-      toast(`体检、签字、举起球衣——你正式成为 ${o.club} 的人。`);
       syncSeason();               /* 更换俱乐部 → 按新联赛重排赛程 */
       renderAll(); saveGame();
     };

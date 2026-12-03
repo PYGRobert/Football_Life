@@ -398,5 +398,87 @@ ok('cupWeekSummary/Preview 透传 oppCrestKey',
 ok('cupDrawView slim 透传 crestKey', /crestKey:t\.crestKey/.test(cups));
 ok('cupBuildPool 玩家队用身份键', /hit\.crestKey=me\.crestKey\|\|G_\.clubCrestKey/.test(cups));
 
+/* ---------- H 章 · 1203.20 续约不产生假转会 ---------- */
+console.log('\n-- H 1203.20 续约假转会 --');
+/* 源码守卫：UI 按 kind 分工 + engine 层防御 */
+ok('showOffers 接受回调按 kind 分工（renew 不覆盖新闻）',
+  /const kind=offerKind\(o\);[\s\S]{0,600}if\(kind!=='renew'\)\{[\s\S]{0,120}buildTransferNews/.test(ui));
+ok('buildTransferNews 对 renew 早退（engine 层防御）',
+  /function buildTransferNews\(o, mode\)\{[\s\S]{0,600}if\(o && o\.kind==='renew'\)/.test(eng));
+/* 端到端：有转会史的老将 + 当前队续约 —— 报纸卡不得出现旧东家 */
+run(`
+  newGame('续测','前锋','hometown','none','poacher','taker',777020);
+  G.roleId='key';
+  /* 伪造一段生涯：初始队 → 当前队（很久以前的一次真转会） */
+  G.transferHistory=[{season:1,from:'利物浦',to:G.clubName,kind:'contract'}];
+  G.contractYears=0;
+  G.offers=[{kind:'renew',club:G.clubName,tier:G.clubTier,
+    role:ROLE_PLAN[G.roleId].name,salary:G.salary,years:3,band:'safe'}];
+`);
+const beforeClub=run('G.clubName');
+let ofErr=null;
+try{ run('showOffers({kinds:["renew"]})'); }catch(e){ ofErr=e.message; }
+ok('showOffers 渲染续约报价无异常', !ofErr, ofErr||'');
+/* 找到「续约」按钮并点它（走真实 UI 回调，不是直调 engine）。
+   注意桩的 children：innerHTML 解析出的子桩在前，appendChild 的按钮在后，
+   所以按 tagName==='BUTTON' 取，不能按固定下标。 */
+const acceptBtn=run(`(function(){
+  const card=$('#offers-box').children[0];
+  const btns=(card?card.children:[]).filter(c=>c.tagName==='BUTTON');
+  return JSON.stringify(btns.map(b=>b.textContent));
+})()`);
+const btnTexts=JSON.parse(acceptBtn);
+ok('续约卡按钮文案是「续约」/「不续约」',
+  btnTexts[0]==='续约'&&btnTexts[1]==='不续约', acceptBtn);
+let clickErr=null;
+try{ run(`(function(){
+  const card=$('#offers-box').children[0];
+  const b=card.children.filter(c=>c.tagName==='BUTTON')[0];
+  b.onclick();
+})()`); }catch(e){ clickErr=e.message; }
+ok('点击续约无异常', !clickErr, clickErr||'');
+const rn=run('JSON.stringify({kind:G.lastTransferNews&&G.lastTransferNews.kind,'
+  +'kicker:G.lastTransferNews&&G.lastTransferNews.kicker,'
+  +'title:G.lastTransferNews&&G.lastTransferNews.title,'
+  +'from:G.lastTransferNews&&G.lastTransferNews.fromClub,'
+  +'to:G.lastTransferNews&&G.lastTransferNews.toClub})');
+const rnObj=JSON.parse(rn);
+ok('续约后新闻仍是 renew（未被转会新闻覆盖）', rnObj.kind==='renew', rn);
+ok('续约新闻刊头是「续约快讯」', rnObj.kicker==='续约快讯', `kicker=${rnObj.kicker}`);
+ok('续约标题不含「加盟」', rnObj.title&&!rnObj.title.includes('加盟'), `title=${rnObj.title}`);
+ok('续约新闻无 fromClub（不摆旧东家）', !rnObj.from, `from=${rnObj.from}`);
+ok('续约新闻 toClub 是当前队', rnObj.to===beforeClub, `${rnObj.to} vs ${beforeClub}`);
+ok('续约不改俱乐部身份', run('G.clubName')===beforeClub);
+ok('续约写入合同年限', run('G.contractYears')===3, `years=${run('G.contractYears')}`);
+/* 报纸卡渲染：单徽、无箭头、不出现初始队名 */
+const rCard=run('newsCardHtml(G.lastTransferNews,"第 3 赛季 · 休赛期")');
+ok('续约报纸卡走「续约专刊」', rCard.includes('续约专刊'));
+ok('续约报纸卡无转会箭头', !rCard.includes('nc-arrow'));
+ok('续约报纸卡只摆一个队徽侧', (rCard.match(/class="nc-side"/g)||[]).length===1,
+  `sides=${(rCard.match(/class="nc-side"/g)||[]).length}`);
+ok('续约报纸卡不出现旧东家「利物浦」', !rCard.includes('利物浦'));
+ok('续约报纸卡摆当前队徽', rCard.includes('assets/crests/'+run('G.clubCrestKey')+'.png'));
+/* engine 层防御：即便有人拿 renew 报价再问一次，也不会得到「加盟」 */
+const guardNews=run(`(function(){
+  const n=buildTransferNews(G.offers&&G.offers[0]?G.offers[0]:{kind:'renew',club:G.clubName,tier:G.clubTier,role:'核心球员'});
+  return JSON.stringify({kind:n.kind,title:n.title,from:n.fromClub||null});
+})()`);
+const gN=JSON.parse(guardNews);
+ok('buildTransferNews(renew) 不返回转会语义',
+  gN.kind==='renew'&&!gN.title.includes('加盟')&&!gN.from, guardNews);
+/* 真转会仍然正常摆双徽对照（守卫不能把转会也拦掉） */
+const realTr=run(`(function(){
+  G.transferHistory=[{season:1,from:'利物浦',to:'阿森纳',kind:'upgrade'}];
+  const n=buildTransferNews({club:'阿森纳',tier:1,role:'核心球员',kind:'upgrade'});
+  return JSON.stringify({kind:n.kind,from:n.fromClub,to:n.toClub});
+})()`);
+const rT=JSON.parse(realTr);
+ok('真转会仍带 fromClub/toClub（守卫不误伤）',
+  rT.kind==='upgrade'&&rT.from==='利物浦'&&rT.to==='阿森纳', realTr);
+const trCard=run('newsCardHtml({kind:"upgrade",kicker:"转会快讯",title:"X加盟阿森纳",'
+  +'sub:"英超 · 核心球员",fromClub:"利物浦",toClub:"阿森纳",toTier:1,lines:[]},"x")');
+ok('真转会报纸卡仍有双徽箭头',
+  trCard.includes('nc-arrow')&&(trCard.match(/class="nc-side"/g)||[]).length===2);
+
 console.log(`\n== phase-d: ${pass} passed, ${fail} failed ==`);
 process.exit(fail?1:0);

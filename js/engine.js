@@ -3682,6 +3682,15 @@ const ROLE_SELF={
 };
 
 function buildTransferNews(o, mode){
+  /* 1203.20：续约不是转会。acceptOffer 的 renew 分支已经写好语义正确的
+     「续约快讯」（无 fromClub）。这里再加一道防御 —— 任何调用方拿续约
+     报价来问，都原样交回那份新闻，绝不生成「加盟」+ 旧东家对照。
+     （旧 bug：UI 无条件覆盖，续约被写成从初始队转会到当前队。） */
+  if(o && o.kind==='renew'){
+    if(G && G.lastTransferNews && G.lastTransferNews.kind==='renew') return G.lastTransferNews;
+    return {kind:'renew', kicker:'续约快讯', title:`${G?G.name:''}与${o.club}续约`,
+      sub:`${tierName(o.tier)} · 定位不变`, toClub:o.club, toTier:o.tier, lines:[]};
+  }
   const club=o.club, tier=tierName(o.tier);
   const oldTier=G.clubTier;
   const dir = o.tier<oldTier ? 'up' : o.tier>oldTier ? 'down' : 'flat';
