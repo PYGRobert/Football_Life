@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=202612023012">
+<link rel="stylesheet" href="assets/style.css?v=202612040030">
 </head>
 <body>
 
@@ -30,10 +30,19 @@
 <!-- ===== 我的角色：分步创建向导 ===== -->
 <section id="create-wizard" class="screen">
   <div class="wizard">
-    <div class="wiz-step" id="wiz-step">第 1 步 / 共 5 步</div>
+    <div class="wiz-step" id="wiz-step">第 1 步 / 共 6 步</div>
 
-    <!-- 步骤 1：选择位置（五节点） -->
-    <div class="wiz-page active" id="wp-pos">
+    <!-- 步骤 1：选择出身（起点级别从低到高） -->
+    <div class="wiz-page active" id="wp-origin">
+      <h2 class="wiz-title">选择出身</h2>
+      <div class="origin-wrap">
+        <div class="origin-list" id="origin-list"></div>
+        <div class="origin-desc" id="origin-desc"></div>
+      </div>
+    </div>
+
+    <!-- 步骤 2：选择位置（五节点） -->
+    <div class="wiz-page" id="wp-pos">
       <h2 class="wiz-title">选择场上位置</h2>
       <div class="pitch-axis five">
         <div class="axis-line"></div>
@@ -45,7 +54,7 @@
       </div>
     </div>
 
-    <!-- 步骤 2：选择场上角色 -->
+    <!-- 步骤 3：选择场上角色 -->
     <div class="wiz-page" id="wp-role">
       <h2 class="wiz-title">选择你的场上角色</h2>
       <div class="origin-wrap">
@@ -54,23 +63,19 @@
       </div>
     </div>
 
-    <!-- 步骤 3：选择出身 -->
-    <div class="wiz-page" id="wp-origin">
-      <h2 class="wiz-title">选择出身</h2>
-      <div class="origin-wrap">
-        <div class="origin-list" id="origin-list"></div>
-        <div class="origin-desc" id="origin-desc"></div>
-      </div>
-    </div>
-
-    <!-- 步骤 4：选择特点 + 定位球任务 -->
+    <!-- 步骤 4：选择特点 -->
     <div class="wiz-page" id="wp-trait">
       <h2 class="wiz-title">选择你的特点</h2>
       <div class="origin-wrap">
         <div class="origin-list" id="trait-list"></div>
         <div class="origin-desc" id="trait-desc"></div>
       </div>
-      <h2 class="wiz-title" style="margin-top:14px">定位球任务</h2>
+    </div>
+
+    <!-- 步骤 5：定位球任务（独立场景，属性讲解在这一步弹出） -->
+    <div class="wiz-page" id="wp-setpiece">
+      <h2 class="wiz-title">定位球任务</h2>
+      <p class="wiz-sub">定位球时你想干什么？要么想进球，要么想助攻。</p>
       <div class="origin-wrap">
         <div class="origin-list" id="sp-list"></div>
         <div class="origin-desc" id="sp-desc"></div>
@@ -82,10 +87,10 @@
       <div class="wiz-title-row">
         <h2 class="wiz-title">确认你的球员</h2>
         <button id="btn-reroll" class="btn" type="button" title="重新生成" aria-label="重新生成">
-          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor"
-               stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1"/>
-            <polyline points="20.5 3.8 20.5 9.8 14.5 9.8"/>
+          <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="#fff"
+               stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 12a8 8 0 1 1-2.34-5.66"/>
+            <polyline points="20 4 20 9.4 14.6 9.4"/>
           </svg>
         </button>
       </div>
@@ -164,6 +169,7 @@
         <!-- v1201.19：难度升到队名正下方（玩家真正关心的信息），
              主客场降级为底栏的小色点 + 小字。 -->
         <div class="fx-who">
+          <span class="fx-crest" id="tile-fx-crest"></span>
           <span class="fx-opp" id="tile-fx-opp">—</span>
           <span class="fx-diff" id="tile-fx-diff">—</span>
         </div>
@@ -171,21 +177,26 @@
           <span class="fx-ha" id="tile-fx-ha">—</span>
         </div>
       </button>
-      <button class="tile t-league" data-panel="ov-league">
+      <!-- 1203.2 赛事中心：标准半格，放在赛程右边（玩家原话：
+           「赛事中心做成方块放在赛程的右边」）。
+           格子外露：联赛名次 + 集团 + 杯赛一句话摘要；
+           点开 ov-comps：联赛（最大）+ 三项杯赛选项，各自再点开详情。 -->
+      <button class="tile t-league" data-panel="ov-comps">
         <div class="t-head">
-          <span class="t-name">积分榜</span>
-          <span class="t-more">榜单 ›</span>
+          <span class="t-name">赛事中心</span>
+          <span class="t-more">›</span>
         </div>
         <div class="t-main" id="tile-lg-pos">—</div>
         <div class="lg-band" id="tile-lg-band">—</div>
+        <div class="comps-cupsum" id="tile-cup-sum">—</div>
       </button>
     </div>
   </div>
 
-  <!-- 底部比赛操作条 -->
+  <!-- 底部比赛操作条（1203.15：继续居中，模拟赛季 / 生涯分列两侧） -->
   <div id="bottombar">
-    <button id="btn-continue" class="btn continue">继续</button>
     <button id="btn-sim-season" class="btn dark">模拟赛季</button>
+    <button id="btn-continue" class="btn continue">继续</button>
     <button id="btn-career" class="btn dark">生涯</button>
   </div>
 </section>
@@ -225,6 +236,10 @@
       <div id="train-picks" class="pick-row" style="display:none"></div>
       <div class="train-group-label">训练天数</div>
       <div class="int-row" id="day-row"></div>
+      <!-- 1203.1：双赛周训练不锁天数，改为消耗 ×1.6 提示（普通周隐藏） -->
+      <div class="train-cap-note" id="train-cap-note" style="display:none"></div>
+      <!-- 本周逐日日历：训练/杯赛/联赛/恢复的排布一目了然 -->
+      <div class="train-week-cal" id="train-week-cal"></div>
       <div class="train-preview" id="train-preview">—</div>
       <button id="btn-train" class="btn primary" style="background:var(--grass);color:#fff">开始训练</button>
     </div>
@@ -289,11 +304,11 @@
       <div class="ss-group">
         <h4>体能分配</h4>
         <div class="ss-opts" data-ss="fit">
-          <button class="ss-btn" data-v="full">全力 · 练 6 天</button>
-          <button class="ss-btn" data-v="balance">平衡 · 练 4 天</button>
-          <button class="ss-btn" data-v="rest">养生 · 练 2 天</button>
+          <button class="ss-btn" data-v="full">全力 · 练满每天</button>
+          <button class="ss-btn" data-v="balance">平衡 · 休息一天</button>
+          <button class="ss-btn" data-v="focus">专注比赛 · 满血开场</button>
         </div>
-        <p class="ss-note">天数决定成长速度；同时保证比赛开场体能不低于 60% / 80%（体能不足时自动再减天数）。</p>
+        <p class="ss-note">全力练满本周可练天数，长得最快但腿最沉；平衡固定歇一天，细水长流；专注比赛按体能反解训练量，保证每场都满血开场。</p>
       </div>
       <div class="ss-group">
         <h4>半场偏好 <span class="muted">（仅核心球员生效）</span></h4>
@@ -305,11 +320,46 @@
         </div>
         <p class="ss-note">看比分 = 落后压上 / 领先收着 / 平局维持。</p>
       </div>
+      <!-- 1203.9：杯赛态度已移除 —— 出场一视同仁按球员定位，与联赛同规则 -->
+      <div class="ss-group">
+        <h4>关键战前停下</h4>
+        <div class="ss-opts" data-ss="stop">
+          <button class="ss-btn" data-v="1">开启</button>
+          <button class="ss-btn" data-v="0">关闭</button>
+        </div>
+        <p class="ss-note">开启后，模拟会在杯赛八强/半决赛/决赛、德比、争冠/保级/升级关键战前停下，交还给你手动指挥。</p>
+      </div>
       <div class="ss-foot">
         <button id="ss-cancel" class="btn">返回</button>
         <button id="ss-start" class="btn primary" style="background:var(--grass);color:#fff">开始模拟</button>
       </div>
       <p class="ss-note">模拟只接管周循环；定位随表现自动升降，月报不弹窗，赛季成绩单与转会仍由你决定。</p>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 模拟赛季过场（1203.2：逐轮动画 + 适当延迟） =====
+     每轮亮出 训练 / 杯赛 / 联赛 结果行，进度条推进。
+     1203.14：单按钮「跳过动画」拆成两个 ——
+       · 加速 ×2：把播放速度翻倍（不是归零），再点一次回到常速；
+       · 回到游戏：立刻中断模拟，已结算的轮次全部保留，剩下的自己踢。
+     基础节奏同时调慢，让默认播放看得清；想快进的自己按加速。
+     说明行 #sim-note 随速度状态改写，两个按钮等宽并排（窄屏也不挤）。 -->
+<div class="overlay sim-cine" id="sim-cine">
+  <div class="sc-panel">
+    <div class="sc-head">
+      <span>模拟赛季</span>
+      <span class="sc-round" id="sim-round">—</span>
+    </div>
+    <div class="sc-bar"><i id="sim-bar-fill"></i></div>
+    <div class="sc-key" id="sim-key" style="display:none"></div>
+    <div class="sc-feed" id="sim-feed"></div>
+    <div class="sc-foot">
+      <span class="sc-note" id="sim-note">常速播放 · 逐周结算中</span>
+      <div class="sc-acts">
+        <button id="sim-speed" class="btn small sc-speed" type="button">加速 ×2</button>
+        <button id="sim-exit" class="btn small sc-exit" type="button">回到游戏</button>
+      </div>
     </div>
   </div>
 </div>
@@ -368,6 +418,11 @@
           <div class="lab">个人影响 ›</div>
         </button>
       </div>
+      <!-- 1203.1：总数据之下，每个赛事一个独立统计入口。
+           玩家原话：「最上面是总数据，下面每个赛事独立数据统计按钮入口」。 -->
+      <h3>分赛事统计</h3>
+      <div class="data-comp-btns" id="data-comp-btns"></div>
+      <div id="data-comp-detail"></div>
       <h3>最近比赛</h3>
       <div id="season-log"></div>
     </div>
@@ -413,17 +468,66 @@
   </div>
 </div>
 
-<!-- ===== 赛程面板（v1201.12：只讲这一场 —— 双方近况 + 名次，不再有积分榜） ===== -->
+<!-- ===== 赛程面板（1203.1：上=本周赛事日历，下=对手信息+下周预告） =====
+     玩家原话：「上面是本周赛事（日历），下面是对手信息，包括杯赛和联赛。
+     且下一周的赛程需要在赛程中显示出来」。 -->
 <div class="overlay" role="dialog" aria-modal="true" id="ov-fixture">
   <div class="panel">
     <div class="panel-head"><span>赛程</span><button class="panel-close" data-close="ov-fixture">×</button></div>
     <div class="panel-body">
-      <!-- 下一场：对手 + 主客 + 难度。难度按对方球队强度相对我方换算，
-           分「强敌 / 旗鼓相当 / 弱旅」三档，配色红黄绿。 -->
+      <h3 class="fx-cal-title">本周赛事</h3>
+      <div class="week-cal" id="week-cal"></div>
+      <div class="fx-cal-note" id="fx-cal-note"></div>
+      <h3>对手信息</h3>
+      <div id="fx-cup-card"></div>
       <div class="fx-next" id="fx-next"></div>
-      <!-- 双方近况：对手列 + 我方列，各带近 5 场点与名次。
-           这是"点开才看"的细节 —— 主界面格子上只留"踢谁 + 难度"。 -->
       <div class="fx-duel" id="fx-duel"></div>
+      <h3>下周预告</h3>
+      <div id="fx-nextweek"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 赛事中心（1203.10 重做） =====
+     玩家原话：「赛事中心里面的数据应该像数据里面一样的风格，点开后也应该
+     和个人影响一样单独弹出，并且下面的三个赛事点开后应该是独立的，
+     这里应该是对阵情况/历史对战数据（最近5场）。现在这里的设计不好。」
+
+     旧版是「联赛通栏大按钮 + 三个小按钮」，点任意杯赛都进同一个 ov-cup，
+     三项赛事的进度和战绩混在一屏 —— 想看足总杯得自己在混排里找。
+     现在改成与「数据」面板同构：
+       上排 6 张 stat-card（出场/进球/助攻/场均评分/场均分钟/全场最佳）
+       下面 4 张可点开的卡（联赛 + 三项杯赛），每张都是「数字 + 标签」，
+       点开各自独立的面板，互不干扰。 -->
+<div class="overlay" role="dialog" aria-modal="true" id="ov-comps">
+  <div class="panel">
+    <div class="panel-head"><span>赛事中心 · 本赛季</span><button class="panel-close" data-close="ov-comps">×</button></div>
+    <div class="panel-body">
+      <div class="grid2" id="comp-stats"></div>
+      <h3>我的赛事<span class="h3-sub">点开看对阵与战绩</span></h3>
+      <div class="comp-cards" id="comp-cups">
+        <button class="comp-card league" id="comp-opt-league">
+          <span class="cc-num" id="comp-lg-pos">—</span>
+          <span class="cc-lab">联赛 ›</span>
+          <span class="cc-sub" id="comp-lg-sub">—</span>
+        </button>
+        <button class="comp-card cup" id="comp-cup-fa" data-cup="fa">
+          <span class="cc-num" id="comp-fa-num">—</span>
+          <span class="cc-lab">足总杯 ›</span>
+          <span class="cc-sub" id="comp-fa-status">—</span>
+        </button>
+        <button class="comp-card cup" id="comp-cup-lc" data-cup="lc">
+          <span class="cc-num" id="comp-lc-num">—</span>
+          <span class="cc-lab">联赛杯 ›</span>
+          <span class="cc-sub" id="comp-lc-status">—</span>
+        </button>
+        <button class="comp-card cup" id="comp-cup-shield" data-cup="shield">
+          <span class="cc-num" id="comp-shield-num">—</span>
+          <span class="cc-lab">社区盾 ›</span>
+          <span class="cc-sub" id="comp-shield-status">—</span>
+        </button>
+      </div>
+      <p class="muted comp-note">联赛看完整积分榜；每项杯赛看自己的对阵情况与最近 5 场交手。</p>
     </div>
   </div>
 </div>
@@ -447,6 +551,57 @@
       <div id="lg-table"></div>
       <h3>最近一轮</h3>
       <div id="lg-results"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 三项杯赛各自独立的面板（1203.10）=====
+     玩家原话：「下面的三个赛事点开后应该是独立的，这里应该是
+     对阵情况/历史对战数据（最近5场）」。
+
+     旧版三项共用一个 ov-cup：进度混排、战绩混排，想看足总杯得自己筛。
+     现在每项一个 overlay，结构与「个人影响」面板同构：
+       顶部英雄区   这项赛事走到哪了（轮次 + 状态）
+       数据卡       这项赛事的出场/进球/助攻/评分/分钟/最佳
+       对阵情况     本周那场（或下一轮）+ 逐轮进度条 + 已公布签表
+       历史对战     这项赛事最近 5 场（season-table，与数据面板同款）
+     出场仍由教练按球员定位自动安排，这里只看不选。 -->
+<div class="overlay" role="dialog" aria-modal="true" id="ov-cup-fa">
+  <div class="panel">
+    <div class="panel-head"><span>足总杯</span><button class="panel-close" data-close="ov-cup-fa">×</button></div>
+    <div class="panel-body">
+      <div class="cc-hero" id="cup-fa-hero"></div>
+      <div class="dcd-stats" id="cup-fa-stats"></div>
+      <h3>对阵情况</h3>
+      <div id="cup-fa-duel"></div>
+      <h3>历史对战<span class="h3-sub">最近 5 场</span></h3>
+      <div id="cup-fa-log"></div>
+    </div>
+  </div>
+</div>
+<div class="overlay" role="dialog" aria-modal="true" id="ov-cup-lc">
+  <div class="panel">
+    <div class="panel-head"><span>联赛杯</span><button class="panel-close" data-close="ov-cup-lc">×</button></div>
+    <div class="panel-body">
+      <div class="cc-hero" id="cup-lc-hero"></div>
+      <div class="dcd-stats" id="cup-lc-stats"></div>
+      <h3>对阵情况</h3>
+      <div id="cup-lc-duel"></div>
+      <h3>历史对战<span class="h3-sub">最近 5 场</span></h3>
+      <div id="cup-lc-log"></div>
+    </div>
+  </div>
+</div>
+<div class="overlay" role="dialog" aria-modal="true" id="ov-cup-shield">
+  <div class="panel">
+    <div class="panel-head"><span>社区盾</span><button class="panel-close" data-close="ov-cup-shield">×</button></div>
+    <div class="panel-body">
+      <div class="cc-hero" id="cup-shield-hero"></div>
+      <div class="dcd-stats" id="cup-shield-stats"></div>
+      <h3>对阵情况</h3>
+      <div id="cup-shield-duel"></div>
+      <h3>历史对战<span class="h3-sub">最近 5 场</span></h3>
+      <div id="cup-shield-log"></div>
     </div>
   </div>
 </div>
@@ -493,7 +648,7 @@
       <div class="st-block"><span class="st-k">近5场评分</span><b class="st-v" id="st-recent">—</b></div>
       <div class="st-block"><span class="st-k">教练态度</span><b class="st-v" id="st-coach">—</b></div>
       <div class="st-block"><span class="st-k">球队预期</span><b class="st-v" id="st-team-expect">—</b></div>
-      <div class="st-block"><span class="st-k">球迷态度</span><b class="st-v" id="st-fans">—</b></div>
+      <!-- 1203.1：球迷态度已移除（杯赛加入后，球队氛围由赛事成绩承载） -->
     </div>
   </div>
 </div>
@@ -502,10 +657,14 @@
 <div class="overlay" role="dialog" aria-modal="true" id="report-layer">
   <div class="report-card">
     <div class="rp-head">
-      <span class="rp-kicker">SEASON REPORT</span>
-      <h2 id="sr-title">赛季成绩单</h2>
-      <span id="sr-sub">—</span>
+      <span id="sr-crest"></span>
+      <div class="rp-head-txt">
+        <span class="rp-kicker">SEASON REPORT</span>
+        <h2 id="sr-title">赛季成绩单</h2>
+        <span id="sr-sub">—</span>
+      </div>
     </div>
+    <div class="sr-cards" id="sr-cards"></div>
     <div class="rp-rows" id="sr-rows"></div>
     <div class="rp-grade-wrap">
       <span class="rp-grade-label">本赛季评级</span>
@@ -514,6 +673,28 @@
     </div>
     <div class="rp-foot">
       <button id="sr-confirm" class="btn primary" style="background:var(--grass);color:#fff">确认 · 开启新赛季</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 退役生涯报告（Phase D：独立报告层，替代纯文字过场） ===== -->
+<div class="overlay" role="dialog" aria-modal="true" id="retire-layer">
+  <div class="report-card retire-card">
+    <div class="rp-head rt-head">
+      <span class="rp-kicker">CAREER RETROSPECTIVE</span>
+      <h2 id="rt-title">生涯报告</h2>
+      <span id="rt-sub">—</span>
+    </div>
+    <div class="rt-hero">
+      <div id="rt-grade" class="rt-grade">—</div>
+      <div id="rt-grade-note" class="rt-grade-note"></div>
+    </div>
+    <div class="rt-stats" id="rt-stats"></div>
+    <div class="rt-trophies" id="rt-trophies"></div>
+    <div class="rt-seasons" id="rt-seasons"></div>
+    <div class="rt-epilogue" id="rt-epilogue"></div>
+    <div class="rp-foot">
+      <button id="rt-again" class="btn primary">再踢一辈子</button>
     </div>
   </div>
 </div>
@@ -551,6 +732,26 @@
   </header>
   <div class="os-body">
     <div class="tiles">
+      <!-- 1203.13：上赛季回顾。玩家原话「在休赛期里面加一个方框，可以回顾
+           上赛季的数据和成绩」+「要揣摩玩家心理，玩家如果模拟了赛季，
+           进入休赛期，希望在这个里面看到什么内容」。
+           模拟赛季的玩家一场比赛都没看过，38 轮刷过去了他心里有四个问题：
+             我这季踢得怎么样 / 球队成了什么事 / 我变强了吗 / 值不值得再来一季
+           所以封面**不点开就能扫到结论**：评级大字 + 球队成绩 + 一句人话。
+           点开才是完整回顾（数据 / 战绩 / 成长 / 高光 / 生涯坐标）。
+           放在第一格：它是休赛期情绪的起点，合同和报价都是它的后续决策。 -->
+      <button class="tile t-review" id="os-review">
+        <div class="t-head"><span class="t-name">上赛季回顾</span></div>
+        <div class="rv-cover">
+          <span class="rv-grade" id="os-review-grade">—</span>
+          <span class="rv-cover-txt">
+            <b id="os-review-head">—</b>
+            <i id="os-review-line">—</i>
+          </span>
+        </div>
+        <div class="t-sub" id="os-review-sub">—</div>
+        <div class="t-foot">回看这一季 ›</div>
+      </button>
       <button class="tile t-data" id="os-contract">
         <div class="t-head"><span class="t-name">当前合同</span></div>
         <div class="t-main small" id="os-contract-main">—</div>
@@ -576,6 +777,42 @@
   </div>
 </section>
 
+<!-- ===== 上赛季回顾（1203.13，从休赛期第一格点开）=====
+     内容按「模拟赛季玩家的心理顺序」排，不是按数据表顺序排：
+       1 盖棺定论   评级 + 一句人话（他最先要的答案）
+       2 我的数据   出场/球/助/评分/最佳/零封（六张 stat-card，与数据面板同款）
+       3 球队战绩   名次 + 积分 + 杯赛走到哪（情绪最大的落点）
+       4 这一年的成长 能力/身价/评分/产量的赛季间变化（模拟养成的回响）
+       5 高光时刻   整季最佳那一场（模拟玩家唯一能记住的具体画面）
+       6 生涯坐标   这一季在整段生涯里的位置 + 历年走势
+     结尾一句「下一季」引导，把回顾接回决策（报价 / 退役）。 -->
+<div class="overlay" role="dialog" aria-modal="true" id="ov-review">
+  <div class="panel">
+    <div class="panel-head"><span id="rv-title">上赛季回顾</span><button class="panel-close" data-close="ov-review">×</button></div>
+    <div class="panel-body">
+      <div class="rv-hero">
+        <div class="rv-hero-grade" id="rv-grade">—</div>
+        <div class="rv-hero-txt">
+          <b id="rv-head">—</b>
+          <span id="rv-note">—</span>
+        </div>
+      </div>
+      <h3>我的数据<span class="h3-sub" id="rv-apps-sub">—</span></h3>
+      <div class="grid2" id="rv-stats"></div>
+      <h3>球队战绩</h3>
+      <div id="rv-team"></div>
+      <h3>这一年的成长<span class="h3-sub">与上一季相比</span></h3>
+      <div id="rv-growth"></div>
+      <h3>高光时刻</h3>
+      <div id="rv-best"></div>
+      <h3>生涯坐标</h3>
+      <div id="rv-career"></div>
+      <div id="rv-history"></div>
+      <p class="muted rv-next" id="rv-next">—</p>
+    </div>
+  </div>
+</div>
+
 <!-- ===== 休赛期推进动画 ===== -->
 <div class="overlay" role="dialog" aria-modal="true" id="os-cine">
   <div class="panel os-cine-panel">
@@ -596,7 +833,7 @@
         <div class="origin-list" id="line-list"></div>
         <div class="origin-desc" id="line-desc"></div>
       </div>
-      <button id="btn-lines-ok" class="btn primary" style="width:100%;margin-top:14px">Got It！</button>
+      <button id="btn-lines-ok" class="btn primary" style="width:100%;margin-top:14px">明白了</button>
     </div>
   </div>
 </div>
@@ -611,7 +848,7 @@
         <div class="hl-row"><span class="hl-swatch strong"></span><b>优势属性</b><span>角色擅长的另外三项——锦上添花，但短板太低照样会在对应事件里翻车。</span></div>
         <div class="hl-row hl-note"><span>属性数字本身的颜色表示高低档位（灰→黑→橙→深绿），与关键/优势标注无关。</span></div>
       </div>
-      <button id="btn-attr-legend-ok" class="btn primary" style="width:100%;margin-top:14px">Got It！</button>
+      <button id="btn-attr-legend-ok" class="btn primary" style="width:100%;margin-top:14px">明白了</button>
     </div>
   </div>
 </div>
@@ -632,7 +869,7 @@
         </div>
       </div>
       <p class="it-note" id="it-note">—</p>
-      <button id="btn-intro-ok" class="btn primary" style="width:100%;margin-top:14px">Got It！</button>
+      <button id="btn-intro-ok" class="btn primary" style="width:100%;margin-top:14px">明白了</button>
     </div>
   </div>
 </div>
@@ -666,11 +903,12 @@
 <div id="toast"></div>
 
 
-<!-- 依赖顺序：配置数据 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=202612023012"></script>
-<script src="js/data.js?v=202612023012"></script>
-<script src="js/league.js?v=202612023012"></script>
-<script src="js/engine.js?v=202612023012"></script>
-<script src="js/ui.js?v=202612023012"></script>
+<!-- 依赖顺序：配置数据 → 联赛内核 → 杯赛内核 → 仿真引擎 → 界面交互 -->
+<script src="js/leagues.js?v=202612040030"></script>
+<script src="js/data.js?v=202612040030"></script>
+<script src="js/league.js?v=202612040030"></script>
+<script src="js/cups.js?v=202612040030"></script>
+<script src="js/engine.js?v=202612040030"></script>
+<script src="js/ui.js?v=202612040030"></script>
 </body>
 </html>

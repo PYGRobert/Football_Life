@@ -120,6 +120,43 @@ const LEAGUE_TIERS = [
 ];
 
 /* ============================================================
+   德比表（1203.1 关键战设计）
+   ------------------------------------------------------------
+   真实同城/同地区死敌：只有两队同处一个级别时才会碰面，
+   碰面即「德比战」—— 赛程打标、模拟赛季可在此停下。
+   用队名（中文）配对，跨级别不生效（低级别碰不到英超队）。
+   ============================================================ */
+const DERBY_PAIRS=[
+  ['利物浦','埃弗顿'],            /* 默西塞德德比 */
+  ['曼联','曼城'],                /* 曼彻斯特德比 */
+  ['阿森纳','托特纳姆热刺'],      /* 北伦敦德比 */
+  ['切尔西','富勒姆'],            /* 西伦敦德比 */
+  ['切尔西','布伦特福德'],        /* 西伦敦德比 */
+  ['富勒姆','布伦特福德'],        /* 西伦敦德比 */
+  ['西汉姆联','托特纳姆热刺'],    /* 伦敦德比 */
+  ['纽卡斯尔','桑德兰'],          /* 泰恩-威尔德比 */
+  ['阿斯顿维拉','伯明翰'],        /* 西米德兰兹德比（跨级别时不生效） */
+  ['利兹联','曼联'],              /* 玫瑰德比 */
+  ['诺丁汉森林','德比郡'],        /* 东米德兰兹德比 */
+  ['莱斯特城','诺丁汉森林'],      /* 东米德兰兹德比 */
+  ['谢菲尔德联','德比郡'],        /* 南约克郡德比 */
+  ['南安普顿','朴茨茅斯'],        /* 南海岸德比 */
+  ['布里斯托尔城','卡迪夫城'],    /* 塞文德比 */
+  ['诺维奇','伊普斯维奇'],        /* 东盎格利亚德比 */
+  ['女王公园巡游者','布伦特福德'],/* 西伦敦德比 */
+  ['米尔沃尔','西汉姆联'],        /* 伦敦码头德比（跨级别时不生效） */
+  ['博尔顿','维冈竞技'],          /* 大曼彻斯特德比 */
+  ['斯托克城','维尔港'],          /* 斯塔福德郡德比 */
+  ['诺茨郡','诺丁汉森林'],        /* 诺丁汉德比（跨级别时不生效） */
+];
+const DERBY_SET=(function(){
+  const s={};
+  DERBY_PAIRS.forEach(p=>{ s[p[0]+'|'+p[1]]=true; s[p[1]+'|'+p[0]]=true; });
+  return s;
+})();
+function isDerby(a,b){ return !!(a&&b&&a!==b&&DERBY_SET[a+'|'+b]); }
+
+/* ============================================================
    CA → 集团 → 攻防强度
    ------------------------------------------------------------
    v1131 起联赛不再是「CA 连续决定强弱」，而是分 4 个集团：
@@ -153,14 +190,100 @@ const LEAGUE_TIERS = [
    难度陡增点由更大的档差体现：英甲→英冠 T 差 1.09，英冠→英超 T 差 1.09。 */
 const TIER_BASE_STRENGTH = {1:1.19, 2:1.09, 3:1.00, 4:0.92, 5:0.85};
 
-/* 玩家的存在感：球队强度必须反映「你有没有把球队带起来」。
-   v1132 新增。旧实现里玩家球队的 atk/def 只由集团决定，玩家的 CA
-   完全不参与 —— 练到 CA 250 还是 CA 120，同一联赛的对手和队友一模一样，
-   于是「大杀四方」只能进球不能升级，玩家永远困在低级别联赛。
-   系数刻意保守（进攻 +0.42 / 防守 −0.25 的满幅贡献），
-   让玩家能带动球队但不足以一个人顶半支队。 */
-const PRESENCE_ATK = 0.62;
-const PRESENCE_DEF = 0.34;
+/* ============================================================
+   1203.6 · 球队与球员的「加权混合」实力模型
+   ------------------------------------------------------------
+   旧模型：atk = 集团基数 × (1 + PRESENCE_ATK × pres)
+     结构性缺陷 —— 球员贡献是**乘在球队基数上**的。保级队基数低，
+     乘数再大也翻不了身（0.84 × 1.38 = 1.16，刚够中游），于是
+     「一个人把保级队带到争冠」在数学上不可能，玩家只能进球不能赢。
+
+   新模型（用户设计）：一支有玩家的球队 = 两份加权混合
+     effAtk = W_TEAM × 球队定位份额 + W_PLAYER × 球员发挥份额
+   · 球队那份（W_TEAM≈0.62）：完全由集团定位决定（保级/中游/争冠），
+     代表「其余 10 个人 + 教练 + 体系」的基本盘。
+   · 球员那份（W_PLAYER≈0.38）：由**球员自身绝对质量**决定，
+     与球队定位**无关** —— 这是关键。同一个 CA 240 的球员，
+     放在保级队和放在争冠队，贡献的绝对值一样大。
+     于是保级队 = 0.62×弱 + 0.38×强 → 真能被抬进争冠区。
+   · 球员那份还带**每场波动**（见 playerFormRoll）：
+     0.38 的权重可能只发挥出 0.20（强队也会输弱队），
+     也可能发挥出 0.55（保级队被带到中游甚至争冠）。
+     波动是「战绩不可预测」的来源，而不是靠给比分加噪声。
+
+   量纲统一：球员份额必须换算到「与集团 atk 同一量纲」，
+   且**跨级别可比** —— 不能用相对本联赛的标准分（那样全国联赛的
+   5★ 会和英超 5★ 一样强，跨级杯赛立刻崩）。做法是把 CA 映射到
+   「英超尺度上的等效集团强度」：CA 205（英超均值）→ 1.0 附近，
+   CA 240 → 争冠级，CA 150 → 保级级。低级别球员 CA 天然低，
+   所以其在高级别联赛里的球员份额自然就小。 */
+/* 权重标定（1203.6，200 季扫描选定）：
+   wp=0.38 → 5★ 只带动 3.0 名（够不到「中游→争冠」）
+   wp=0.50 → 带动 3.8 名，全国联赛 5★ 从 6.8 名升到 5.4 名，
+             且升班马仍稳在 11.7 名（现实感不破）
+   wp=0.55 → 带动 4.3 名但收益递减，开始侵蚀球队基本盘
+   取 0.50/0.50：一半靠球队定位，一半靠球员发挥。 */
+const W_TEAM   = 0.50;   /* 球队定位权重（基本盘） */
+const W_PLAYER = 0.50;   /* 球员发挥权重（可波动） */
+
+/* 球员质量 → 等效进攻强度（与 GROUP_TIERS.atk 同量纲）。
+   ------------------------------------------------------------
+   关键：**相对所在联赛**衡量，而不是绝对 CA 锚点。
+   踩过的坑（1203.6 初版）：用单一英超锚点（CA205→1.06）时，
+     · 英超 5★ 只有 CA228 → 质量 1.218， barely 高于中游基数 1.174，带不动；
+     · 全国联赛 5★ CA139 → 质量 0.680，**低于**球队基数 0.833，
+       球星反而成了拖累 —— 完全反了。
+   原因：CA 的绝对值在不同级别含义完全不同。全国联赛的 CA139
+   就是当地的梅西，就该有争冠级贡献。
+
+   正确做法：用「超出本联赛均值多少个标准差」定位球员在**当地**的档位，
+   再映射到集团 atk 尺度。这样：
+     · 任何级别的 5★ 都拿到争冠级球员份额（当地的统治者在当地就该统治）；
+     · 跨级别可比性由**外层的级别基准 T** 保证 ——
+       全国联赛的争冠份额 1.28 要乘 T=0.85，英超的乘 1.19，
+       所以低级别球星去英超依然带不动（杯赛强弱不崩）。
+   z 锚点对齐集团划分：releg z≈-1.05 / mid z≈-0.10 / europe z≈+0.55 / title z≈+1.55 */
+const PLAYER_Q_ANCHORS = [
+  {z:-2.5, atk:0.70},   /* 远低于联赛均值：占着核心位置反而拖累 */
+  {z:-1.05,atk:0.84},   /* 保级队水准 */
+  {z:-0.10,atk:0.98},   /* 中下游水准 */
+  {z:+0.55,atk:1.10},   /* 欧战区水准 */
+  {z:+1.55,atk:1.28},   /* 争冠集团水准 */
+  {z:+3.0, atk:1.52}    /* 远超联赛（低级别天才）：一个人就是体系 */
+];
+function playerQualityAtkZ(z){
+  const A=PLAYER_Q_ANCHORS;
+  const v=(typeof z==='number')?z:0;
+  if(v<=A[0].z) return A[0].atk;
+  if(v>=A[A.length-1].z) return A[A.length-1].atk;
+  for(let i=1;i<A.length;i++){
+    if(v<=A[i].z){
+      const t=(v-A[i-1].z)/(A[i].z-A[i-1].z);
+      return A[i-1].atk+(A[i].atk-A[i-1].atk)*t;
+    }
+  }
+  return A[A.length-1].atk;
+}
+/* 兼容旧签名：给绝对 CA + 级别，内部换算成当地 z */
+function playerQualityAtk(ca,tierId){
+  const t=LEAGUE_TIERS.find(x=>x.id===+(tierId||1));
+  if(!t) return playerQualityAtkZ(0);
+  return playerQualityAtkZ(((ca||0)-t.mean)/t.sd);
+}
+/* 防守侧：def 越小越硬。沿用集团口径 def = atk^(-1.5/1.4)，保持对局中性 */
+function playerQualityDefZ(z){
+  const q=playerQualityAtkZ(z);
+  return Math.pow(1/Math.pow(q,1.5),1/1.4);
+}
+function playerQualityDef(ca,tierId){
+  const t=LEAGUE_TIERS.find(x=>x.id===+(tierId||1));
+  if(!t) return playerQualityDefZ(0);
+  return playerQualityDefZ(((ca||0)-t.mean)/t.sd);
+}
+
+/* 兼容旧常量名（部分工具脚本仍引用）：不再参与乘法加成 */
+const PRESENCE_ATK = W_PLAYER;
+const PRESENCE_DEF = W_PLAYER;
 
 const CA_ATK_RATE = 0.26, CA_DEF_RATE = 0.20;
 
@@ -203,33 +326,45 @@ function leagueGroupPlan(tierId, overrideRanks){
   return out;
 }
 
-function leagueStrength(tierId, overrideRanks, playerCA, playerIdx){
+function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted){
   const t = LEAGUE_TIERS.find(x => x.id === +tierId);
   if (!t) return [];
   const plan = leagueGroupPlan(tierId, overrideRanks);
   const T = TIER_BASE_STRENGTH[+tierId] || 1;
-  /* 玩家队友的存在感：玩家越强，整支球队的攻防越强。
-     用「相对本联赛均值」的标准分计算（跨级别可比）：
-       rel = (playerCA − mean) / sd，clamp 到 ±4σ 后线性归一到 -1~+1。
-     ±4σ（英超约 ±64 CA）内贡献随能力线性增长，超出部分封顶，
-     保证「一个人扛着一支队升级」成立，又不会变成无敌舰队。 */
-  let pres = 0;
-  if(typeof playerCA==='number' && playerCA>0){
-    const rel = (playerCA - t.mean) / t.sd;        /* 相对本联赛的标准分 */
-    /* clamp 定义在 engine.js（后加载），这里不能引用，直接用 Math */
-    const c = Math.max(-4, Math.min(4, rel)) / 4;  /* 归一到 -1 ~ +1 */
-    pres = c;                                       /* 线性，不再开方压缩 */
+  /* 1203.6：球员份额用**绝对质量**（跨级别可比），不再用相对本联赛的标准分。
+     旧 pres=(CA-mean)/sd 的致命问题：全国联赛 CA 150 是 5★，
+     英超 CA 240 也是 5★，两者 pres 相同 → 低级别球星在跨级杯赛里
+     和英超球星一样强。改成绝对锚点后，CA 150 的球员份额就是保级级，
+     放到英超自然带不动，放到全国联赛却能碾压。 */
+  const hasPlayer = (typeof playerCA==='number' && playerCA>0);
+  let pAtkQ = 0, pDefQ = 0;
+  if(hasPlayer){
+    pAtkQ = playerQualityAtk(playerCA, tierId);
+    pDefQ = playerQualityDef(playerCA, tierId);
+  }
+  /* 升班马现实化（保留 1203.4 结论）：刚升级的球队阵容是低级别班底，
+     球星再强也带不动整条中轴线。做法从「削存在感」改为
+     「把球员权重压到 0.12 倍、其余权重还给球队」——
+     混合模型下必须保持两份权重之和为 1，否则总量纲会漂移。 */
+  let wTeam = W_TEAM, wPlayer = W_PLAYER;
+  if(promoted && hasPlayer){
+    wPlayer = W_PLAYER * 0.12;
+    wTeam   = 1 - wPlayer;
   }
   return t.clubs.map((c,i)=>{
     const p = plan[i] || { group:'mid', groupName:'中下游', atk:0.98, def:Math.pow(1/Math.pow(0.98,1.5),1/1.4), rank:10 };
     /* 同集团内按 CA 做微小扰动：不改变档位，但避免「队队相同」 */
     const jitter = ((c.ca - t.mean) / t.sd) * 0.02;
-    let atk = (p.atk + jitter) * T;
-    let def = (p.def - jitter * 0.75) / T;
-    /* 玩家的贡献只加在自己那一队 */
-    if(pres && i===+playerIdx){
-      atk *= (1 + PRESENCE_ATK * pres);
-      def /= (1 + PRESENCE_DEF * pres);
+    const teamAtk = (p.atk + jitter) * T;
+    const teamDef = (p.def - jitter * 0.75) / T;
+    let atk = teamAtk, def = teamDef;
+    const isMyClub = hasPlayer && i===+playerIdx;
+    if(isMyClub){
+      /* 加权混合：球队定位份额 + 球员绝对质量份额。
+         球员质量也要吃级别基准 T —— 否则低级别联赛里
+         球员那份会显得过分巨大（分母小了）。 */
+      atk = wTeam * teamAtk + wPlayer * (pAtkQ * T);
+      def = wTeam * teamDef + wPlayer * (pDefQ / T);
       atk = Math.min(atk, 1.95);
       def = Math.max(def, 0.52);
     }
@@ -237,7 +372,16 @@ function leagueStrength(tierId, overrideRanks, playerCA, playerIdx){
       name:c.name, ca:c.ca, style:c.style,
       group:p.group, groupName:p.groupName, groupRank:p.rank,
       atk, def, z:(c.ca-t.mean)/t.sd,
-      strength: atk/def
+      strength: atk/def,
+      /* 1203.6：把两份拆开挂在队上，供「每场波动」在结算时重新混合。
+         baseAtk/baseDef = 球队定位份额（含 T）；
+         plAtk/plDef     = 球员绝对质量份额（含 T，非玩家队为 null）；
+         wTeam/wPlayer   = 该队当季的权重（升班马已被压缩）。 */
+      baseAtk: teamAtk, baseDef: teamDef,
+      plAtk: isMyClub ? pAtkQ*T : null,
+      plDef: isMyClub ? pDefQ/T : null,
+      wTeam: isMyClub ? wTeam : 1,
+      wPlayer: isMyClub ? wPlayer : 0
     };
   });
 }

@@ -41,53 +41,75 @@ h1{font-size:17px;font-weight:900;letter-spacing:1px;margin-bottom:4px}
      正好落在四色中间的空档，不与任何现有事件共用色相。
      它不是通用功能色，只有 .km-outcome.bad 一个使用者。 */
   --grape:#7c3aed;
+  /* v1201.11：积分榜的区域底色（升级 / 降级）。
+     玩家原话：「现在的升降级红绿分割线太难看了，应该用底色（红绿）」。
+     原来用 border-left 画线有两个毛病：① 线只在最左一格下方，读起来像
+     表格的默认边框，不像"这一行属于该区域"；② 20 行里 6 行带线，
+     线本身变成了竖向噪点。
+     改行底色后，区域是一整条横带，一眼就能圈出「前三」和「后三」。
+     取值必须满足三条：
+       · 墨字压得住：14.28 / 13.40（表内正文是 11.5px，属 small text，标准不降）
+       · 浅到不会和 --grass / --comic-red 两支描边色混：2.55 / 2.56
+         （区域是"范围"，描边是"界线"，两者不能撞）
+       · 绿红互不糊：ΔE 26.5；离纸白 ΔE 13.5 / 17.7（看得出成条）
+     主队黄（--sun，墨字 11.69）与绿红都差 ΔE 71.9 / 72.6，不会歧义。 */
+  --zone-up:#d3efdf; --zone-down:#ffd8dc;
   --ink:#1b1b2f; --ink-2:#4a5060; --muted:#6b7280;
   --paper:#fffdf5; --bg:#fdf6e3;
   --line:#1b1b2f;
   /* 顶栏/休赛期深色底派生色（从 ink 加蓝加亮，同一冷色族） */
   --ink-panel:#25253c; --ink-deep:#141422;
   --lime:#a3e635;         /* 辅助绿：助攻类事件，归入绿系 */
+  /* 训练三条线的颜色身份（v1201.23）—— **全站唯一色源**。
+     ------------------------------------------------------------
+     玩家原话：「原本的三个配色就不太匹配，你应该选取更鲜艳、
+               更美漫风、更能凸显这三个属性的颜色，并且把这些属性
+               出现对应的颜色统一配置」。
+
+     v1201.21 那组（#1ea3b8 / #e0911c / #38a266）是把旧色"压平"的结果：
+     明度对齐了，但彩度只有 33 / 70 / 50，青色实际上被调成了灰蓝，
+     并排时像三块褪色的印刷品 —— 这不是美漫，是水彩。
+
+     美漫的做法正相反：**每一块都顶到 sRGB 能给的最高彩度**。
+       tech #00b8e6  电光青    L69.5  C40.7  h236
+       mind #ffc61a  漫画黄    L82.8  C81.4  h85
+       body #2ecc40  荧光绿    L72.3  C86.8  h140
+     青在 L70 附近的彩度上限就是 40 左右（sRGB 色域的限制），
+     所以三者彩度不可能完全相等；但每一块都贴着色域边界，
+     读起来是"三管荧光油墨"，而不是"三个不同深浅的灰"。
+
+     可读性：墨字压在三个基色上 7.23 / 10.72 / 7.90，
+     日历格子里 10px 的小字全部过 AAA（7:1）。
+     可辨性：两两 ΔE 119 / 100 / 78；与比赛日红 ΔE 108 / 84 / 134，
+     与米纸 ΔE 56 / 73 / 84 —— 和"休息""比赛"两种日子都分得开。
+
+     -d 是深变体，只用于**文字**（训练预览里的属性行）：
+     基色压在米纸上是 2.16 / 1.46 / 1.98，12px 的字读不清；
+     深变体 4.51 / 4.64 / 5.42 才过 AA。同色相、只降明度。
+     -bg 是极浅变体，用于吃饭线圆点的同色光晕。 */
+  --ln-tech:#00b8e6; --ln-tech-d:#0077b6; --ln-tech-bg:#ddf6fe;
+  --ln-mind:#ffc61a; --ln-mind-d:#9a6400; --ln-mind-bg:#fff6d2;
+  --ln-body:#2ecc40; --ln-body-d:#0e7a3e; --ln-body-bg:#def9e4;
   --hard-sh:4px 4px 0 var(--ink); --hard-sh-sm:3px 3px 0 var(--ink);
 }
-.km-outcome{margin-top:14px;padding:11px 12px;border-radius:14px;font-size:15px;font-weight:800;
+.km-outcome{margin-top:20px;padding:18px 12px 11px;border-radius:14px;font-size:15px;font-weight:800;
   line-height:1.5;background:var(--bg);color:var(--ink);border:2.5px solid var(--ink);
   animation:outcomeSlam .35s cubic-bezier(.2,1.5,.4,1) both;
   display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px;
+  min-height:56px;
   box-shadow:var(--hard-sh-sm);position:relative}
 .km-outcome.goal{background:var(--sun);animation:goalSlam .5s cubic-bezier(.2,1.6,.4,1) both}
 .km-outcome.assist{background:var(--lime)}
-.km-outcome.save{background:var(--cyan-bg);color:#006c79}
 .km-outcome.block{background:var(--grass-bg);color:var(--grass-dd)}
 .km-outcome.bad{background:var(--grape);color:#fff}
 .km-outcome.bg-scored{background:var(--cyan);color:var(--ink);
   animation:goalSlam .5s cubic-bezier(.2,1.6,.4,1) both}
 .km-outcome.bg-conceded{background:var(--comic-red-d);color:#fff;
   animation:outcomeSlam .4s cubic-bezier(.2,1.5,.4,1) both}
-.km-outcome.bg-conceded .event-badge{background:#fff;color:var(--comic-red-d)}
 .km-outcome.bg-missed{background:var(--bg);color:var(--ink-2);animation:outcomeSlam .38s cubic-bezier(.2,1.5,.4,1) both;
   box-shadow:3px 3px 0 rgba(27,27,47,.25)}
-.event-badge{display:inline-block;background:var(--ink);color:#fff;padding:2px 7px;border-radius:7px;
-  margin-right:5px;font-size:10px;letter-spacing:.5px;font-weight:800;flex:0 0 auto}
-.bg-score{position:absolute;top:-16px;right:-10px;z-index:3;
-  display:flex;align-items:baseline;gap:2px;
-  padding:5px 12px 6px;border-radius:12px;
-  font-size:21px;font-weight:900;letter-spacing:1px;line-height:1;
-  background:var(--ink);color:#fff;
-  border:2.5px solid var(--ink);
-  box-shadow:3px 3px 0 rgba(27,27,47,.35);
-  transform-origin:70% 120%;
-  animation:scoreStamp .58s cubic-bezier(.2,1.8,.35,1) .1s both;
-  pointer-events:none;
-  font-variant-numeric:tabular-nums}
-.bg-score.lost{color:#fff}
 @keyframes goalSlam{0%{opacity:0;transform:scale(.5) rotate(-3deg)}60%{transform:scale(1.12) rotate(1.5deg)}100%{opacity:1;transform:scale(1) rotate(0)}}
 @keyframes outcomeSlam{0%{opacity:0;transform:scale(.6) rotate(-2deg)}70%{transform:scale(1.06) rotate(1deg)}100%{opacity:1;transform:scale(1) rotate(0)}}
-@keyframes scoreStamp{
-  0%{opacity:0;transform:scale(.2) rotate(-22deg)}
-  55%{opacity:1;transform:scale(1.18) rotate(-7deg)}
-  78%{transform:scale(.96) rotate(-2deg)}
-  100%{opacity:1;transform:scale(1) rotate(-4deg)}
-}
 .note{margin-top:26px;padding:13px 14px;background:#fff;border:2.5px solid #1b1b2f;
   border-radius:14px;font-size:11px;line-height:1.75;font-weight:700;color:#4a5060;
   box-shadow:3px 3px 0 rgba(27,27,47,.9)}

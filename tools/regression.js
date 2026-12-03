@@ -21,7 +21,7 @@ const fs=require('fs'),vm=require('vm'),path=require('path');
 const ROOT=path.resolve(__dirname,'..');
 const load=f=>fs.readFileSync(path.join(ROOT,'js',f),'utf8');
 const ctx=vm.createContext({console,Math,JSON,Date,Array,Object,Number,String,Boolean,isFinite,isNaN,parseInt,parseFloat,Set,Map});
-vm.runInContext(['leagues.js','data.js','league.js','engine.js'].map(load).join('\n'),ctx);
+vm.runInContext(['leagues.js','data.js','league.js','cups.js','engine.js'].map(load).join('\n'),ctx);
 const run=s=>vm.runInContext(s,ctx);
 
 /* localStorage mock */
@@ -93,6 +93,12 @@ const saveDet=run(`(function(){
   function playTo(rounds,seed,saveAt){
     newGame('回归','前锋','hometown','none','poacher','none',seed);
     G.roleId='key'; G.attr.stamina=17; viewRound=0;
+    /* 注意：必须初始化全局 fixtures：doTraining 的「赛季已结束」守卫读的是
+       fixtures.length，而 newGame 不写它（真实 UI 由 startSeason 写）。
+       漏了这行，A 组每周训练都被拒；B 组读档时 restoreSeason 补上了
+       fixtures，于是两组从读档那一轮起分叉 —— 旧版 lump-sum 体能一律
+       钳到上限，把这个 harness bug 掩盖了，1203.10 按日计算后才暴露。 */
+    fixtures=genFixture(G);
     const log=[];
     for(let r=0;r<rounds;r++){
       if(saveAt===r){ G.saveSlot=1; saveGame(1); loadGame(1); }
@@ -279,52 +285,69 @@ ok('冷却后再 3 场高分升核心（starter→key）', rd.up2&&rd.afterUp2==
 ok('核心连续 5 场 <6.0 降回先发', rd.down1&&rd.afterDown==='starter', roleDrive);
 ok('4 场低分不触发降级（窗口不足）', rd.noDown===false, roleDrive);
 
-/* ---- 8e. 体能预留反解 ---- */
+/* ---- 8e. 体能分配三档（1203.10：全力/平衡/专注比赛） ---- */
 const fitRes=run(`(function(){
   newGame('回归','前锋','hometown','none','poacher','none',31337);
   G.attr.stamina=17; G.fitness=fitMax(G);
+  fixtures=genFixture(G); viewRound=0;
   const out={};
   ['tech','mind','body'].forEach(line=>{
-    ['full','balance','rest'].forEach(fit=>{
+    ['full','balance','focus'].forEach(fit=>{
       const plan=normalizeSimPlan({line,fit});
       const d=simTrainDays(plan,line);
-      const pv=weekFitnessPreview(findTrainModule(line,'basic'),d);
+      const pv=weekFitnessPreview(findTrainModule(line,'basic'),d,{stopAt:'league'});
       out[line+'_'+fit]={days:d,after:pv.afterPct};
     });
   });
-  /* 低体能状态（50%）：预留档必须真的减天数，否则反解形同虚设 */
+  /* 低体能状态（50%）：专注比赛档必须真的减天数，否则反解形同虚设 */
   G.fitness=Math.round(fitMax(G)*0.5);
   const low={};
   ['tech','mind','body'].forEach(line=>{
-    ['full','balance','rest'].forEach(fit=>{
+    ['full','balance','focus'].forEach(fit=>{
       const plan=normalizeSimPlan({line,fit});
       const d=simTrainDays(plan,line);
-      const pv=weekFitnessPreview(findTrainModule(line,'basic'),d);
+      const pv=weekFitnessPreview(findTrainModule(line,'basic'),d,{stopAt:'league'});
       low[line+'_'+fit]={days:d,after:pv.afterPct};
     });
   });
-  return JSON.stringify({out,low});
+  /* 双赛周：把 viewRound 移到一个真实双赛周，三档上限自动缩到 3 */
+  let dw=-1;
+  for(let w=1;w<=38;w++){ if(isDoubleWeek(w,G)){ dw=w; break; } }
+  const dbl={};
+  if(dw>0){
+    const sv=viewRound, sc=G.doubleWeekCache, svl=G.doubleWeekValue;
+    viewRound=dw-1; G.doubleWeekCache=-1; G.fitness=fitMax(G);
+    ['full','balance','focus'].forEach(fit=>{
+      const plan=normalizeSimPlan({line:'tech',fit});
+      dbl[fit]=simTrainDays(plan,'tech');
+    });
+    viewRound=sv; G.doubleWeekCache=sc; G.doubleWeekValue=svl;
+  }
+  return JSON.stringify({out,low,dbl});
 })()`);
-const frAll=JSON.parse(fitRes), fr=frAll.out, frLow=frAll.low;
-const balOk=['tech','mind','body'].every(l=>fr[l+'_balance'].after>=60);
-const restOk=['tech','mind','body'].every(l=>fr[l+'_rest'].after>=80);
-const fullOk=['tech','mind','body'].every(l=>fr[l+'_full'].days===6);
-ok('平衡档开场体能 ≥60%', balOk, fitRes);
-ok('养生档开场体能 ≥80%', restOk, fitRes);
-ok('全力档练满 6 天', fullOk, fitRes);
-const lowBalOk=['tech','mind','body'].every(l=>frLow[l+'_balance'].after>=60);
-const lowRestOk=['tech','mind','body'].every(l=>frLow[l+'_rest'].after>=80);
-const lowCutOk=['tech','mind','body'].every(l=>
-  frLow[l+'_rest'].days<=frLow[l+'_balance'].days && frLow[l+'_balance'].days<=frLow[l+'_full'].days);
-ok('低体能下平衡档仍 ≥60%', lowBalOk, JSON.stringify(frLow));
-ok('低体能下养生档仍 ≥80%', lowRestOk, JSON.stringify(frLow));
-ok('低体能下预留越高练得越少', lowCutOk, JSON.stringify(frLow));
-/* 满体能下三档必须真的不同：basic 单日净体能 +12%（训练回血），
-   若只靠体能预留反解，三档会全部塌成 6 天 —— 旋钮失效。
-   SIM_FIT_DAYS 的天数上限就是为这条断言存在的。 */
+const frAll=JSON.parse(fitRes), fr=frAll.out, frLow=frAll.low, frDbl=frAll.dbl;
+/* 全力 = 练满 5 天；平衡 = 休息 1 天 = 4 天；专注比赛 = 满血开场（after≥100） */
+const fullOk=['tech','mind','body'].every(l=>fr[l+'_full'].days===5);
+const balOk=['tech','mind','body'].every(l=>fr[l+'_balance'].days===4);
+const focusOk=['tech','mind','body'].every(l=>fr[l+'_focus'].after>=100);
+ok('全力档练满 5 天', fullOk, fitRes);
+ok('平衡档休息 1 天（练 4 天）', balOk, fitRes);
+ok('专注比赛档满血开场（≥100%）', focusOk, fitRes);
+/* 低体能下专注比赛档减天数（full/balance 是固定天数，不受体能影响） */
+const lowFocusCut=['tech','mind','body'].every(l=>frLow[l+'_focus'].days<=fr[l+'_focus'].days);
+ok('低体能下专注比赛档减天数', lowFocusCut, JSON.stringify(frLow));
+/* 三档语义：全力恒 5 / 平衡恒 4（固定休息 1 天）/ 专注比赛按体能反解。
+   满血时专注比赛也能练满 5（体能充裕，「保持100%」不限制训练量）——
+   这是正确行为，不是旋钮塌缩：三档的区别在低体能/双赛周才显现。 */
 const tierDiffOk=['tech','mind','body'].every(l=>
-  fr[l+'_full'].days===6 && fr[l+'_balance'].days===4 && fr[l+'_rest'].days===2);
-ok('满体能下三档天数 6/4/2 各不相同', tierDiffOk, JSON.stringify(fr));
+  fr[l+'_full'].days===5 && fr[l+'_balance'].days===4 && fr[l+'_focus'].days<=5);
+ok('满体能下全力5/平衡4/专注≤5', tierDiffOk, JSON.stringify(fr));
+/* 低体能下专注比赛档必须比全力练得少（反解真的在起作用） */
+const focusVsFull=['tech','mind','body'].every(l=>frLow[l+'_focus'].days<frLow[l+'_full'].days);
+ok('低体能下专注比赛比全力练得少', focusVsFull, JSON.stringify(frLow));
+/* 双赛周三档上限缩到 3：全力 3 / 平衡 2 / 专注 ≤3 */
+const dblOk=frDbl.full===3&&frDbl.balance===2&&frDbl.focus<=3;
+ok('双赛周三档上限自动缩到 3（3/2/≤3）', dblOk, JSON.stringify(frDbl));
 
 /* ---- 8f. 半场偏好：非核心无话语权 + adaptive 三态 ---- */
 const halfTac=run(`(function(){
@@ -360,7 +383,7 @@ const planLife=run(`(function(){
     roleGone:!('role' in S.simPlan), fallback:bad.simPlan});
 })()`);
 const pl=JSON.parse(planLife);
-ok('旧档 simPlan 归一化保留', pl.kept&&pl.kept.line==='mind'&&pl.kept.fit==='rest', planLife);
+ok('旧档 simPlan 归一化保留（rest→focus 迁移）', pl.kept&&pl.kept.line==='mind'&&pl.kept.fit==='focus', planLife);
 ok('非法 simPlan 回落到默认', pl.fallback&&pl.fallback.line==='avg'&&pl.fallback.fit==='balance', planLife);
 ok('旧档 reportArchive 残留被清除', pl.archGone===true, planLife);
 ok('旧档 simPlan 定位意愿字段被丢弃', pl.roleGone===true, planLife);
@@ -600,7 +623,7 @@ ok('newGame 初始无转会新闻', na.newsNull===true, noArch);
      · 租借逻辑整体移除（onLoan/loan/return 全链路）
      · 边缘球员移除，三档定位（squad/starter/key）
      · 报价上限 10；S 级越级求购（tier-2 保级队，定位有用一员）
-     · 开局三身份：天才 17 / 失意青训 20 英甲 / 临门一脚 24 英冠中游
+     · 开局三身份（1203.9 改名）：天才少年 17 / 豪门弃子 20 英甲 / 临门一脚 24 英冠中游
      · 定位球「不参与」移除
    ============================================================ */
 
@@ -631,8 +654,8 @@ const origins=run(`(function(){
   return JSON.stringify(out);
 })()`);
 const og=JSON.parse(origins);
-ok('天才 17 岁第 5 级常规先发', og.genius.age===17&&og.genius.tier===5&&og.genius.role==='starter', origins);
-ok('失意青训 20 岁第 3 级常规先发', og.youth.age===20&&og.youth.tier===3&&og.youth.role==='starter'&&og.youth.name==='失意青训', origins);
+ok('天才少年 17 岁第 5 级常规先发', og.genius.age===17&&og.genius.tier===5&&og.genius.role==='starter'&&og.genius.name==='天才少年', origins);
+ok('豪门弃子 20 岁第 3 级常规先发', og.youth.age===20&&og.youth.tier===3&&og.youth.role==='starter'&&og.youth.name==='豪门弃子', origins);
 ok('临门一脚 24 岁英冠中游常规先发', og.hometown.age===24&&og.hometown.tier===2&&og.hometown.role==='starter'&&og.hometown.name==='临门一脚'&&og.hometown.idx>=6&&og.hometown.idx<=13, origins);
 
 /* ---- 11c. S 级越级求购：tier-2 保级队 + 有用一员 ---- */
@@ -701,10 +724,11 @@ ok('所有报价生成器无 loan/return', nlk.noLoan&&nlk.noReturn, noLoanKind)
 /* ---- 12a. 赛季评级口径：S ≥0.82 / A 0.64~0.82 ---- */
 const gradeGate=run(`(function(){
   const mk=(impact,avg)=>({apps:30,impact,avgRating:avg,position:'前锋'});
-  /* 前锋满额 impact=26：impScore=1 → 0.4；ratingScore=(avg-6)/1.6 */
-  const a=mk(26,6.8);      /* 0.4+0.3=0.70 → A */
-  const s=mk(26,7.6);      /* 0.4+0.6=1.00 → S */
-  const b=mk(13,6.4);      /* 0.2+0.15=0.35 → 非 A 非 S */
+  /* 1203：前锋满额 impact=50（三次校准后真实产出定价）：
+     impScore=1 → 0.4；1203.16：评分分满额 7.6→7.4，ratingScore=(avg-6)/1.4 */
+  const a=mk(50,6.7);      /* 0.4+0.3=0.70 → A */
+  const s=mk(50,7.4);      /* 0.4+0.6=1.00 → S */
+  const b=mk(25,6.35);     /* 0.2+0.15=0.35 → 非 A 非 S */
   return JSON.stringify({
     aScore:Math.round(seasonGradeScore(a)*100)/100,
     sScore:Math.round(seasonGradeScore(s)*100)/100,
@@ -715,7 +739,7 @@ const gradeGate=run(`(function(){
   });
 })()`);
 const gg=JSON.parse(gradeGate);
-ok('A 级赛季口径 0.64~0.82（夺冠 6.8 分 = 0.70）',
+ok('A 级赛季口径 0.64~0.82（满贡献 6.7 分 = 0.70）',
   gg.aScore===0.7&&gg.aIsA===true&&gg.aIsS===false, gradeGate);
 ok('S 级赛季口径 ≥0.82', gg.sScore===1&&gg.sIsS===true&&gg.sIsA===false, gradeGate);
 ok('B 级以下不触发荣誉市场', gg.bNeither===true&&gg.zero===0, gradeGate);
@@ -729,9 +753,9 @@ const honorBid=run(`(function(){
   G.marketValue=4000; G.salary=180; G.contractYears=3;
   /* 我队夺冠 */
   G.league.teams.forEach((t,i)=>{t.pts=i===0?100:40; t.gf=i===0?80:30; t.ga=i===0?20:45; t.pl=38;});
-  /* A 级数据：impact 满额 26 + 场均 6.8 */
+  /* A 级数据：impact 满额 50（1203 校准）+ 场均 6.8 */
   G.seasonStats.apps=30; G.seasonStats.ratings=new Array(30).fill(6.8);
-  G.seasonStats.goals=18; G.seasonStats.assists=8; G.seasonStats.impact=26;
+  G.seasonStats.goals=18; G.seasonStats.assists=8; G.seasonStats.impact=50;
   const res=advanceSeason();
   const champ=res.summary.standing===1;
   const ext=G.offers.filter(o=>o.kind!=='renew');
@@ -823,6 +847,74 @@ ok('谈话事件取出即清（不重复弹）', tm.secondNull===true, talkMig);
 ok('变动后写入 3 轮冷却并清空评分窗', tm.cd===3&&tm.logCleared===0, talkMig);
 ok('旧档谈判字段全部清除、定位原样保留',
   tm.gone===true&&tm.keptRole==='key'&&tm.cd2===0&&tm.talk2===null, talkMig);
+
+/* ============================================================
+   13. 训练重做批（1203.5 口径，取代 1203 三性质表）
+   ------------------------------------------------------------
+     · 只剩均衡 / 专项，专精已移除
+     · 两者体能消耗相同（cost 3）、总经验相同（3.4）
+       区别只在分布：4 项均分 0.85 vs 2 项高权重 1.70
+     · 适应度衰减已移除：trainAdaptMul 恒等 1（补短板不再被惩罚）
+     · 天数 1~5：0 抬到 1、6 压到 5
+     · U22 均衡加成 ×1.15 保留
+     · 旧档 intense → focus、越界天数迁移
+   ============================================================ */
+const train1203=run(`(function(){
+  newGame('回归','前锋','genius','tech','poacher','taker',12005);
+  G.clubTier=3; G.league=createLeague(3,8,null,calcCA(G));
+  fixtures=genFixture(G); viewRound=0;
+  const totals=TRAIN_NATURES.map(n=>+(n.xp*n.picks).toFixed(2));
+  const costs=TRAIN_NATURES.map(n=>n.cost);
+  const ids=TRAIN_NATURES.map(n=>n.id);
+  /* 连续同线 5 周：效率必须恒为 1（适应度已移除） */
+  const muls=[];
+  for(let w=0;w<5;w++){
+    muls.push(+trainAdaptMul('tech').toFixed(3));
+    doTraining('tech','basic',3,[]);
+    viewRound++; G.roundTrained=-1; G.fitness=fitMax(G);
+  }
+  const afterSwitch=+trainAdaptMul('body').toFixed(3);
+  /* 天数钳制：传 0 → 1，传 6 → 当周上限（普通周 5 / 双赛周 3） */
+  viewRound=0; G.roundTrained=-1; G.fitness=fitMax(G);
+  doTraining('tech','basic',0,[]);
+  const daysAt0=G.trainDays;
+  viewRound++; G.roundTrained=-1; G.fitness=fitMax(G);
+  const capNow=currentTrainCap(G);
+  doTraining('tech','basic',6,[]);
+  const daysAt6=G.trainDays;
+  const youthAge=G.age;
+  /* 旧档迁移：intense → focus，days 9 → 5 */
+  const S=migrateSave({attrVersion:5,position:'前锋',clubTier:3,clubIdx:5,
+    attr:{finishing:10,pace:10,stamina:10},xp:{},season:4,age:25,seed:9,roleId:'key',
+    trainNature:'intense',trainDays:9,trainLine:'tech'});
+  /* 旧档 days 0 → 1 */
+  const S0=migrateSave({attrVersion:5,position:'前锋',clubTier:3,clubIdx:5,
+    attr:{finishing:10,pace:10,stamina:10},xp:{},season:4,age:25,seed:9,roleId:'key',
+    trainNature:'basic',trainDays:0,trainLine:'tech'});
+  return JSON.stringify({totals,costs,ids,muls,afterSwitch,daysAt0,daysAt6,capNow,youthAge,
+    migratedNature:S.trainNature,migratedDays:S.trainDays,migrated0:S0.trainDays,
+    moduleOk:!!findTrainModule('tech',S.trainNature),
+    youthMul:TRAIN_YOUTH_BASIC_MUL,
+    dmin:TRAIN_DAYS_MIN,dmax:TRAIN_DAYS_MAX,
+    respec:[RESPEC_P_BASIC,RESPEC_P_FOCUS]});
+})()`);
+const t3=JSON.parse(train1203);
+ok('只剩均衡/专项两种性质（专精已移除）',
+  t3.ids.length===2&&t3.ids[0]==='basic'&&t3.ids[1]==='focus', train1203);
+ok('两性质总经验相等且各为 3.4（只改分布不改总量）',
+  t3.totals[0]===3.4&&t3.totals[1]===3.4, train1203);
+ok('两性质体能消耗拉平（cost 相同）',
+  t3.costs[0]===t3.costs[1], train1203);
+ok('适应度衰减已移除（连续同线效率恒为 1）',
+  t3.muls.every(v=>v===1)&&t3.afterSwitch===1, train1203);
+ok('训练天数收窄到 1~5，双赛周自动缩到 3（0→1、6→当周上限）',
+  t3.dmin===1&&t3.dmax===5&&t3.daysAt0===1&&t3.daysAt6===t3.capNow&&(t3.capNow===3||t3.capNow===5), train1203);
+ok('平台期重分配两档（均衡 25% / 专项 50%）',
+  t3.respec[0]===0.25&&t3.respec[1]===0.50, train1203);
+ok('旧档 intense 迁移为 focus 且天数越界被钳制',
+  t3.migratedNature==='focus'&&t3.migratedDays===5&&t3.migrated0===1&&t3.moduleOk===true, train1203);
+ok('U22 均衡加成 ×1.15 保留',
+  t3.youthAge<=22&&t3.youthMul===1.15, train1203);
 
 console.log(`\n== regression: ${pass} passed, ${fail} failed ==`);
 process.exit(fail?1:0);

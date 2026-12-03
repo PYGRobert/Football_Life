@@ -137,9 +137,24 @@ const engineCode=stripComments(engine);
    这里改成数**赋值点**（outcome = / outcome:），再单独抽字面量做内容检查。 */
 const outcomeAssignSites=[...engineCode.matchAll(/outcome\s*[:=]\s*(?=pick\(|[`'"]|T\.|[a-zA-Z_$])/g)].length;
 /* 只抽**非空**字面量：`let delta=0, outcome='', highlight='';` 这种
-   初始化语句会被上面的正则一起抓到，抽出一条空串，把"最短文案"报成 0.0。 */
+   初始化语句会被上面的正则一起抓到，抽出一条空串，把"最短文案"报成 0.0。
+   1203.8：写法再演变 —— 全部结果句都进了多句池（outcome=pick([...]) /
+   pick(T.goal)），直接字面量赋值已归零。口径跟着再扩一层：
+   把 pick([...]) 内联数组与射门结果表 T 的 goal/saved/miss 池
+   里的字符串也抽出来做内容检查（它们就是现在真正的 outcome 文案）。 */
 const outcomeAssigns=[...engineCode.matchAll(/outcome\s*[:=]\s*[`'"]([^`'"]{0,140})[`'"]/g)]
   .map(m=>m[1]).filter(t=>t.trim()!=='');
+const pickPoolLiterals=[...engineCode.matchAll(/outcome\s*=\s*(?:[a-zA-Z_$?]+\s*\?\s*)?pick\(\[([\s\S]*?)\]\)/g)]
+  .flatMap(m=>[...m[1].matchAll(/[`'"]([^`'"]{1,140})[`'"]/g)].map(x=>x[1]));
+const tTable=(function(){
+  const i=engineCode.indexOf('const T={');
+  if(i<0) return [];
+  const j=engineCode.indexOf('}[kind]',i);
+  const seg=engineCode.slice(i,j>0?j:i+4000);
+  return [...seg.matchAll(/(?:goal|saved|miss)\s*:\s*\[([\s\S]*?)\]/g)]
+    .flatMap(m=>[...m[1].matchAll(/[`'"]([^`'"]{1,140})[`'"]/g)].map(x=>x[1]));
+})();
+outcomeAssigns.push(...pickPoolLiterals,...tTable);
 check('outcome 赋值点能取到（≥ 25 处）', outcomeAssignSites>25, `实际 ${outcomeAssignSites} 处`);
 check('其中字面量文案能抽出（≥ 3 条）', outcomeAssigns.length>=3, `实际 ${outcomeAssigns.length} 条`);
 

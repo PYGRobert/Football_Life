@@ -341,6 +341,81 @@ body{
 .tile.t-career{--tc:#fde9ec; --tcap:var(--comic-red-d); --tcapt:#fff; --dot:var(--comic-red-d); --tband:rgba(214,52,71,.20); --tsh:rgba(214,52,71,.28)}
 .tile.t-fixture{--tc:#f0e8ff; --tcap:#5b2fa8; --tcapt:#fff; --dot:#5b2fa8; --tband:rgba(91,47,168,.21); --tsh:rgba(91,47,168,.30)}
 .tile.t-league{--tc:#fffdf5; --tcap:var(--ink); --tcapt:#fff; --dot:var(--ink); --tband:rgba(27,27,47,.07); --tsh:rgba(27,27,47,.18)}
+/* 1203.2 赛事中心：标准半格，放在赛程右边（2 列网格第三行右格）。
+   玩家原话：「赛事中心做成方块放在赛程的右边」。
+   沿用 .t-league 纸白半格样式（名次封面字 + 集团签），
+   底部再加一行杯赛摘要；点开 ov-comps 选项面板 ——
+   联赛通栏大选项 + 三项杯赛小选项，各自再点开详情。 */
+.comps-cupsum{font-size:10.5px;font-weight:700;color:var(--ink-2);text-align:center;
+  line-height:1.3;margin-top:6px;position:relative;z-index:1;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.comps-cupsum.live{color:#9b1c31;font-weight:900}
+/* 赛事中心面板（1203.10 重做）：与「数据」面板同构。
+   玩家原话：「赛事中心里面的数据应该像数据里面一样的风格，点开后也应该
+   和个人影响一样单独弹出，并且下面的三个赛事点开后应该是独立的」。
+   上排 6 张 stat-card 直接复用 .grid2 + .stat-card（见数据面板），
+   下排 4 张可点开的卡：一个数字 + 一个标签 + 一行注脚，
+   按下位移 + 投影归零，与 .stat-card-btn 同一套反馈语言。 */
+.comp-cards{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.comp-card{display:flex;flex-direction:column;align-items:center;gap:3px;
+  background:#fff;border:2.5px solid var(--ink);border-radius:12px;
+  padding:11px 6px 9px;box-shadow:3px 3px 0 var(--ink);cursor:pointer;
+  font-family:inherit;text-align:center;min-height:74px;justify-content:center;
+  transition:transform .1s,box-shadow .1s}
+.comp-card:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--ink)}
+.comp-card .cc-num{font-size:22px;font-weight:900;color:var(--ink);line-height:1.15}
+.comp-card .cc-lab{font-size:10px;font-weight:800;letter-spacing:.5px;color:var(--muted)}
+.comp-card .cc-sub{font-size:10px;font-weight:700;color:var(--ink-2);line-height:1.35;
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 联赛卡：名次用绿（与积分榜「升级」同义），注脚讲级别与轮次 */
+.comp-card.league .cc-num{color:var(--grass-d)}
+/* 杯赛卡（1203.11 配色重做）。玩家原话：「出局用红色，继续用黄色，
+   夺冠用绿色显示。然后不要写类似本级别无此赛事，没有就用灰色，
+   不可点开就可以了。」
+   状态全靠底色说话，注脚不再写判词：
+     live  本周要踢 → 实心酒红（最紧迫，压过其他状态先被看见）
+     alive 仍在签表 → 黄（继续）
+     won   夺冠     → 绿
+     out   出局     → 红
+     none  无资格   → 灰 + disabled，点不动 */
+.comp-card.cup{background:var(--bg)}
+.comp-card.cup .cc-num{color:var(--ink);font-size:15px;line-height:1.25;
+  letter-spacing:.2px;max-width:100%;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  overflow:hidden;word-break:break-word}
+.comp-card.cup .cc-lab{color:var(--ink-2)}
+/* 仍在签表里：黄底（与「升级区」同源的暖色，读作「还在走」） */
+.comp-card.cup.alive{background:var(--sun);border-color:#8a5a00}
+.comp-card.cup.alive .cc-num{color:#5c3d00}
+.comp-card.cup.alive .cc-lab,.comp-card.cup.alive .cc-sub{color:#7a5200}
+/* 本周要踢它：实心酒红 + 白字，一眼锁定 */
+.comp-card.cup.live{background:#9b1c31;border-color:var(--ink)}
+.comp-card.cup.live .cc-num,.comp-card.cup.live .cc-lab{color:#fff}
+.comp-card.cup.live .cc-sub{color:#ffe3e8}
+/* 夺冠：绿（与晋级/赢球同义） */
+.comp-card.cup.won{background:var(--grass-bg);border-color:var(--grass-d)}
+.comp-card.cup.won .cc-num{color:var(--grass-dd)}
+.comp-card.cup.won .cc-lab,.comp-card.cup.won .cc-sub{color:var(--grass-d)}
+/* 出局：红 */
+.comp-card.cup.out{background:var(--red-bg);border-color:var(--comic-red-d)}
+.comp-card.cup.out .cc-num{color:var(--comic-red-d)}
+.comp-card.cup.out .cc-lab,.comp-card.cup.out .cc-sub{color:#a3202c}
+/* 无资格：灰卡、降透明、禁用光标。不写任何解释文字 ——
+   灰 + 点不动已经把话说完。 */
+.comp-card.cup.none{background:#eceef1;border-color:#9aa0a8;box-shadow:3px 3px 0 #9aa0a8}
+.comp-card.cup.none .cc-num{color:#8b9199}
+.comp-card.cup.none .cc-lab{color:#9aa0a8}
+.comp-card.disabled,.comp-card:disabled{cursor:default;opacity:.72}
+.comp-card.disabled:active,.comp-card:disabled:active{transform:none;box-shadow:3px 3px 0 #9aa0a8}
+.comp-note{font-size:11px;margin-top:12px}
+/* 杯赛确认提示：安排 ≠ 开打（1203.2） */
+.cw-confirm-note{margin-top:8px;font-size:11px;font-weight:700;color:var(--ink-2);
+  line-height:1.5;text-align:center}
+/* 杯赛面板内的跨级别提示（沿用旧语义色） */
+.cup-gap.easy{color:var(--grass-d)}
+.cup-gap.even{color:var(--ink-2)}
+.cup-gap.hard{color:var(--pop-d)}
+.cup-gap.giant{color:var(--comic-red-d)}
 .tile.t-play{cursor:pointer}
 .tile.t-play:active{transform:translate(4px,4px);box-shadow:0 0 0 var(--ink)}
 /* 赛程方格（v1201.11：从通栏三段式拆成标准半格「对战卡」）
@@ -409,10 +484,11 @@ body{
   letter-spacing:.2px;max-width:100%;
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
   overflow:hidden;word-break:break-word}
-/* 难度胶囊：底色由 JS 写到元素的 --dot 上（三档难度色），白字。
-   三档色与白字的对比度都过 AA：强敌 #cf2330 5.86 / 旗鼓相当 #b35200 5.13 /
-   弱旅 #0e7a3e 5.42。（弱旅的绿不能被读成"好事"——它是"这场好打"，
-   和积分榜的绿同义；强敌的红读成"麻烦"，与结果框的失球红同源。） */
+/* 难度胶囊：底色由 JS 写到元素的 --dot 上（1203.9 六级难度色），白字。
+   六色走 绿→黄绿→黄→橙→红→深红 过渡，与白字对比度全部过 AA：
+   稳拿三分 #0e7a3e 5.42 / 胜算不小 #647f1c 4.57 / 主场之利 #937000 4.61 /
+   客场硬仗 #b35200 5.09 / 硬仗 #cf2330 5.34 / 地狱客场 #870d1f 9.96。
+   （绿读成"这场好打"，和积分榜的绿同义；红读成"麻烦"，与失球红同源。） */
 .tile.t-fixture .fx-diff{flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;
   font-size:11px;font-weight:900;letter-spacing:.6px;
   color:#fff;background:var(--dot,#b35200);
@@ -664,6 +740,13 @@ body{
 .int-btn .im{display:block;font-size:11px;font-weight:600;opacity:.7;margin-top:2px}
 #day-row{gap:4px}
 #day-row .int-btn{padding:7px 0;font-size:12px}
+/* 1203 Phase C：双赛周被锁掉的天数。不是隐藏，而是可见地禁用 ——
+   玩家要能看到「6 天在那儿，但这周用不了」。 */
+#day-row .int-btn.locked{opacity:.34;cursor:not-allowed;text-decoration:line-through}
+.train-cap-note{background:#fdeef0;border:2px solid #9b1c31;border-radius:10px;
+  padding:8px 11px;font-size:11.5px;font-weight:700;color:var(--ink);
+  line-height:1.5;margin:-3px 0 9px}
+.train-cap-note b{color:#9b1c31;font-weight:900}
 .train-preview{background:var(--bg);border:2.5px solid var(--ink);border-radius:12px;
   padding:11px 13px;font-size:13px;line-height:1.6;margin-bottom:10px;min-height:44px;box-shadow:var(--hard-sh-sm)}
 .train-preview .tp-focus{font-size:12px;color:var(--ln-d,var(--grass-d));font-weight:900;margin-bottom:4px}
@@ -671,6 +754,11 @@ body{
 .train-preview .tp-label{font-size:11px;color:var(--muted);letter-spacing:1px;font-weight:700}
 .train-preview b{color:var(--pop-d);font-size:16px;font-weight:900}
 .train-preview .warn{color:var(--comic-red-d);font-weight:800;font-size:11px}
+/* 1203 训练适应度：衰减提示（橙）/ 青年加成（绿） */
+.train-preview .tp-adapt{font-size:11px;font-weight:800;color:var(--comic-red-d);margin-bottom:3px}
+.train-preview .tp-adapt.good{color:var(--grass-d)}
+.cat-adapt{display:inline-block;margin-left:5px;font-size:9.5px;font-weight:800;
+  color:var(--comic-red-d);vertical-align:1px}
 
 /* ---- 属性页 ---- */
 /* 摘要：回退到 v1201.13 的「3 列排 3+2 五张独立白卡」。
@@ -853,6 +941,9 @@ body{
   font-size:9.5px;font-weight:800;letter-spacing:.3px;opacity:.78}
 .ht-marks b{font-size:12px;font-weight:900;letter-spacing:0;font-style:normal}
 .ht-marks b.up{color:#0c7341}
+/* 1203.5：体能 ↑↑ 是「保持耐心」的回报（省体能），用更重的绿；
+   体能 ↓↓ 是「加快节奏」的代价，用红。箭头方向比 +/− 直观。 */
+.ht-marks b.up2{color:#0a6b3c}
 .ht-marks b.down{color:#ab5700}
 .ht-marks b.down2{color:#c03d3d}
 .ht-marks b.flat{color:var(--muted)}
@@ -938,14 +1029,14 @@ body{
 /* 队名：这一屏唯一的大字 */
 .fxn-opp{font-size:27px;font-weight:900;color:var(--ink);line-height:1.12;
   margin:5px 0 11px;letter-spacing:-.2px;word-break:break-word}
-/* 难度：实心胶囊 + 三段刻度（v1201.19 提级）
+/* 难度：实心胶囊 + 六段刻度（1203.9 从五段扩到六段）
    ------------------------------------------------------------
    玩家原话：「赛程里的重要性反了……难度放在球队名下面，用胶囊显示；
              包括点进去也是，这个赛程的页面设计现在有些粗糙」。
    所以点进来以后难度不再是一个「色点 + 10.5px 文字」，
-   而是：实心胶囊（三档色 + 白字 + 墨描边 + 硬投影）+ 右边的三段刻度。
-   刻度把「强敌 / 旗鼓相当 / 弱旅」这条轴画出来 —— 光一个词只能说明档位，
-   三段条能说明「离下一档有多远」，也和主界面胶囊的颜色一一对应。 */
+   而是：实心胶囊（六级难度色 + 白字 + 墨描边 + 硬投影）+ 右边的六段刻度。
+   刻度把「弱旅 → 旗鼓相当 → 强敌」这条轴画出来 —— 光一个词只能说明档位，
+   六段条能说明「离下一档有多远」，也和主界面胶囊的颜色一一对应。 */
 .fxn-diff{display:flex;align-items:center;gap:10px}
 .fxn-pill{display:inline-flex;align-items:center;justify-content:center;
   background:var(--dot,#b35200);color:#fff;
@@ -953,8 +1044,10 @@ body{
   padding:5px 12px;border:2px solid var(--ink);border-radius:9px;
   box-shadow:2px 2px 0 var(--ink)}
 /* v1202.9.3：与主界面难度胶囊同步 —— 去掉白菱形，只留文本。 */
-.fxn-meter{display:flex;align-items:center;gap:4px}
-.fxn-meter i{width:18px;height:9px;border-radius:3px;
+.fxn-meter{display:flex;align-items:center;gap:3px}
+/* 1203.9：五段 → 六段，单格 13→11px，总宽与旧五段基本持平，
+   胶囊 + 刻度在 390px 屏上仍一行放得下。 */
+.fxn-meter i{width:11px;height:9px;border-radius:3px;
   background:rgba(27,27,47,.10);border:1.5px solid rgba(27,27,47,.22)}
 .fxn-meter i.on{background:var(--dot,#b35200);border-color:var(--ink)}
 .fxn-done{font-size:13px;font-weight:800;color:var(--ink-2);text-align:center;padding:6px 0}
@@ -1024,6 +1117,48 @@ body{
   .fx-duel{grid-template-columns:1fr;gap:8px}
 }
 
+/* ============================================================
+   杯赛面板（1203 Phase C）
+   ------------------------------------------------------------
+   核心是「出场三选一」：每个选项必须把体能账摊开 ——
+   踢多少分钟、扣多少体能、赛后剩多少、联赛那场够不够用。
+   玩家做的是一个取舍，不是选一个标签，所以数字比文案重要。
+   ============================================================ */
+.cw-head{background:#fdeef0;border:2.5px solid #9b1c31;border-radius:13px;
+  padding:11px 13px;margin-bottom:9px;box-shadow:var(--hard-sh-sm)}
+.cw-title{font-size:15px;font-weight:900;color:var(--ink);line-height:1.25}
+.cw-sub{font-size:11.5px;font-weight:700;color:var(--ink-2);margin-top:3px;line-height:1.45}
+.cw-tier{display:inline-block;font-size:10px;font-weight:800;color:#fff;background:#9b1c31;
+  padding:1px 7px;border-radius:6px;margin-left:4px}
+.cw-head .cup-gap{margin-top:5px;font-size:11px}
+.cw-fit{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;
+  font-weight:800;color:var(--ink-2);margin-bottom:10px}
+.cw-fit b{font-size:16px;font-weight:900}
+.cw-cap{font-size:10.5px;font-weight:800;color:#9b1c31;background:#fdeef0;
+  padding:2px 8px;border-radius:7px;border:1.5px solid #9b1c31}
+.cw-label{font-size:12.5px;font-weight:900;color:var(--ink);margin-bottom:7px;
+  display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
+.cw-hint{font-size:10.5px;font-weight:700;color:var(--muted)}
+/* 1203.9 删掉了出场三选一（.cw-opts/.cw-btn/.cwb-*），
+   1203.10 又把混排的逐轮战绩行（.clog-*）换成了 season-table ——
+   这两组样式已无引用，一并清掉，避免死规则误导后来人。 */
+/* 单项赛事进度（1203.10：每个杯赛面板里只画自己这一条） */
+.cl-row{background:var(--bg);border:2.5px solid var(--ink);border-radius:12px;
+  padding:9px 12px;margin-bottom:7px}
+.cl-row.none{opacity:.62;border-style:dashed}
+.cl-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.cln{font-size:13px;font-weight:900;color:var(--ink)}
+.cls{font-size:11px;font-weight:800;color:var(--muted);text-align:right}
+.cl-row.won{background:#fff6dc;border-color:#8a5a00}
+.cl-row.won .cls{color:#8a5a00;font-weight:900}
+.cl-row.out .cls{color:var(--comic-red-d)}
+.cl-row.alive .cls{color:var(--grass-d)}
+.cl-bar{display:flex;gap:3px;margin-top:6px}
+.cl-bar i{flex:1;height:6px;border-radius:3px;background:rgba(27,27,47,.14)}
+.cl-bar i.done{background:var(--grass-d)}
+.cl-bar i.next{background:var(--pop);box-shadow:0 0 0 1.5px var(--ink)}
+.cl-champ{font-size:10.5px;font-weight:700;color:var(--muted);margin-top:5px}
+
 /* ---- 表格 ---- */
 .season-table{width:100%;border-collapse:collapse;font-size:12px}
 .season-table th{color:var(--muted);font-weight:800;text-align:left;padding:6px 4px;border-bottom:2px solid var(--ink)}
@@ -1059,6 +1194,13 @@ body{
   position:relative}
 /* 触控命中区扩到 44px（视觉尺寸不变）：伪元素外扩 8px */
 .panel-close::after{content:'';position:absolute;inset:-8px}
+/* 1203.11 返回态：从赛事中心/数据面板压进来的子面板，右上角是 ‹ 而不是 ×。
+   玩家原话：「或者右上角变为返回箭头回到赛事中心，而不是像现在这样直接全关了」。
+   底色换成纸白 + 墨字（与关闭态同形不同符号），箭头字号放大到 20px
+   并上移 1px —— ‹ 字形本身偏上，不微调会看起来贴着顶边。 */
+.panel-close.back{font-size:20px;line-height:.8;background:var(--sun);
+  padding-bottom:2px}
+.panel-close.back:active{transform:translate(1px,1px)}
 .panel-body{padding:16px 18px;overflow-y:auto;flex:1;background:var(--paper)}
 .panel-body h3{font-size:14px;color:var(--grass-d);margin:14px 0 8px;font-weight:900}
 .panel-body h3:first-child{margin-top:0}
@@ -1107,6 +1249,8 @@ body{
 .loader-text{font-size:17px;font-weight:900;color:var(--ink);display:flex;align-items:center;gap:9px}
 .minute-tag{font-size:16px;font-weight:900;color:var(--pop-d);letter-spacing:1px}
 .scene-text{font-size:16px;line-height:1.7;font-weight:700;max-width:330px}
+/* 1203.10：赛前氛围卡（.venue-scene / .vs-tag / .vs-text）已移除 ——
+   玩家：「比赛前的主客场描写效果不好，去掉」。开球拍只留 .scene-text。 */
 .warn-text{color:var(--comic-red-d)}
 .half-badge{background:var(--ink);color:#fff;font-size:11px;padding:4px 16px;border-radius:20px;
   letter-spacing:3px;font-weight:800;border:2px solid var(--ink);box-shadow:2px 2px 0 var(--pop)}
@@ -1367,6 +1511,43 @@ body{
   border-radius:10px;padding:7px;margin-top:8px;line-height:1.55;font-weight:700}
 .result-sub{font-size:13px;margin-top:6px;font-weight:700}
 .result-sub b{color:var(--pop-d);font-size:17px;font-weight:900}
+
+/* ---- 1203 Phase C：杯赛加时 / 点球 / 终场结论 ---- */
+.et-badge{display:inline-block;background:#9b1c31;color:#fff;font-size:12px;font-weight:900;
+  letter-spacing:2px;padding:5px 18px;border-radius:20px;border:2.5px solid var(--ink);
+  box-shadow:2px 2px 0 var(--ink);margin-bottom:10px}
+.et-badge.pens{background:var(--ink)}
+.et-tag{display:inline-block;font-size:10px;font-weight:900;color:#9b1c31;
+  border:1.5px solid #9b1c31;border-radius:6px;padding:1px 7px;margin-bottom:6px}
+.et-score{font-size:34px;font-weight:900;line-height:1.15;letter-spacing:2px;margin-top:8px;
+  text-shadow:2px 2px 0 rgba(27,27,47,.15)}
+.scene-text.good{color:var(--grass-dd)}
+.scene-text.bad{color:var(--comic-red-d)}
+/* 点球逐轮灯：上排我方、下排对手；进=绿实心，失=红空心 */
+.pen-grid{display:flex;gap:7px;justify-content:center;margin:12px 0 6px;flex-wrap:wrap}
+.pen-col{display:flex;flex-direction:column;align-items:center;gap:4px}
+.pen-no{font-size:9.5px;font-weight:800;color:var(--muted)}
+.pen-dot{width:17px;height:17px;border-radius:50%;border:2.5px solid var(--ink);
+  background:#fff;display:block}
+.pen-dot.in{background:var(--grass-d)}
+.pen-dot.out{background:#fff;border-color:var(--comic-red-d);
+  box-shadow:inset 0 0 0 2px #fff}
+.pen-dot.none{opacity:.28;border-style:dashed}
+.pen-dot.mine{box-shadow:0 0 0 3px var(--sun),2px 2px 0 var(--ink);transform:scale(1.16)}
+.pen-score{font-size:30px;font-weight:900;letter-spacing:2px;line-height:1.15;
+  text-shadow:2px 2px 0 rgba(27,27,47,.15)}
+.pen-hero{display:inline-block;margin-top:9px;background:var(--sun);color:var(--ink);
+  font-size:12px;font-weight:900;letter-spacing:1px;padding:5px 14px;border-radius:10px;
+  border:2.5px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
+.cup-kicker{font-size:10.5px;font-weight:900;color:#fff;background:#9b1c31;
+  display:inline-block;padding:3px 11px;border-radius:8px;letter-spacing:.6px;
+  border:2px solid var(--ink);margin-bottom:7px}
+.final-pens{font-size:12px;font-weight:900;color:var(--ink-2);margin:-2px 0 4px;letter-spacing:.5px}
+.cup-outcome{font-size:13px;font-weight:900;padding:7px 12px;border-radius:11px;
+  border:2.5px solid var(--ink);margin:8px 0;box-shadow:2px 2px 0 var(--ink)}
+.cup-outcome.win{background:var(--grass-bg);color:var(--grass-dd)}
+.cup-outcome.lose{background:#fdeef0;color:var(--comic-red-d)}
+.cup-outcome.won{background:var(--sun);color:var(--ink);font-size:15px}
 
 @media (max-height:720px){
   .match-panel .panel-body{padding:16px 18px;min-height:220px}
@@ -1752,13 +1933,16 @@ body{
    v1129.3：底部双按钮 / 四等大方格 / 月度成长报告
    ============================================================ */
 
-/* 底部：继续（红）+ 生涯（墨） */
+/* 底部：模拟赛季（墨）+ 继续（红·居中主位）+ 生涯（墨）。
+   1203.15：继续放中间且更宽 —— 它是最高频动作，两侧是低频入口。
+   flex 1.5:1:1 → 继续占可用宽 42.9%，几何中心正好在底栏中点。 */
 #bottombar{display:flex;gap:10px;align-items:center}
 #bottombar .btn{flex:1;margin:0;width:auto}
-#bottombar #btn-continue{background:var(--comic-red);color:#fff;font-size:17px;letter-spacing:2px;
+#bottombar #btn-continue{flex:1.5;background:var(--comic-red);color:#fff;font-size:17px;letter-spacing:2px;
   box-shadow:4px 4px 0 var(--ink)}
 #bottombar #btn-continue:active{box-shadow:0 0 0 var(--ink)}
-#bottombar #btn-career{flex:0 0 34%;background:var(--ink);color:#fff;font-size:15px}
+#bottombar #btn-sim-season{background:var(--ink);color:#fff}
+#bottombar #btn-career{background:var(--ink);color:#fff}
 
 /* 四等大方格（数据不再是半高卡） */
 .tiles{grid-template-columns:1fr 1fr}
@@ -1926,6 +2110,185 @@ body{
 .ct-row:last-child{border-bottom:none}
 .ct-row b{font-weight:900}
 
+/* ============================================================
+   1203.13 休赛期「上赛季回顾」
+   ------------------------------------------------------------
+   玩家原话：「在休赛期里面加一个方框，可以回顾上赛季的数据和成绩」
+             「要揣摩玩家心理，玩家如果模拟了赛季，进入休赛期，
+               希望在这个里面看到什么内容」。
+
+   模拟赛季的玩家一场比赛都没看过。38 轮刷过去，他脑子里是四个问题：
+     ① 我这季到底踢得怎么样   ② 我的球队成了什么事
+     ③ 我变强了吗、这年没白过 ④ 值不值得再模拟一季
+   所以这一格的设计原则是「结论前置」：
+     · 封面就把评级 + 球队成绩 + 一句人话印出来，不点开也能扫到；
+     · 点开后的分区顺序 = 上面四问的顺序，不是数据表的字段顺序；
+     · 结尾一句把回顾接回报价 / 退役 —— 回顾的终点是决策。
+
+   【配色】这一格用「金」——荣誉与回望。
+   为什么不复用已有六色：橙(--pop)是「要你动手」的训练，绿(--grass-d)是
+   「当前数据」，红(--comic-red-d)是「生涯/离队」。回顾是已经发生的事，
+   它需要一支既暖又不催促的颜色，金(--sun)正是全站唯一的强调色。
+   卡底走七格同一套「纸底薄染」：#fdf1c8（金薄染），墨字 14.94:1。
+   与同屏三格的色距：数据 18.9 / 训练 9.7 / 生涯 22.5 —— 训练那条 9.7
+   与既有七格内部最小值（属性↔现状 5.0）同量级，薄染本来就不靠色距区分，
+   区分靠左上角的胶囊（金底墨字，与卡底 ΔE 53.6）。
+   ============================================================ */
+.tile.t-review{--tc:#fdf1c8; --tcap:var(--sun); --tcapt:var(--ink); --dot:var(--sun);
+  --tband:rgba(27,27,47,.16); --tsh:rgba(138,90,0,.30)}
+/* 封面：左边一枚评级章，右边两行结论。
+   正方形格子（480 屏 220px / 360 屏 160px）里能放的东西有限，
+   所以封面只放「评级 + 球队成了什么事 + 一句人话」，数字留给脚注。
+   margin-top:auto 与 .t-main 同一套：让内容落在标题与脚注之间的视觉中心。 */
+.rv-cover{display:flex;align-items:center;gap:10px;margin-top:auto;
+  position:relative;z-index:1;text-align:left;min-width:0}
+/* 评级章：圆角方块 + 墨边 + 硬投影，与全站「贴纸」语言一致。
+   不复用 .gr-* 的裸字 + text-shadow —— 那套是给成绩单 74px 巨字用的，
+   缩到 30px 会在小格子里糊成一团。这里改成「章」：底色由评级决定。 */
+.rv-grade{flex:0 0 auto;width:42px;height:42px;border-radius:12px;
+  border:2.5px solid var(--ink);box-shadow:2.5px 2.5px 0 var(--ink);
+  display:flex;align-items:center;justify-content:center;
+  font-size:24px;font-weight:900;line-height:1;color:#fff;background:#5f6470;
+  /* 1203.15：章上同时挂着 .gr-*，会继承成绩单裸字那套黄色 text-shadow，
+     白字 + 黄阴影糊成一团。章是实心底白字，不需要任何字影，显式清掉。 */
+  text-shadow:none;
+  transform:rotate(-3deg)}
+.rv-cover-txt{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.rv-cover-txt b{font-size:15px;font-weight:900;line-height:1.2;color:var(--ink);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 一句人话：允许两行，超出截断。它是封面唯一「有温度」的东西，
+   不能因为队名长就把它挤没。 */
+.rv-cover-txt i{font-style:normal;font-size:10.5px;font-weight:700;line-height:1.35;
+  color:var(--ink-2);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+  overflow:hidden}
+/* 脚注数字行：这一格的内容比别的格高（章 42px + 两行文案），
+   副文收紧上边距、允许两行，避免在 160px 窄格里被截成半句。 */
+.tile.t-review .t-sub{margin-top:7px;margin-bottom:auto;white-space:normal;
+  font-size:10.5px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;
+  -webkit-box-orient:vertical;overflow:hidden;text-overflow:clip}
+
+/* ---- 回顾面板 ---- */
+/* 英雄区：比封面更大的评级章 + 两行结论。金底把「这一季」框成一块奖状，
+   与纸白面板底 ΔE 17.8，看得出是一张独立的牌而不是普通区块。 */
+.rv-hero{display:flex;align-items:center;gap:13px;
+  background:#fdf1c8;border:2.5px solid var(--ink);border-radius:14px;
+  padding:12px 13px;box-shadow:3px 3px 0 var(--ink);margin-bottom:4px}
+.rv-hero-grade{flex:0 0 auto;width:60px;height:60px;border-radius:15px;
+  border:3px solid var(--ink);box-shadow:3px 3px 0 var(--ink);
+  display:flex;align-items:center;justify-content:center;
+  font-size:34px;font-weight:900;line-height:1;color:#fff;background:#5f6470;
+  text-shadow:none;  /* 同 .rv-grade：清掉 .gr-* 继承来的黄字影 */
+  transform:rotate(-3deg)}
+.rv-hero-txt{display:flex;flex-direction:column;gap:5px;min-width:0;flex:1}
+.rv-hero-txt b{font-size:14.5px;font-weight:900;line-height:1.35;color:var(--ink)}
+.rv-hero-txt span{font-size:12px;font-weight:700;line-height:1.55;color:var(--ink-2)}
+/* 评级五档（章底色，白字）。取值全部满足白字 ≥4.5，两两 ΔE ≥32：
+     S 酒红 #9b1c31  8.06   —— 封顶，与「本周要踢」同一支紧迫红
+     A 深绿 #0a5c30  8.12   —— 出色，本作的好成绩色
+     B 靛蓝 #1a5490  7.74   —— 稳健，冷色=中性评价
+     C 赭橙 #b83a06  5.76   —— 起伏，暖但不刺眼
+     D 石灰 #5f6470  5.93   —— 艰难，退到中性灰
+   不用成绩单那套 .gr-*（裸字 + 双层投影）：章是实心底 + 白字，
+   在 42px 的小尺寸上比投影字清楚得多。 */
+.rv-grade.gr-s,.rv-hero-grade.gr-s{background:#9b1c31}
+.rv-grade.gr-a,.rv-hero-grade.gr-a{background:#0a5c30}
+.rv-grade.gr-b,.rv-hero-grade.gr-b{background:#1a5490}
+.rv-grade.gr-c,.rv-hero-grade.gr-c{background:#b83a06}
+.rv-grade.gr-d,.rv-hero-grade.gr-d{background:#5f6470}
+
+/* 情绪文本色（封面标题 / 战绩行 / 生涯行共用）。
+   全部在纸白与金底上都 ≥4.5，两两 ΔE ≥32：
+     hi   赭金 #8a5a00 —— 冠军 / 升级 / 生涯最佳（与「争冠集团」同一支金）
+     lo   酒红 #9b1c31 —— 降级
+     good 深绿 #0a5c30 —— 欧冠区 / 欧战区
+     warn 赭橙 #b83a06 —— 惊险保级（不是失败，所以不用红）
+   注意 warn 特意从 #b35200 挪到 #b83a06：前者与 hi 只差 ΔE 23.5，
+   「拿了冠军」和「勉强保级」会被读成同一种情绪。 */
+.rv-hi{color:#8a5a00}
+.rv-lo{color:#9b1c31}
+.rv-good{color:#0a5c30}
+.rv-warn{color:#b83a06}
+
+/* 成长四格：2×2。每格「标签 / 现值 / 涨跌」三行。
+   这是模拟养成玩家最想看的回响 —— 38 轮过去我到底变强没有。 */
+.rv-g-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.rv-g-cell{display:flex;flex-direction:column;align-items:center;gap:2px;
+  background:#fff;border:2.5px solid var(--ink);border-radius:12px;
+  padding:9px 6px 8px;box-shadow:3px 3px 0 var(--ink);text-align:center}
+.rv-g-lab{font-size:10px;font-weight:800;letter-spacing:.5px;color:var(--muted)}
+.rv-g-now{font-size:18px;font-weight:900;line-height:1.2;color:var(--ink)}
+/* 涨跌药丸：涨绿跌红（足球语境里「变强」是好事，用通用语义色，
+   不是股市的红涨绿跌）。持平写「持平」而不是 0，避免读成「没数据」。 */
+.rv-g-d{font-size:10.5px;font-weight:900;line-height:1.5;border-radius:6px;
+  padding:0 6px;border:1.5px solid rgba(27,27,47,.18);background:#fff}
+.rv-g-d.rv-up{color:#0a5c30;background:#e8f5ee}
+.rv-g-d.rv-down{color:#9b1c31;background:#ffe8ea}
+.rv-g-d.rv-flat{color:#4a5060;background:#f1f1f4}
+.rv-g-note{margin-top:8px;line-height:1.6}
+
+/* 高光时刻：整季最佳那一场。模拟玩家没看过任何比赛，
+   这块是他唯一能记住的具体画面 —— 所以做成一张「比赛卡」：
+   比分大字 + 主客对手 + 评分徽标，下面两行讲这是什么比赛、他干了什么。 */
+.rv-best-card{background:#fff;border:2.5px solid var(--ink);border-radius:12px;
+  padding:11px 12px 10px;box-shadow:3px 3px 0 var(--ink)}
+.rv-best-top{display:flex;align-items:center;gap:9px}
+.rv-best-score{font-size:24px;font-weight:900;line-height:1;color:var(--ink);
+  letter-spacing:-.5px;flex:0 0 auto}
+.rv-best-opp{flex:1;min-width:0;font-size:12px;font-weight:800;color:var(--ink-2);
+  line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rv-best-rt{flex:0 0 auto;background:var(--ink);color:#fff;font-size:14px;font-weight:900;
+  line-height:1;border-radius:8px;padding:5px 8px;border:2px solid var(--ink);
+  box-shadow:2px 2px 0 rgba(27,27,47,.25)}
+.rv-best-comp{font-size:11px;font-weight:900;color:#8a5a00;margin-top:7px;letter-spacing:.3px}
+.rv-best-deed{font-size:12px;font-weight:700;color:var(--ink);margin-top:4px;line-height:1.5}
+
+/* 历年走势表：当季那一行用主队黄压出来（与积分榜「我的队」同一支黄），
+   玩家一眼能找到「我刚踢完的这一季」在整段生涯里的位置。 */
+.season-table.rv-table{margin-top:10px;font-size:11.5px}
+.season-table.rv-table th,.season-table.rv-table td{padding:6px 3px;text-align:center}
+.season-table.rv-table th:first-child,.season-table.rv-table td:first-child{text-align:left}
+.season-table tr.rv-cur td{background:var(--sun);font-weight:900;color:var(--ink)}
+/* 结尾引导：把回顾接回决策。虚线框 = 「这是一句提示，不是一条数据」。 */
+.rv-next{margin-top:14px;padding:9px 11px;line-height:1.6;
+  border:2px dashed rgba(27,27,47,.28);border-radius:11px;background:#fff}
+
+/* 窄屏：格子只剩 160px，章与文案都要收一号，否则两行文案会挤掉脚注。 */
+@media (max-width:420px){
+  .rv-cover{gap:8px}
+  .rv-grade{width:36px;height:36px;border-radius:10px;font-size:20px;
+    border-width:2px;box-shadow:2px 2px 0 var(--ink)}
+  .rv-cover-txt b{font-size:13.5px}
+  .rv-cover-txt i{font-size:10px}
+  .tile.t-review .t-sub{font-size:10px;margin-top:6px}
+  .rv-hero{gap:10px;padding:10px 11px}
+  .rv-hero-grade{width:52px;height:52px;font-size:29px;border-radius:13px}
+  .rv-hero-txt b{font-size:13.5px}
+  .rv-hero-txt span{font-size:11.5px}
+  .rv-g-now{font-size:16.5px}
+  .rv-best-score{font-size:21px}
+}
+@media (max-width:360px){
+  .rv-grade{width:32px;height:32px;font-size:18px}
+  .rv-cover-txt b{font-size:12.5px}
+  .rv-cover-txt i{-webkit-line-clamp:2;font-size:9.5px}
+  .rv-g-grid{gap:7px}
+  .rv-g-cell{padding:8px 4px 7px}
+  .rv-best-top{gap:7px}
+  .rv-best-opp{font-size:11px}
+}
+/* 极窄屏（≤340px，格边 ≤151px）：正方形格子的高度预算算下来只剩 115~125px，
+   而「章 32 + 标题两行 + 脚注两行 + 抬头 + 暗带」要 123px —— 会溢出。
+   这里把封面那句人话和脚注各收成一行（超出省略）。
+   取舍理由：这一格的首要职责是「不点开就能扫到评级 + 球队成绩」，
+   那两样在极窄屏也完整保留；被截的是补充说明，点开面板能看全文。 */
+@media (max-width:340px){
+  .rv-cover-txt i{-webkit-line-clamp:1}
+  .tile.t-review .t-sub{-webkit-line-clamp:1;margin-top:5px}
+  .rv-hero-txt b{font-size:13px}
+  .rv-best-score{font-size:19px}
+  .rv-best-rt{font-size:12.5px;padding:4px 6px}
+}
+
 /* 推进动画 */
 .os-cine-panel{max-width:380px}
 .osc-title{font-size:11px;letter-spacing:3px;color:var(--muted);font-weight:900;text-align:center;margin-bottom:10px}
@@ -1944,6 +2307,17 @@ body{
    四段引语，每段左侧一条身份色条（官方=墨 / 教练=青 / 球迷=黄 / 本人=绿），
    纸白卡底 + 硬阴影，与全站美漫骨架一致。 */
 .osc-news{text-align:left;background:var(--paper);padding:0;overflow:hidden}
+/* Phase D 报纸排版：报头刊名 + 日期栏（真正的「报纸」骨架）。
+   刊名用衬线体压住整张卡的重量，下面一条细双线分隔日期栏 ——
+   这是报纸区别于「彩色卡片」的第一眼特征。 */
+.nc-mast{padding:9px 12px 7px;text-align:center;border-bottom:3px double var(--ink)}
+.nc-mast-name{font-family:Georgia,'Times New Roman',serif;font-size:19px;font-weight:900;
+  letter-spacing:1px;color:var(--ink);line-height:1.1}
+.nc-mast-en{font-size:8px;font-weight:800;letter-spacing:3px;color:var(--muted);
+  text-transform:uppercase;margin-top:2px}
+.nc-mast-date{display:flex;justify-content:space-between;align-items:center;
+  font-size:9px;font-weight:800;letter-spacing:.5px;color:var(--muted);
+  padding:5px 12px 0;border-bottom:1px solid rgba(27,27,47,.15);margin:0 -12px}
 .nc-banner{display:flex;align-items:center;gap:8px;background:var(--comic-red);
   border-bottom:2.5px solid var(--ink);padding:7px 12px}
 .nc-flash{font-size:10px;font-weight:900;letter-spacing:2px;color:var(--comic-red);
@@ -1968,6 +2342,37 @@ body{
 .nc-quote.fans .nc-who{color:var(--pop-d)}
 .nc-quote.self{border-left-color:var(--grass-d)}
 .nc-quote.self .nc-who{color:var(--grass-d)}
+/* Phase D：官方声明占整宽（头版通栏），教练/球迷/本人三段
+   走双栏小字 —— 报纸的「要闻 + 花边」层次。窄屏退回单栏。 */
+.nc-quote.official{background:var(--bg);border-radius:0 8px 8px 0;padding:6px 9px 6px 9px}
+.nc-quote.official p{font-size:12.5px;font-weight:800}
+.nc-cols{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px}
+.nc-cols .nc-quote p{font-size:11px;line-height:1.5}
+.nc-cols .nc-quote.self{grid-column:1 / -1}
+@media (max-width:340px){.nc-cols{grid-template-columns:1fr}}
+
+/* 杯赛抽签对阵列表（1203.9）：报纸卡里的逐条对决。
+   玩家那场黄底高亮 + 「你的比赛」角标；其余纸白行。
+   列表限高滚动 —— 足总杯早轮 25 场不能把过场撑出屏幕。 */
+.cd-list{display:flex;flex-direction:column;gap:5px;padding:10px 12px;
+  max-height:238px;overflow-y:auto}
+.cd-row{display:flex;align-items:center;gap:7px;
+  background:var(--bg);border:1.5px solid rgba(27,27,47,.25);border-radius:8px;
+  padding:5px 9px;font-size:11.5px;font-weight:800;color:var(--ink);
+  animation:oscIn .3s ease-out both}
+.cd-row .cd-h,.cd-row .cd-a{flex:1;line-height:1.3;min-width:0}
+.cd-row .cd-a{text-align:right}
+.cd-row small{display:block;font-size:9px;font-weight:800;color:var(--muted);letter-spacing:.5px}
+.cd-row .cd-vs{flex:0 0 auto;font-size:9.5px;font-weight:900;color:var(--muted);letter-spacing:1px}
+.cd-row.mine{background:var(--sun);border:2px solid var(--ink);
+  box-shadow:2px 2px 0 var(--ink);position:relative;padding-right:64px}
+.cd-tag{position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  font-size:8.5px;font-weight:900;letter-spacing:1px;color:#fff;
+  background:var(--comic-red);border:1.5px solid var(--ink);border-radius:4px;
+  padding:1.5px 5px;white-space:nowrap}
+.cd-more{margin:0 12px 10px;padding:6px 9px;font-size:11px;font-weight:800;
+  color:var(--ink);background:var(--bg);border:1.5px dashed rgba(27,27,47,.3);
+  border-radius:8px}
 
 /* ---------- 向导：三条线教学 ---------- */
 .wiz-split{display:flex;gap:10px;align-items:stretch}
@@ -1978,11 +2383,11 @@ body{
 .wiz-title-row{display:flex;align-items:center;justify-content:space-between;gap:10px;
   margin-bottom:18px}   /* 与下方白卡保持和普通标题一致的间距 */
 .wiz-title-row .wiz-title{margin:0}
-/* 重新生成：圆形刷新图标，和标题右对齐 */
+/* 重新生成：圆形刷新图标，深底 + 宽体白色箭头（1203.9） */
 #btn-reroll{width:36px;height:36px;padding:0;border-radius:50%;flex:0 0 auto;
-  display:grid;place-items:center;background:var(--sun);color:var(--ink);
-  border:2.5px solid var(--ink);box-shadow:2px 2px 0 var(--ink)}
-#btn-reroll:active{transform:translate(2px,2px);box-shadow:0 0 0 var(--ink)}
+  display:grid;place-items:center;background:var(--ink);color:#fff;
+  border:2.5px solid var(--ink);box-shadow:2px 2px 0 rgba(27,27,47,.35)}
+#btn-reroll:active{transform:translate(2px,2px);box-shadow:0 0 0 rgba(27,27,47,.35)}
 #btn-reroll svg{display:block}
 
 /* ---------- 赛季开始 · 处境介绍 ---------- */
@@ -2072,9 +2477,362 @@ input:focus-visible{outline:3px solid var(--cyan);outline-offset:1px}
 .ss-opts{display:flex;flex-wrap:wrap;gap:8px}
 .ss-btn{flex:1 1 auto;min-width:calc(50% - 8px);border:2.5px solid var(--ink);border-radius:10px;
   background:var(--bg);color:var(--ink);font-size:12.5px;font-weight:700;padding:10px 6px;
-  box-shadow:3px 3px 0 var(--ink);cursor:pointer}
+  box-shadow:3px 3px 0 var(--ink);cursor:pointer;
+  transition:transform .09s ease-out,box-shadow .09s ease-out,background .14s ease}
+/* 选中态： sun 底 + 3px 同色光环（光环不随按压消失，见下） */
 .ss-btn.active{background:var(--sun);box-shadow:0 0 0 3px var(--sun),3px 3px 0 var(--ink);transform:translateY(-1px)}
-.ss-btn:active{transform:translate(2px,2px);box-shadow:none}
+/* 1203.10 按压优化：位移 3px 正好吃掉 3px 硬阴影 → 按钮真正「压平」进纸面，
+   而不是旧版 2px 位移 + 阴影凭空消失的跳变。加 .09s 过渡让按下/回弹有手感。
+   选中按钮按下时保留 sun 光环（只压掉硬阴影），松开后光环还在，状态不丢。 */
+.ss-btn:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--ink)}
+.ss-btn.active:active{transform:translate(3px,2px);box-shadow:0 0 0 3px var(--sun),0 0 0 var(--ink)}
 .ss-note{font-size:11px;color:var(--ink);opacity:.62;margin:6px 0 0;line-height:1.5}
 .ss-foot{display:flex;gap:10px;margin-top:16px}
 .ss-foot .btn{flex:1}
+
+/* ============================================================
+   1203.1 周日历模型 + 赛事中心 + 关键战 + 分赛事统计
+   ============================================================ */
+/* ---- 赛程面板：本周赛事日历（7 天横排） ---- */
+.fx-cal-title{margin-top:0}
+.week-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:8px 0 6px}
+.wc-day{border:2.5px solid var(--ink);border-radius:10px;background:#fff;
+  display:flex;flex-direction:column;align-items:center;gap:2px;padding:7px 2px;
+  box-shadow:2px 2px 0 var(--ink);min-height:64px;justify-content:center}
+.wc-l{font-size:10px;font-weight:900;color:var(--ink);letter-spacing:.3px}
+.wc-k{font-size:9.5px;font-weight:800;color:var(--ink-2)}
+.wc-d{font-size:9px;font-weight:700;color:var(--muted);text-align:center;line-height:1.2;
+  max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wc-day.train{background:var(--sun)}
+.wc-day.train .wc-k{color:var(--ink)}
+.wc-day.cup{background:#9b1c31}
+.wc-day.cup .wc-l,.wc-day.cup .wc-k{color:#fff}
+.wc-day.cup .wc-d{color:#ffe3e8}
+.wc-day.league{background:var(--comic-red-d)}
+.wc-day.league .wc-l,.wc-day.league .wc-k{color:#fff}
+.wc-day.league .wc-d{color:#ffd9dd}
+.wc-day.rest{background:var(--bg)}
+.wc-day.off{background:var(--bg);opacity:.7}
+.fx-cal-note{font-size:11.5px;font-weight:700;color:#9b1c31;background:#fdeef0;
+  border:2px solid #9b1c31;border-radius:10px;padding:8px 10px;line-height:1.5;margin:0 0 10px}
+.fx-cal-note b{font-weight:900}
+/* ---- 训练面板内嵌周日历 ---- */
+.train-week-cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;margin:8px 0}
+.twc-day{border:2px solid var(--ink);border-radius:8px;background:#fff;
+  display:flex;flex-direction:column;align-items:center;gap:1px;padding:5px 1px}
+.twc-l{font-size:9px;font-weight:900;color:var(--ink)}
+.twc-k{font-size:8.5px;font-weight:700;color:var(--ink-2)}
+.twc-day.train{background:var(--sun)}
+.twc-day.cup{background:#9b1c31}
+.twc-day.cup .twc-l,.twc-day.cup .twc-k{color:#fff}
+.twc-day.league{background:var(--comic-red-d)}
+.twc-day.league .twc-l,.twc-day.league .twc-k{color:#fff}
+.twc-day.rest,.twc-day.off{background:var(--bg)}
+/* ---- 赛程格关键战角标 ---- */
+#tile-fx-round.key{color:#fff;background:var(--comic-red-d);padding:2px 7px;border-radius:7px;
+  font-weight:900;letter-spacing:.3px}
+.fxn-key{display:inline-block;font-size:11px;font-weight:900;color:#fff;background:var(--comic-red-d);
+  padding:2px 8px;border-radius:7px;margin-left:8px;vertical-align:middle;letter-spacing:.3px}
+.fxn-key.cup{background:#9b1c31}
+.fxn-key.derby{background:#5b2fa8}
+.fxn-key.title{background:#8a5a00}
+.fxn-key.promo{background:var(--grass-d)}
+.fxn-keydesc{font-size:11.5px;font-weight:700;color:var(--ink-2);margin-top:6px}
+/* 1203.10：赛程面板主客场氛围句（.fxn-venue）已移除 ——
+   玩家：「赛程的对手信息里面的主客场描述有些多余，去掉」。
+   主客场事实仍由 .fxn-ha 徽标体现。 */
+/* ---- 赛程面板：杯赛对手卡 ---- */
+.fxc-card{background:#fdeef0;border:3px solid #9b1c31;border-radius:14px;
+  padding:11px 12px;margin:0 0 10px;box-shadow:3px 3px 0 var(--ink)}
+.fxc-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fxc-tag{font-size:10.5px;font-weight:900;color:#fff;background:#9b1c31;padding:2px 8px;border-radius:7px}
+.fxc-rd{font-size:11px;font-weight:800;color:var(--ink-2)}
+.fxc-opp{font-size:19px;font-weight:900;color:var(--ink);line-height:1.2;margin:5px 0}
+.fxc-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.fxc-app{font-size:10.5px;font-weight:900;color:#fff;background:var(--grass-d);padding:2px 8px;border-radius:7px}
+.fxc-app.unset{background:var(--comic-red-d)}
+.fxc-go{margin-left:auto;font-size:11px;font-weight:900;color:#9b1c31;background:#fff;
+  border:2px solid #9b1c31;border-radius:8px;padding:4px 10px;cursor:pointer}
+.fxc-go:active{transform:translate(2px,2px)}
+/* ---- 下周预告 ---- */
+.fxnw-row{display:flex;align-items:center;gap:8px;background:var(--bg);
+  border:2.5px solid var(--ink);border-radius:10px;padding:8px 10px;margin-bottom:6px}
+.fxnw-tag{font-size:10px;font-weight:900;color:#fff;padding:2px 7px;border-radius:6px;flex:0 0 auto}
+.fxnw-tag.lg{background:var(--ink)}
+.fxnw-tag.cup{background:#9b1c31}
+.fxnw-opp{font-size:12.5px;font-weight:800;color:var(--ink);flex:1 1 auto}
+.fxnw-diff{font-size:11px;font-weight:800;flex:0 0 auto}
+.fxnw-done{font-size:12px;font-weight:700;color:var(--muted);padding:4px 0}
+/* ---- 数据面板：分赛事统计入口 + 详情 ---- */
+.data-comp-btns{display:flex;flex-wrap:wrap;gap:7px;margin:8px 0 10px}
+.dcb-btn{border:2.5px solid var(--ink);border-radius:9px;background:var(--bg);color:var(--ink);
+  font-size:12px;font-weight:800;padding:7px 12px;box-shadow:2px 2px 0 var(--ink);cursor:pointer}
+.dcb-btn.active{background:var(--grass-d);color:#fff;box-shadow:0 0 0 2px var(--grass-d),2px 2px 0 var(--ink)}
+.dcb-btn:active{transform:translate(2px,2px);box-shadow:none}
+.dcd-title{font-size:13px;font-weight:900;color:var(--ink);margin:4px 0 8px;letter-spacing:.3px}
+.dcd-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:10px}
+.dcd-card{background:var(--bg);border:2.5px solid var(--ink);border-radius:10px;
+  display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 4px}
+.dcd-card b{font-size:19px;font-weight:900;color:var(--ink)}
+.dcd-card span{font-size:10px;font-weight:700;color:var(--ink-2)}
+/* ---- 单项杯赛面板（1203.10）：英雄区 + 签表 ----
+   结构与「个人影响」面板同构：顶部一个大数字讲「走到哪了」，
+   下面数据卡（复用 .dcd-stats/.dcd-card）+ 对阵 + 最近 5 场表格。 */
+.cc-hero{text-align:center;padding:6px 0 12px;margin-bottom:10px;
+  border-bottom:2px dashed rgba(27,27,47,.18)}
+/* 1203.11：大字改成轮次名（资格赛 / 四分之一决赛 / 冠军），
+   不再是 38px 的单个数字 —— 长词要缩到 24px 并允许换行。 */
+.cc-hero-num{font-size:24px;font-weight:900;line-height:1.2;letter-spacing:.3px;
+  word-break:break-word}
+.cc-hero-num.alive{color:#8a5a00}
+.cc-hero-num.live{color:#9b1c31}
+.cc-hero-num.won{color:var(--grass-dd)}
+.cc-hero-num.out{color:var(--comic-red-d)}
+.cc-hero-num.none{color:var(--muted)}
+.cc-hero-lab{font-size:10.5px;font-weight:800;letter-spacing:2px;color:var(--muted);margin-top:5px}
+.cc-hero-note{font-size:12px;font-weight:700;color:var(--ink-2);line-height:1.6;margin-top:7px}
+/* 面板内的签表：沿用抽签动画的 .cd-list/.cd-row，但去掉入场动画
+   （面板是静态阅读，不是逐条抽出的过场），限高也放宽一点。 */
+.cc-draw-head{font-size:11px;font-weight:900;color:#9b1c31;letter-spacing:.4px;margin:10px 0 6px}
+.cd-list.cc-draw{padding:0;max-height:260px}
+.cd-list.cc-draw .cd-row{animation:none}
+.cc-draw-wait{margin-top:8px}
+/* ---- 训练过场：杯赛日（酒红，区别于联赛红） ---- */
+.tc-day-cell.cupday{background:#9b1c31}
+.tc-day-cell.cupday .tc-dc-label,.tc-day-cell.cupday .tc-dc-kind{color:#fff}
+.tc-dc-kind{font-size:8.5px;font-weight:800;color:var(--ink-2);line-height:1}
+/* ---- 1203.2 模拟赛季过场：逐轮动画 + 适当延迟 ----
+   视觉语言沿用训练过场（墨色顶栏 + 纸底 + 硬投影），
+   结果行按事件类型着色：训练=线色中性 / 杯赛=酒红 / 联赛胜负=绿红。 */
+.sim-cine{z-index:56}
+.sc-panel{position:relative;width:100%;max-width:420px;background:var(--paper);
+  border:4px solid var(--ink);border-radius:20px;overflow:hidden;
+  display:flex;flex-direction:column;box-shadow:8px 8px 0 rgba(0,0,0,.3);
+  animation:panelSlam .4s cubic-bezier(.2,1.4,.4,1) both}
+.sc-head{display:flex;justify-content:space-between;align-items:center;padding:13px 18px;
+  background:var(--ink);color:#fff;border-bottom:3px solid var(--ink)}
+.sc-head span:first-child{font-weight:900;font-size:14px;letter-spacing:1px}
+.sc-round{font-size:13px;font-weight:900;color:#ffd76a;letter-spacing:.5px}
+.sc-bar{height:8px;background:rgba(27,27,47,.12);border-bottom:2.5px solid var(--ink)}
+.sc-bar i{display:block;height:100%;width:0;background:var(--grass);transition:width .35s ease}
+.sc-key{margin:10px 14px 0;padding:7px 10px;background:#9b1c31;color:#fff;
+  border:2.5px solid var(--ink);border-radius:10px;font-size:12px;font-weight:900;
+  text-align:center;letter-spacing:.5px}
+.sc-feed{display:flex;flex-direction:column;gap:7px;padding:12px 14px;min-height:196px}
+.sim-row{display:flex;align-items:baseline;gap:8px;background:var(--bg);
+  border:2.5px solid var(--ink);border-radius:10px;padding:7px 10px;
+  animation:simRowIn .28s cubic-bezier(.2,1.4,.4,1) both}
+@keyframes simRowIn{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:none}}
+.sim-row .sr-k{font-size:10.5px;font-weight:900;color:#fff;background:var(--ink);
+  padding:2px 7px;border-radius:6px;flex:0 0 auto;letter-spacing:.3px}
+.sim-row .sr-d{font-size:11.5px;font-weight:700;color:var(--ink);line-height:1.4}
+/* 1203.5：杯赛行的底色按胜负走，与联赛同一套语义。
+   旧版 .sim-row.cup 一律酒红底，赢球也是红的 —— 玩家「一眼看上去像输了」。
+   现在酒红只留在左侧赛事标签上（认出这是杯赛），
+   底色交给 win/lose/draw：晋级绿、出局红、轮空中性。 */
+.sim-row.cup .sr-k{background:#9b1c31}
+.sim-row.cup.win{background:var(--grass-bg)}
+.sim-row.cup.lose{background:var(--red-bg)}
+.sim-row.cup.draw{background:#fdeef0}
+/* 1203.11 夺冠行：金底 + 金光扫过 + 奖杯标签弹一下。
+   玩家原话：「杯赛夺冠在模拟过程中应该显示夺冠而非晋级，并且加入金光特效」。
+   金光是伪元素做的一条斜向高光带，从左扫到右两次（1.1s × 2），
+   不是持续闪烁 —— 赛季高光要「亮一下让人看见」，不要一直晃眼。
+   底色用金（--sun）而不是晋级绿：夺冠和晋级是两件事，颜色也得分开。 */
+.sim-row.cup.won{background:var(--sun);border-color:#8a5a00;
+  box-shadow:0 0 0 2px #8a5a00,3px 3px 0 var(--ink);
+  position:relative;overflow:hidden;animation:simRowIn .28s cubic-bezier(.2,1.4,.4,1) both}
+.sim-row.cup.won .sr-k{background:#8a5a00;animation:champPop .5s cubic-bezier(.2,1.6,.4,1) both}
+.sim-row.cup.won .sr-d{color:#5c3d00;font-weight:900}
+.sim-row.cup.won::after{content:'';position:absolute;top:0;left:-60%;width:45%;height:100%;
+  background:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.85) 50%,rgba(255,255,255,0) 100%);
+  transform:skewX(-18deg);pointer-events:none;
+  animation:champShine 1.1s ease-in-out 2}
+@keyframes champShine{0%{left:-60%}100%{left:120%}}
+@keyframes champPop{0%{transform:scale(.6)}60%{transform:scale(1.18)}100%{transform:scale(1)}}
+/* 手动转播的夺冠结论条同样扫金光（与模拟行同一套语言） */
+.cup-outcome.won{position:relative;overflow:hidden}
+.cup-outcome.won::after{content:'';position:absolute;top:0;left:-60%;width:45%;height:100%;
+  background:linear-gradient(100deg,rgba(255,255,255,0) 0%,rgba(255,255,255,.9) 50%,rgba(255,255,255,0) 100%);
+  transform:skewX(-18deg);pointer-events:none;
+  animation:champShine 1.2s ease-in-out 2}
+.sim-row.lg.win{background:var(--grass-bg)}
+.sim-row.lg.win .sr-k{background:var(--grass-d)}
+.sim-row.lg.lose{background:var(--red-bg)}
+.sim-row.lg.lose .sr-k{background:var(--comic-red-d)}
+.sim-row.lg.draw .sr-k{background:var(--pop-d)}
+/* 关键战横幅行沿用酒红标签，但不该被读成「输了」 */
+.sim-row.key{background:#fdeef0}
+.sim-row.key .sr-k{background:#9b1c31}
+/* ---- 1203.14 过场底栏：说明行 + 两个按钮 ----
+   玩家原话：「跳过动画现在应该做成两个按钮：加速（播放速度X2）和回到游戏」。
+   布局从「一行左右分列」改成「上下两段」：
+     旧版 .sc-foot 是 space-between，左边说明右边一个按钮。
+     现在要塞两个按钮，横排会把说明挤成两行（390px 屏：说明 ~150px +
+     两按钮 ~200px + gap 已超出 392-28=364px 的内容宽）。
+   所以说明独占一行（10.5px 小字，本来就是辅助信息），
+   两个按钮等宽并排占满下一行 —— 手指目标更大，也不会误触。
+   高度账：说明行 ~14 + gap 8 + 按钮 ~35 + padding 24 = 81px，
+   比旧版单行（~35+24=59）多 22px；.sc-feed 的 min-height 196 是弹性的，
+   面板整体在 82vh 内仍宽裕（顶栏 46 + 进度 10 + feed 196 + 底栏 81 ≈ 333）。 */
+.sc-foot{display:flex;flex-direction:column;align-items:stretch;gap:8px;
+  padding:10px 14px 14px;border-top:2.5px solid var(--ink)}
+.sc-note{font-size:10.5px;font-weight:700;color:var(--ink-2);text-align:center;
+  letter-spacing:.3px}
+.sc-acts{display:flex;gap:9px}
+/* 两按钮等宽：flex:1 + min-width:0 让长文案（「恢复常速」4 字）也不撑破。
+   .btn.small 自带 margin:6px 6px 0 0，这里必须清掉，否则等宽算不齐。 */
+.sc-acts .btn{flex:1 1 0;min-width:0;margin:0;padding:9px 8px;font-size:12.5px;
+  border-radius:11px;white-space:nowrap}
+/* 加速：金色强调（与夺冠/高光同一套「值得注意」语义）。
+   未按下时是纸白底 + 金字边框的克制态，按下（.on）才整块染金 ——
+   状态一眼可辨，不用读文案就知道现在是不是加速中。 */
+.sc-speed{background:#fff;color:#8a5a00;border-color:#8a5a00}
+.sc-speed.on{background:var(--sun);color:var(--ink);border-color:var(--ink);
+  box-shadow:var(--hard-sh-sm)}
+/* 回到游戏：墨底白字，是这一屏的「主行动」——
+   加速只是调节观看，退出才是改变游戏进程的决定，视觉上该更重。 */
+.sc-exit{background:var(--ink);color:#fff}
+.sc-exit:disabled{opacity:.6}
+@media (max-width:360px){
+  /* 极窄屏：按钮字再收半号，「恢复常速」/「回到游戏」四字仍一行读完 */
+  .sc-acts{gap:7px}
+  .sc-acts .btn{font-size:11.5px;padding:8px 5px}
+  .sc-note{font-size:10px}
+}
+
+/* ============================================================
+   Phase D · 队徽
+   ------------------------------------------------------------
+   .crest 外壳：尺寸由 --cs 控制（默认 18px）。
+   真实徽 <img> 铺满外壳；加载失败（onerror 挂 .no-img）或
+   本来就没有文件时，露出兜底盾徽 .crest-fb —— 队名哈希配色
+   （--c1/--c2）+ 首字，clip-path 盾形，纯 CSS 零图片依赖。
+   兜底不是「灰色占位」：低级别球队也有自己的颜色与字号，
+   和真实徽混排时视觉分量一致。 */
+.crest{position:relative;display:inline-flex;align-items:center;justify-content:center;
+  width:var(--cs,18px);height:var(--cs,18px);flex:0 0 auto;vertical-align:-3px}
+.crest img{width:100%;height:100%;object-fit:contain;display:block}
+.crest-fb{display:none;position:absolute;inset:0;
+  align-items:center;justify-content:center;
+  background:linear-gradient(160deg,var(--c1,#333a4d) 0%,var(--c2,#141824) 100%);
+  clip-path:polygon(0 0,100% 0,100% 62%,50% 100%,0 62%);
+  color:#fff;font-style:normal;font-weight:900;
+  font-size:calc(var(--cs,18px)*.46);line-height:1;
+  padding-bottom:calc(var(--cs,18px)*.14);
+  text-shadow:0 1px 0 rgba(0,0,0,.35)}
+.crest.no-img img{display:none}
+.crest.no-img .crest-fb{display:flex}
+/* 文字 + 徽的横排单元（积分榜球队列 / 赛果行 / 抽签行）：
+   徽不缩、文字可省略，两者基线对齐。 */
+.crest-cell{display:inline-flex;align-items:center;gap:5px;min-width:0;max-width:100%}
+.crest-cell .cc-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+/* 积分榜球队列：原来 td 直接放文字，现在放 .crest-cell，
+   省略号职责移交给 .cc-name（td 的 ellipsis 对 flex 子项不生效） */
+.lg-table td.lg-club .crest{--cs:16px}
+/* 赛果行：主客队名各带徽，比分居中不变 */
+.lg-result .crest{--cs:15px}
+.lg-result span{display:flex;align-items:center;gap:5px}
+.lg-result span:last-child{justify-content:flex-end}
+.lg-result .cc-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 赛程格封面：徽挂在队名左侧（兄弟节点，不污染 textContent） */
+.tile.t-fixture .fx-who{flex-direction:row;flex-wrap:wrap}
+.tile.t-fixture .fx-crest{--cs:34px;align-self:center}
+.tile.t-fixture .fx-opp{flex:1 1 auto;text-align:left}
+.tile.t-fixture .fx-diff{flex-basis:100%;justify-content:center}
+/* 赛程对阵卡：队名行内嵌徽 */
+.fx-side-name{display:flex;align-items:center;gap:6px}
+.fx-side-name .crest{--cs:20px}
+.fx-side-name .cc-name{min-width:0;word-break:break-word}
+/* 杯赛对手卡 / 杯赛面板对阵：行内小徽 */
+.fxc-opp .crest,.cw-sub .crest{--cs:16px;margin-right:4px}
+/* 抽签行：主客两侧各带徽（cd-a 右对齐时徽在名字右侧） */
+.cd-row .crest{--cs:15px;margin-right:4px}
+.cd-row .cd-a .crest{margin-right:0;margin-left:4px}
+/* 转播 HUD：比分行两侧的队名带徽（深色底，兜底盾徽自带白字不受影响） */
+.mh-teams-row{display:flex;align-items:center;justify-content:center;gap:6px;
+  max-width:230px;margin:0 auto}
+.mh-teams-row .crest{--cs:20px}
+.mh-teams-row .mh-name{font-size:11px;color:rgba(255,255,255,.55);font-weight:700;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:86px}
+/* 模拟过场行：detail 里的对手名带小徽 */
+.sim-row .sr-d .crest{--cs:13px;margin-right:3px;vertical-align:-2px}
+/* 新闻卡刊头：转会双方队徽对照（报纸排版用） */
+.nc-crests{display:flex;align-items:center;justify-content:center;gap:14px;
+  padding:10px 0 4px}
+.nc-crests .crest{--cs:44px}
+.nc-crests .nc-arrow{font-size:15px;font-weight:900;color:var(--muted)}
+.nc-crests .nc-side{display:flex;flex-direction:column;align-items:center;gap:4px;
+  font-size:10.5px;font-weight:800;color:var(--ink);max-width:110px;text-align:center}
+
+/* ============================================================
+   Phase D · 赛季成绩单重排版
+   ------------------------------------------------------------
+   头部：队徽 + 标题横排（原来纯文字）。
+   数据区：前四行（出场/进球/助攻/评分）升格为 2×2 大数字卡，
+   与休赛期回顾的 stat-card 同款 —— 玩家一眼先看到「我这一季
+   踢了多少、进了多少」，而不是从八行小字里找。
+   后四行（排名/杯赛/影响/动向）保留逐行落下的清单节奏。
+   评级砸章（gr-s~gr-d 裸字黄阴影）保持不动。 */
+.rp-head{display:flex;align-items:center;gap:12px}
+.rp-head .rp-head-txt{min-width:0;flex:1}
+.rp-head .crest{--cs:44px;flex:0 0 auto}
+.rp-head h2{margin:3px 0 2px}
+#sr-sub{font-size:11px;font-weight:700;color:rgba(27,27,47,.7);display:block}
+.sr-cards{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 18px 2px}
+.sr-card{background:var(--bg);border:2.5px solid var(--ink);border-radius:12px;
+  padding:10px 8px 8px;text-align:center;box-shadow:var(--hard-sh-sm);
+  opacity:0;transform:translateY(-16px);transition:all .3s cubic-bezier(.2,1.4,.4,1)}
+.sr-card.dropped{opacity:1;transform:none}
+.sr-card b{display:block;font-size:24px;font-weight:900;color:var(--ink);line-height:1.1}
+.sr-card span{display:block;font-size:10px;font-weight:800;letter-spacing:1px;
+  color:var(--muted);margin-top:3px}
+.sr-card small{display:block;font-size:9px;font-weight:700;color:var(--muted);
+  margin-top:2px;line-height:1.3}
+.sr-card.hi b{color:var(--grass-d)}
+/* 清单区（排名/杯赛/影响/动向/成就）：行距收紧一点，
+   给上面的大数字卡让出视觉重量 */
+.rp-rows{padding:8px 18px 4px}
+
+/* ============================================================
+   Phase D · 退役生涯报告
+   ------------------------------------------------------------
+   独立报告层（#retire-layer），替代旧的纯文字 showMatchLayer。
+   骨架与成绩单同源（report-card），但头部换墨底金字 ——
+   退役是「盖棺定论」的庄重时刻，不是休赛期的橙色轻快。
+   评级大字横排（S 传奇巨星），下面是生涯总账四卡 + 冠军墙 +
+   S 级赛季数 + 结语。 */
+.retire-card{max-width:420px}
+.rt-head{background:var(--ink);border-bottom:3px solid var(--sun)}
+.rt-head::after{background:var(--sun)}
+.rt-head .rp-kicker{color:rgba(255,255,255,.55)}
+.rt-head h2{color:#fff}
+.rt-head #rt-sub{color:rgba(255,255,255,.65);font-size:11px;font-weight:700;display:block}
+.rt-hero{text-align:center;padding:16px 18px 8px}
+.rt-grade{font-size:34px;font-weight:900;line-height:1.15;letter-spacing:1px;
+  transform:scale(0)}
+.rt-grade.slammed{animation:gradeSlam .5s cubic-bezier(.2,1.6,.4,1) both}
+.rt-grade-note{font-size:12px;font-weight:700;color:var(--ink);opacity:.8;
+  margin-top:6px;min-height:18px}
+.rt-stats{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;padding:10px 18px 2px}
+.rt-stat{background:var(--bg);border:2.5px solid var(--ink);border-radius:11px;
+  padding:9px 4px 7px;text-align:center;box-shadow:var(--hard-sh-sm);
+  opacity:0;transform:translateY(-14px);transition:all .3s cubic-bezier(.2,1.4,.4,1)}
+.rt-stat.dropped{opacity:1;transform:none}
+.rt-stat b{display:block;font-size:19px;font-weight:900;color:var(--ink);line-height:1.1}
+.rt-stat span{display:block;font-size:9.5px;font-weight:800;letter-spacing:.5px;
+  color:var(--muted);margin-top:3px}
+.rt-trophies{padding:12px 18px 2px}
+.rt-trophies .rt-lab,.rt-seasons .rt-lab{font-size:10.5px;font-weight:900;
+  letter-spacing:2px;color:var(--muted);margin-bottom:7px}
+.rt-trophy-wall{display:flex;flex-wrap:wrap;gap:6px}
+.rt-seasons{padding:12px 18px 2px}
+.rt-s-row{display:flex;justify-content:space-between;align-items:center;
+  border-bottom:2px dashed rgba(27,27,47,.18);padding:7px 2px;font-size:12px;font-weight:800}
+.rt-s-row b{font-weight:900;color:var(--ink)}
+.rt-epilogue{padding:14px 18px 4px;font-size:12.5px;font-weight:700;line-height:1.7;
+  color:var(--ink);opacity:.85;font-style:italic}
+@media (max-width:360px){
+  .rt-stats{grid-template-columns:repeat(2,1fr)}
+  .rt-grade{font-size:28px}
+}
