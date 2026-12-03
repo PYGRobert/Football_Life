@@ -1069,8 +1069,43 @@ async function runSimSeason(plan){
 /* ---------- 通用确认弹层 ---------- */
 function openConfirm(text,onYes,opts){
   opts=opts||{};
+  /* 1204.4：确认层是全局复用的 —— 示好结果曾把兴趣分解条
+     insertAdjacentHTML 到 confirm-sub 之后，那些节点不属于任何
+     一次 openConfirm 的渲染，不清就会残留到下一个弹窗
+     （模拟比赛确认/退役确认都带着「能力匹配」条，婉拒的条还不消失）。
+     每次打开先清掉上一轮的注入节点，再走正常渲染。 */
+  const subEl=$('#confirm-sub');
+  const cfPanel=$('#confirm-layer');
+  if(cfPanel){
+    let stale=[];
+    if(cfPanel.querySelectorAll){
+      const found=cfPanel.querySelectorAll('.ap-extra');
+      if(found&&found.length) stale=[...found];
+    }
+    if(!stale.length&&subEl&&subEl.parentNode){
+      stale=subEl.parentNode.children.filter(n=>
+        n.className&&String(n.className).split(/\s+/).includes('ap-extra'));
+    }
+    stale.forEach(n=>{ if(n.remove) n.remove(); });
+  }
   $('#confirm-text').textContent=text;
   $('#confirm-sub').textContent=opts.sub||'';
+  /* 1204.4：extra = 本次弹窗专属的附加 HTML（示好兴趣分解条）。
+     由 openConfirm 统一插入/清理，生命周期与弹窗一致 ——
+     不再由调用方 insertAdjacentHTML 后无人收尸。 */
+  if(opts.extra&&subEl){
+    const wrap=document.createElement('div');
+    wrap.className='ap-extra';
+    wrap.innerHTML=opts.extra;
+    if(subEl.insertAdjacentElement){
+      subEl.insertAdjacentElement('afterend',wrap);
+    }else if(subEl.parentNode){
+      /* 桩环境：parentNode/children 由 appendChild 维护，手动登记 */
+      const pn=subEl.parentNode;
+      pn.children.splice(pn.children.indexOf(subEl)+1,0,wrap);
+      wrap.parentNode=pn;
+    }
+  }
   const yes=$('#confirm-yes'), no=$('#confirm-no');
   if(opts.yes!=null) yes.textContent=opts.yes;
   if(opts.no!=null) no.textContent=opts.no;
@@ -1624,10 +1659,12 @@ function showSeasonIntro(){
 }
 
 /* ============================================================
-   休赛期：当前合同 / 购买报价 / 退役（1202.6：租借已移除）
+   休赛期：上赛季回顾 / 当前合同 / 退役 / 主动示好
+   （1204.3：购买报价模块移除 —— 转会只走主动示好，
+     被动合同只剩母队续约，入口收进「当前合同」面板）
    ============================================================ */
 function offerKind(o){ return o.kind||'contract'; }
-function buyOffers(){ return (G&&G.offers||[]).filter(o=>['contract','upgrade','sell','renew','approach'].includes(offerKind(o))); }
+function buyOffers(){ return (G&&G.offers||[]).filter(o=>['renew','approach'].includes(offerKind(o))); }
 
 function showOffseason(){
   switchScreen('offseason');
@@ -1652,11 +1689,6 @@ function renderOffseason(){
   $('#os-contract-main').textContent=`${G.contractYears>0?G.contractYears+' 年':'即将到期'}`;
   $('#os-contract-sub').textContent=`周薪 ${moneyWk(G.salary)} · 定位 ${ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:'—'}`;
 
-  /* 报价 */
-  const buys=buyOffers();
-  $('#os-offers-count').textContent=buys.length;
-  $('#os-offers-sub').textContent=buys.length?`来自 ${[...new Set(buys.map(o=>tierName(o.tier)))].join(' / ')}`:'暂时没人问价';
-
   /* 退役（v1202.9：取消 30 岁下限 —— 想什么时候挂靴都行，
      强制退役由引擎在 36 岁后按概率接管，见 engine.js 赛季推进） */
   $('#os-retire-main').textContent='可以退役';
@@ -1670,6 +1702,25 @@ function renderOffseason(){
   $('#os-approach-sub').textContent=log.length
     ?`已示好 ${log.length} 家 · ${got} 家递报价`
     :'向心仪球队抛出橄榄枝';
+
+  /* 1204.4 话语权封面：分值 + 一句「能提什么」。
+     不点开也要能扫到结论 —— 玩家进休赛期最关心的是
+     「我在这家俱乐部说话算不算数」。 */
+  const vo=voiceScore(G);
+  const $vs=$('#os-voice-score'); if($vs) $vs.textContent=Math.round(vo.total);
+  const $vb=$('#os-voice-sub');
+  if($vb){
+    const tried=(G.demandTried||[]).length;
+    const left=(typeof G.demandLeft==='number')?G.demandLeft:VOICE_DEMANDS_PER_OFFSEASON;
+    const okKinds=Object.keys(VOICE_REQ_MIN).filter(k=>vo.total>=VOICE_REQ_MIN[k]);
+    $vb.textContent=left<=0
+      ?'本休赛期的要求已提出'
+      :tried
+        ?'被拒了一次 · 还可换个要求提'
+        :okKinds.length
+          ?`可提：${okKinds.map(k=>VOICE_REQ_INFO[k].name.replace('要求','')).join(' / ')}`
+          :`分量还不够（补强需 ${VOICE_REQ_MIN.reinforce}）`;
+  }
 }
 
 /* ============================================================
@@ -1759,20 +1810,15 @@ function doApproach(tier,idx,name){
       showOffers({kinds:['approach']});
     },{
       sub:`兴趣值 ${res.interest} · 承诺定位 ${res.offer.role} · 周薪 ${moneyWk(res.offer.salary)}`,
-      yes:'查看报价', no:'稍后再看'
+      yes:'查看报价', no:'稍后再看', extra:bar
     });
-    /* 把兴趣分解插进确认框（confirm-sub 之后） */
-    const sub=$('#confirm-sub');
-    if(sub) sub.insertAdjacentHTML('afterend',bar);
     toast(`${name} 递上了报价——主动出击有回报。`);
   }else{
     const line=res.interest>=45?'对方客气地表示「目前阵容没有你的位置」':res.interest>=30?'对方看了一眼你的集锦，没有回音':'对方甚至没有回复你的经纪人';
     openConfirm(`${name} 婉拒了你的示好`,()=>{},{
       sub:`兴趣值 ${res.interest}（≥60 才会递报价）· ${line}`,
-      yes:'知道了', no:'关闭'
+      yes:'知道了', no:'关闭', extra:bar
     });
-    const sub=$('#confirm-sub');
-    if(sub) sub.insertAdjacentHTML('afterend',bar);
   }
 }
 
@@ -2054,7 +2100,146 @@ function renderReview(){
   const buys=buyOffers().length;
   $('#rv-next').textContent=buys
     ?`带着这一季的成绩，有 ${buys} 份报价在等你 —— 回休赛期看看下一站。`
-    :'没有球队问价，那就留在这里，把下一季踢成想要的答案。';
+    :'想去更高的舞台？休赛期主动向心仪球队示好，用这一季的表现打动他们。';
+}
+
+/* ============================================================
+   1204.4 话语权面板
+   ------------------------------------------------------------
+   薪资 = 更衣室地位。面板要回答三个问题：
+     我说话有多大分量 / 为什么是这个分 / 我能要求什么。
+   全部数值走引擎的确定性函数（voiceScore / demandChance），
+   打开面板、切 tab、反复看都不消耗 RNG（预览零随机原则）。
+   只有点「提出要求」才掷骰（makeDemand）。 */
+function renderVoice(){
+  if(!G) return;
+  const v=voiceScore(G);
+  const left=(typeof G.demandLeft==='number')?G.demandLeft:VOICE_DEMANDS_PER_OFFSEASON;
+  const tried=G.demandTried||[];
+  $('#vo-total').textContent=Math.round(v.total);
+  $('#vo-chance').textContent=left>0?`本休赛期还可提 ${left} 个要求`:'本休赛期的要求已提出';
+  /* 三分量条：宽度按各自满分归一（薪资 50 / 年资 30 / 表现 20），
+     这样条长直接反映「这一项拿满了没有」，而不是被总分稀释。 */
+  const seg=[
+    {cls:'pay',   val:v.pay,    max:VOICE_PAY_MAX,      label:'薪资地位'},
+    {cls:'tenure',val:v.tenure, max:VOICE_TENURE_MAX,   label:'留队年资'},
+    {cls:'form',  val:v.form,   max:VOICE_FORM.S,       label:'上季表现'}
+  ];
+  $('#vo-bar').innerHTML=seg.map(s=>
+    `<i class="${s.cls}" style="width:${(s.val/s.max*100).toFixed(1)}%"></i>`).join('');
+  $('#vo-legend').innerHTML=seg.map(s=>
+    `<span>${s.label} ${s.val.toFixed(0)}/${s.max}</span>`).join('');
+  /* 为什么是这个分：把「小球队 vs 豪门」的取舍讲成人话 */
+  const top=v.top, pay=G.salary;
+  const tenureTxt=v.tenureSeasons>0
+    ?`连续留队 ${v.tenureSeasons} 季`
+    :'刚来这家球队，还没有年资';
+  let why;
+  if(pay>=top*0.98){
+    why=`你拿的就是这家俱乐部的顶薪（${moneyWk(pay)}/周）—— 更衣室里没人比你地位更高。但${tierName(G.clubTier)}的顶薪只有这个数，想要更高的收入与更强的班底，得去更大的俱乐部。`;
+  }else if(pay>=top*0.6){
+    why=`周薪 ${moneyWk(pay)} / 这家俱乐部顶薪约 ${moneyWk(top)} —— 你是队内高薪层，说话有分量，但还不是说一不二的那个人。`;
+  }else{
+    why=`周薪 ${moneyWk(pay)} / 这家俱乐部顶薪约 ${moneyWk(top)} —— 在薪资结构里你还排不到前面，更衣室的话语权自然有限。`;
+  }
+  $('#vo-why').textContent=`${why}${tenureTxt}（转会会清零）。`;
+  /* 三张要求卡 */
+  const box=$('#vo-reqs'); box.innerHTML='';
+  ['reinforce','tactics','facility'].forEach(kind=>{
+    const info=VOICE_REQ_INFO[kind], min=VOICE_REQ_MIN[kind];
+    const enough=v.total>=min;
+    const chance=demandChance(v.total,kind);
+    const done=tried.indexOf(kind)>=0;
+    const rec=(G.demandLog||[]).filter(r=>r.season===G.season&&r.kind===kind).pop();
+    const card=document.createElement('div');
+    card.className='vo-req'+(enough?'':' locked')+(done?' done':'');
+    /* 当前生效状态：补强点数 / 设施等级 / 本季倾斜 */
+    let stateTxt='';
+    if(kind==='reinforce'&&(G.clubBoost||0)>0) stateTxt=`当前班底补强 +${G.clubBoost} 点`;
+    if(kind==='facility'&&(G.facilityTier||0)>0) stateTxt=`当前设施 ${G.facilityTier} 级`;
+    if(kind==='tactics'&&G.tacticsTilt) stateTxt='本赛季已倾斜';
+    card.innerHTML=`<div class="vo-req-head">
+        <b>${info.name}</b><span class="vo-who">${info.who}</span>
+        <span class="vo-min ${enough?'ok':'no'}">门槛 ${min}</span>
+      </div>
+      <div class="vo-req-desc">${info.desc}</div>
+      <div class="vo-req-eff">${info.effect}</div>
+      ${stateTxt?`<div class="vo-req-state">${stateTxt}</div>`:''}
+      <div class="vo-req-foot">
+        <span class="vo-chance-pct">${enough?`成功率 ${(chance*100).toFixed(0)}%`:'分量不足'}</span>
+        <span class="vo-long">${info.long}</span>
+      </div>`;
+    const btn=document.createElement('button');
+    btn.className='vo-btn';
+    if(done){
+      btn.textContent=rec&&rec.granted?'已答应':'已拒绝';
+      btn.disabled=true; btn.classList.add(rec&&rec.granted?'yes':'no');
+    }else if(!enough){
+      btn.textContent=`需 ${min}`; btn.disabled=true;
+    }else if(left<=0){
+      btn.textContent='无机会'; btn.disabled=true;
+    }else{
+      btn.textContent='提出要求';
+      btn.onclick=()=>doDemand(kind);
+    }
+    card.appendChild(btn);
+    box.appendChild(card);
+  });
+  /* 本休赛期记录 */
+  const log=(G.demandLog||[]).filter(r=>r.season===G.season);
+  const lb=$('#vo-log');
+  lb.innerHTML=log.length
+    ?'<div class="vo-log-title">本休赛期交涉记录</div>'+log.map(r=>
+      `<div class="vo-log-row"><span>${r.name}</span>
+        <span class="vo-res ${r.granted?'yes':'no'}">${r.granted?'俱乐部答应':'被拒绝'} · 成功率 ${r.chance}%</span></div>`).join('')
+    :'';
+}
+/* 提出要求：先确认（这是有代价的决策），再掷骰 */
+function doDemand(kind){
+  const info=VOICE_REQ_INFO[kind];
+  const v=voiceScore(G);
+  const chance=demandChance(v.total,kind);
+  openConfirm(`向${info.who}提出「${info.name}」？`,()=>{
+    const res=makeDemand(G,kind);
+    if(!res.ok){
+      toast(res.reason==='noChance'?'本休赛期的要求机会用完了'
+        :res.reason==='tried'?'这个要求本休赛期已经提过了'
+        :res.reason==='lowVoice'?`话语权不足（需 ${res.min}）`:'要求无效');
+      return;
+    }
+    saveGame();
+    renderVoice(); renderOffseason(); renderContract();
+    const r=res.rec;
+    if(res.granted){
+      const gainTxt=kind==='tactics'?'本赛季进攻重心交给你'
+        :kind==='reinforce'?`班底补强 +${r.gain} 点（现 +${r.clubBoost}）`
+        :`设施升到 ${r.facilityTier} 级`;
+      openConfirm(`${info.who}答应了你的要求。`,()=>{},{
+        sub:gainTxt,
+        yes:'知道了', no:'关闭',
+        extra:`<div class="vo-result">${kind==='tactics'
+          ?'代价：球队整体进攻期望下降 4% —— 队友的跑位要为你的习惯让路，教练组之外也有微词。'
+          :kind==='reinforce'
+            ?'买来的阵容不会永久保值：每季自然流失 2 点，想维持就得持续提要求。'
+            :'训练与恢复基地升级，密集赛程里身体扛得更住。'}</div>`
+      });
+    }else{
+      openConfirm(`${info.who}没有答应。`,()=>{},{
+        sub:`成功率 ${r.chance}% · 声望 −${r.repLoss}`,
+        yes:'知道了', no:'关闭',
+        extra:`<div class="vo-result">这次交涉没有消耗你的要求机会，但「${info.name}」本休赛期不能再提 —— 换个要求，或者攒够分量再来。</div>`
+      });
+    }
+  },{
+    sub:`${info.effect}`,
+    yes:'提出', no:'再想想',
+    warn:`成功率 ${(chance*100).toFixed(0)}%。被拒不消耗机会，但掉 ${VOICE_REFUSE_REP} 点声望，且这个要求本休赛期作废。`,
+    extra:`<div class="vo-result">${kind==='tactics'
+      ?'注意：这是取舍不是白拿 —— 你多拿的球权是从队友嘴里抢的，球队整体期望会降 4%。'
+      :kind==='reinforce'
+        ?'注意：补强每季自然流失 2 点（人会老、会被卖），累计上限 10 点。'
+        :'注意：设施是长期资产，但转会时会留在旧东家。'}</div>`
+  });
 }
 
 function filterOffers(kinds){
@@ -2067,12 +2252,6 @@ function bindOffseason(){
   const rv=$('#os-review');
   if(rv) rv.onclick=()=>openPanel('ov-review');
   const c=$('#os-contract'); if(c) c.onclick=()=>{ renderContract(); openPanel('ov-contract'); };
-  const o=$('#os-offers');
-  if(o) o.onclick=()=>{
-    const list=filterOffers(['contract','upgrade','sell','renew','approach']);
-    if(!list.length){ toast('本赛季没有球队报价'); return; }
-    showOffers({kinds:['contract','upgrade','sell','renew','approach']});
-  };
   const r=$('#os-retire');
   if(r) r.onclick=()=>{
     openConfirm('确定要结束职业生涯吗？',()=>{ closePanel('ov-contract'); retireFlow(); },{
@@ -2083,6 +2262,9 @@ function bindOffseason(){
   /* 1204.2 主动示好 */
   const ap=$('#os-approach');
   if(ap) ap.onclick=()=>{ renderApproach(); openPanel('ov-approach'); };
+  /* 1204.4 话语权 */
+  const vo=$('#os-voice');
+  if(vo) vo.onclick=()=>{ renderVoice(); openPanel('ov-voice'); };
   const go=$('#btn-os-continue');
   if(go) go.onclick=()=>{ ensureContract(); playOffseasonCine(); };
 }
@@ -2109,15 +2291,30 @@ function ensureContract(){
 function renderContract(){
   const body=$('#contract-body'); if(!body) return;
   const band=BAND_LABEL[bandOf(G.clubTier,G.clubIdx)]||'中游';
+  /* 1204.4：周薪后面标出俱乐部顶薪 —— 玩家要能一眼看出
+     「我在这家队的薪资结构里排第几」，这正是话语权的来源。 */
+  const v=voiceScore(G);
   const rows=[
     ['俱乐部', `${myClubName(G)}（${tierName(G.clubTier)}）`],
     ['球队目标', band],
     ['承诺定位', ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:'—'],
     ['周薪', moneyWk(G.salary)+' / 周'],
+    ['队内顶薪', `约 ${moneyWk(v.top)} / 周`],
+    ['话语权', `${Math.round(v.total)} 分（连续留队 ${v.tenureSeasons} 季）`],
     ['合同剩余', `${Math.max(0,G.contractYears)} 年`],
     ['身价', moneyW(G.marketValue)]
   ];
   body.innerHTML=rows.map(([k,v])=>`<div class="ct-row"><span>${k}</span><b>${v}</b></div>`).join('');
+  /* 1204.3：购买报价方格移除后，待处理合同（母队续约 / 示好回应）
+     的入口收进这里 —— 合同面板本来就是「我和俱乐部的关系」的总览。 */
+  const pending=buyOffers();
+  if(pending.length){
+    const b=document.createElement('button');
+    b.className='btn small'; b.style.cssText='width:100%;margin-top:12px;background:var(--grass);color:#fff';
+    b.textContent=`查看 ${pending.length} 份待处理报价 ›`;
+    b.onclick=()=>showOffers({kinds:['renew','approach'],from:'ov-contract'});
+    body.appendChild(b);
+  }
 }
 
 /* 休赛期推进：几行字幕 + 一条转会新闻（有变动才出），然后回到比赛界面 */
@@ -2339,15 +2536,19 @@ async function playCupDrawCine(draws,done){
 }
 
 /* ---------- 转会 / 求购 / 出售 报价（1202.6：租借已移除） ---------- */
+/* 1204.3：被动报价（contract/upgrade/sell）已随购买报价模块移除，
+   只剩母队续约与主动示好的回应两类。 */
 const OFFER_INFO={
-  contract:{kicker:'转会邀请',             accept:'接受报价', stay:'留队'},
-  upgrade :{kicker:'高一级俱乐部求购',     accept:'转会加盟', stay:'拒绝 · 留队'},
-  sell    :{kicker:'球队挂牌出售',         accept:'同意转会', stay:'拒绝 · 留队'},
   renew   :{kicker:'合同到期 · 续约',      accept:'续约',     stay:'不续约'},
   approach:{kicker:'主动示好 · 对方回应',  accept:'接受邀请', stay:'拒绝 · 留队'}
 };
 function showOffers(opts){
   opts=opts||{};
+  /* 1204.3：从合同面板点开时记录来源 —— 报价层右上角变返回箭头，
+     关闭只收自己，合同面板留在下面（与 ov-impact 同一套机制）。 */
+  if(opts.from) panelFrom['offer-layer']=opts.from;
+  else delete panelFrom['offer-layer'];
+  syncPanelCloseBtn('offer-layer');
   const box=$('#offers-box'); box.innerHTML='';
   const src=(G.offers||[]).map((o,i)=>({o,i}))
     .filter(x=>!opts.kinds || opts.kinds.includes(offerKind(x.o)));
@@ -2391,9 +2592,14 @@ function showOffers(opts){
     stay.className='btn small'; stay.style.cssText='background:var(--bg);color:var(--ink)';
     stay.textContent=info.stay;
     stay.onclick=()=>{
-      G.offers=[]; G.contractYears=Math.max(G.contractYears,1);
+      /* 1204.3：只移除被拒绝的这份报价（旧版清空全部 —— 多份示好回应
+         并存时，拒绝一份会把其他家的一并扔掉）。续约被拒后合同至少保 1 年，
+         由 ensureContract 兜底，不会出现无合同球员。 */
+      const si=G.offers.indexOf(o); if(si>=0) G.offers.splice(si,1);
+      if(offerKind(o)==='renew') G.contractYears=Math.max(G.contractYears,1);
       G.lastTransferNews=null;   /* 1202.5：拒绝报价=没有变动，不产生新闻 */
-      $('#offer-layer').classList.remove('show');
+      d.remove();
+      if(!box.children.length) $('#offer-layer').classList.remove('show');
       toast('你拒绝了报价。这里的草皮，你还没踩够。');
       renderAll(); saveGame();
     };

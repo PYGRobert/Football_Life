@@ -432,62 +432,25 @@ ok('整季报告：9 月报 + 1 整季报告', sr.months===9&&sr.from===1&&sr.to
 ok('整季报告含全季 114 天训练 / 38 场', sr.days===114&&sr.apps===38&&sr.logDays===114, seasonRep);
 ok('整季报告带赛季号与成长明细', sr.season===1&&sr.growthLen>=0&&sr.xpTotal>0, seasonRep);
 
-/* ---- 9b. 报价定位（1202.7 重写）：卖方市场地位保底 + 跳高一级降一档 ----
-   旧口径「任何报价都不承诺核心」已废弃：你在冠军队证明过的地位就是全市场底价。 */
-const offerDown=run(`(function(){
-  /* 降一档映射本身（fringe 为已废弃的未知值，兜底到最低档） */
-  const map=['fringe','squad','starter','key'].map(r=>offerRoleDown(r));
-  /* 核心球员在同级 / 低级别联赛的报价：保底核心 */
+/* ---- 9b. 1204.3：被动报价市场整体移除（购买报价模块下线） ----
+   旧版此处锁「卖方市场地位保底/跳高降档」，那些函数（genOffers/marketRole/
+   offerRole 等）已随模块删除。现在锁：生成器不存在 + 结算不产生外部报价。 */
+const marketGone=run(`(function(){
+  const gone=['genOffers','genEliteBid','genChampionBid','genHeadlinerBids',
+    'genUpgradeOffer','genSellOffers','marketRole','offerRole','offerRoleDown','pickClubIdx','seasonFate']
+    .every(n=>{try{eval(n);return false;}catch(e){return true;}});
   newGame('回归','前锋','hometown','none','poacher','none',7070);
-  G.season=3; G.marketValue=5000; G.salary=200; G.roleId='key';
-  const sameOrLower=[];
-  for(let t=G.clubTier;t<=5;t++){
-    for(let i=0;i<20;i+=3){
-      if(t===G.clubTier && i===G.clubIdx) continue;
-      sameOrLower.push(marketRole(G,t,i));
-    }
-  }
-  /* 跳高一级：降一档到常规先发（不再无差别压到有用一员） */
-  const upTier=G.clubTier-1;
-  const upRoles=[];
-  if(upTier>=1) for(let i=0;i<20;i+=3) upRoles.push(marketRole(G,upTier,i));
-  /* 挂牌出售不保底：noFloor 必须等于纯能力评估（不受当前定位影响） */
-  const sellSame=[];
-  for(let t=G.clubTier;t<=5;t++){
-    sellSame.push(marketRole(G,t,0,{noFloor:true})===offerRole(G,t,0));
-  }
-  /* 低 CA 的有用一员被挂牌：报价不会因「核心保底」虚高（CA 压低后评估必为 squad） */
-  G.roleId='squad';
-  Object.keys(G.attr).forEach(k=>{G.attr[k]=4;});
-  const weakSell=marketRole(G,G.clubTier,0,{noFloor:true});
-  G.roleId='key';
-  /* 真实报价生成路径 */
-  const used=new Set();
-  genOffers(G,used,'hot');
-  const contractRoles=G.offers.map(o=>o.role);
-  genUpgradeOffer(G,new Set());
-  const upRole=G.offers[0].role;
-  /* 低能力球员不会被保底抬高：squad 身份去更高级别仍是 squad */
-  G.roleId='squad';
-  const weakUp=marketRole(G,Math.max(1,G.clubTier-1),0);
-  return JSON.stringify({map, tier:G.clubTier,
-    sameAllKey:sameOrLower.every(r=>r==='key'), n:sameOrLower.length,
-    upAllStarter:upRoles.every(r=>r==='starter'), upN:upRoles.length,
-    sellNoFloor:sellSame.every(Boolean), weakSell,
-    contractHasStarter:contractRoles.indexOf('常规先发')>=0,
-    upRole, weakUp});
+  G.season=3; G.marketValue=5000; G.salary=200; G.roleId='key'; G.contractYears=3;
+  G.league.teams.forEach((t,i)=>{t.pts=i===G.clubIdx?114:0; t.gf=80; t.ga=10; t.pl=38;});
+  G.seasonStats.apps=32; G.seasonStats.ratings=new Array(32).fill(7.6);
+  G.seasonStats.goals=30; G.seasonStats.assists=12; G.seasonStats.impact=50;
+  advanceSeason();
+  return JSON.stringify({gone, ext:G.offers.filter(o=>o.kind!=='renew').length,
+    total:G.offers.length});
 })()`);
-const od=JSON.parse(offerDown);
-/* 1202.7：squad→squad / starter→squad / key→starter（只用于跳高一级的沉淀降档） */
-ok('offerRoleDown 映射 fringe/squad/starter/key → squad/squad/squad/starter',
-  od.map.join(',')==='squad,squad,squad,starter', offerDown);
-ok('核心球员同级/低级别报价保底核心', od.sameAllKey===true&&od.n>0, offerDown);
-ok('核心球员跳高一级降一档为常规先发（不压到有用一员）',
-  od.upAllStarter===true&&od.upN>0, offerDown);
-ok('挂牌出售不保底（noFloor = 纯能力评估）',
-  od.sellNoFloor===true&&od.weakSell==='squad', offerDown);
-ok('有用一员球员跳高一级不被保底抬高', od.weakUp==='squad', offerDown);
-ok('genOffers 同级报价给出常规先发以上', od.contractHasStarter===true, offerDown);
+const mg=JSON.parse(marketGone);
+ok('被动报价生成器与命运事件函数全部移除', mg.gone===true, marketGone);
+ok('S 级夺冠赛季结算也不产生外部报价（合同未到期）', mg.ext===0&&mg.total===0, marketGone);
 
 /* ---- 9c. 球队名一致性：升降级后 myClubName == 积分榜我队名 ---- */
 const clubSync=run(`(function(){
@@ -533,31 +496,33 @@ const mf=run(`JSON.stringify([
 ok('marketForm：hot/cold/cold/warm/warm',
   JSON.parse(mf).join(',')==='hot,cold,cold,warm,warm', mf);
 
-/* ---- 10b. 报价方向：hot 无低级别，cold 无高级别，薪资分化 ---- */
-const offerDir=run(`(function(){
+/* ---- 10b. 1204.3：合同到期 → 只有母队续约，不再有外部市场 ----
+   1204.4：周薪上限改随俱乐部财力（clubTopPay），英甲顶薪仅 32~60 千欧。
+   旧版预设 salary=100 已超出该级财力，advanceSeason 里的 updateValue
+   会把它压到顶薪 —— 于是「续约涨薪 > 100」的前提不再成立。
+   改为：先让引擎按新财力定薪，再以**那个值**为基准断言续约涨薪。
+   这既保住「续约必涨薪」的语义，也顺带锁住「薪水不超俱乐部财力」。 */
+const renewOnly=run(`(function(){
   newGame('回归','前锋','hometown','none','poacher','none',9090);
-  /* 低薪高身价：让薪资公式（而非 max(salary+3) 保底）主导，待遇差异才可见 */
-  G.clubTier=3; G.clubIdx=8; G.marketValue=2000; G.salary=10;
-  genOffers(G,new Set(),'hot');
-  const hot=G.offers.map(o=>({tier:o.tier,salary:o.salary,band:o.band}));
-  genOffers(G,new Set(),'cold');
-  const cold=G.offers.map(o=>({tier:o.tier,salary:o.salary}));
-  genOffers(G,new Set(),'warm');
-  const warm=G.offers.map(o=>({tier:o.tier,salary:o.salary}));
-  const avg=a=>a.reduce((s,x)=>s+x.salary,0)/a.length;
-  return JSON.stringify({
-    hotN:hot.length, coldN:cold.length, warmN:warm.length,
-    hotNoLower:hot.every(o=>o.tier<=3),
-    hotHasUpper:hot.some(o=>o.tier<3),
-    coldNoHigher:cold.every(o=>o.tier>=3),
-    coldHasLower:cold.some(o=>o.tier>3),
-    hotPay:avg(hot), coldPay:avg(cold), warmPay:avg(warm)
-  });
+  G.clubTier=3; G.clubIdx=8; G.marketValue=2000; G.salary=100; G.roleId='key';
+  G.contractYears=1;   /* 结算后到期 */
+  G.league=createLeague(3,8,null,calcCA(G));
+  G.seasonStats.apps=30; G.seasonStats.ratings=new Array(30).fill(7.2);
+  G.seasonStats.goals=24; G.seasonStats.assists=10; G.seasonStats.impact=45;
+  advanceSeason();
+  const renew=G.offers.filter(o=>o.kind==='renew');
+  const cap=clubTopPay(G);
+  return JSON.stringify({total:G.offers.length, renewN:renew.length,
+    role:renew[0]&&renew[0].role, salaryUp:renew[0]&&renew[0].salary>G.salary,
+    withinCap:G.salary<=cap+1e-9, cap:cap, salary:G.salary,
+    club:renew[0]&&renew[0].club===myClubName(G)});
 })()`);
-const od2=JSON.parse(offerDir);
-ok('hot 报价 10 家全部同级或更高', od2.hotN===10&&od2.hotNoLower&&od2.hotHasUpper, offerDir);
-ok('cold 报价 10 家全部同级或更低', od2.coldN===10&&od2.coldNoHigher&&od2.coldHasLower, offerDir);
-ok('hot 待遇 > warm > cold', od2.hotPay>od2.warmPay&&od2.warmPay>od2.coldPay, offerDir);
+const ro=JSON.parse(renewOnly);
+ok('到期结算只有 1 份母队续约（无外部报价）', ro.total===1&&ro.renewN===1, renewOnly);
+ok('续约保留现定位且涨薪、俱乐部为母队',
+  ro.role==='核心球员'&&ro.salaryUp===true&&ro.club===true, renewOnly);
+ok('1204.4 周薪不超俱乐部财力上限（小球队给不起高薪）',
+  ro.withinCap===true, `英甲顶薪 ${ro.cap} / 实际 ${ro.salary}`);
 
 /* ---- 10c. 转会 vs 留队（1202.7 重写）：承诺即起点 / 留队保留身份 ----
    谈判层（coachOptions / cycleRatings / coachRoleStale）已整体移除。 */
@@ -566,7 +531,7 @@ const freshKey=run(`(function(){
   G.season=3; G.roleId='key'; G.perfAvg=7.2;
   G.lowStreakLog=[7.0,7.1,7.2]; G.roleChangeCd=2;
   /* ① 同级转会：报价承诺常规先发 → 起始定位就是常规先发 */
-  G.offers=[{kind:'contract',club:'测试城',tier:G.clubTier,clubIdx:(G.clubIdx+1)%20,
+  G.offers=[{kind:'approach',club:'测试城',tier:G.clubTier,clubIdx:(G.clubIdx+1)%20,
     band:'safe',role:ROLE_PLAN.starter.name,salary:60,years:3}];
   acceptOffer(0);
   const moved={role:G.roleId,perfAvg:G.perfAvg,logLen:G.lowStreakLog.length,
@@ -667,24 +632,7 @@ ok('天才少年 17 岁第 5 级常规先发', og.genius.age===17&&og.genius.tie
 ok('豪门弃子 20 岁第 3 级常规先发', og.youth.age===20&&og.youth.tier===3&&og.youth.role==='starter'&&og.youth.name==='豪门弃子', origins);
 ok('临门一脚 24 岁英冠中游常规先发', og.hometown.age===24&&og.hometown.tier===2&&og.hometown.role==='starter'&&og.hometown.name==='临门一脚'&&og.hometown.idx>=6&&og.hometown.idx<=13, origins);
 
-/* ---- 11c. S 级越级求购：tier-2 保级队 + 有用一员 ---- */
-const eliteBid=run(`(function(){
-  newGame('回归','前锋','hometown','none','poacher','taker',11003);
-  G.clubTier=4; G.clubIdx=8; G.marketValue=800; G.salary=40;
-  const used=new Set();
-  genEliteBid(G,used);
-  const o=G.offers[0];
-  /* 英超/英冠（tier<=2）无处可越 → 不产生报价 */
-  G.clubTier=2; G.offers=[];
-  genEliteBid(G,new Set());
-  const noneAtTop=G.offers.length===0;
-  return JSON.stringify({has:!!o, tier:o&&o.tier, band:o&&o.band,
-    role:o&&o.role, kind:o&&o.kind, noneAtTop});
-})()`);
-const eb=JSON.parse(eliteBid);
-ok('S 级越级求购去 tier-2 保级队', eb.has&&eb.tier===2&&eb.band==='releg', eliteBid);
-ok('越级求购定位有用一员', eb.role==='有用一员', eliteBid);
-ok('英冠/英超不产生越级求购', eb.noneAtTop===true, eliteBid);
+/* ---- 11c. （1204.3 移除：S 级越级求购随被动市场下线，见 9b 移除锁） ---- */
 
 /* ---- 11d. 旧档迁移：fringe→squad / 租借清理 / spTask none→taker ---- */
 const mig1206=run(`(function(){
@@ -702,24 +650,36 @@ const m6=JSON.parse(mig1206);
 ok('旧档 fringe 并入 squad', m6.role==='squad', mig1206);
 ok('旧档 spTask none 转 taker', m6.sp==='taker', mig1206);
 ok('旧档租借身份/母队清除', m6.loanGone&&m6.parentGone, mig1206);
-ok('旧档 loan/return 报价过滤', m6.offers==='contract', mig1206);
+ok('旧档 loan/return/contract 报价全部过滤（1204.3 只留 renew/approach）', m6.offers==='', mig1206);
+const mig12043=run(`(function(){
+  const base={attrVersion:5,position:'前锋',clubTier:3,clubIdx:5,
+    attr:{finishing:10,pace:10,stamina:10},xp:{},season:2,age:22,seed:7};
+  const S=migrateSave(Object.assign({},base,{offers:[
+    {kind:'contract',club:'A',tier:3,clubIdx:1},{kind:'upgrade',club:'B',tier:2,clubIdx:3},
+    {kind:'sell',club:'C',tier:4,clubIdx:9},{kind:'renew',club:'D',tier:3,clubIdx:5,renew:true},
+    {kind:'approach',club:'E',tier:1,clubIdx:2,interest:75}]}));
+  return JSON.stringify(S.offers.map(o=>o.kind));
+})()`);
+ok('旧档只保留 renew/approach 报价', mig12043==='["renew","approach"]', mig12043);
 ok('租借中旧档转永久球员保合同', m6.years>=1, mig1206);
 
-/* ---- 11e. 报价生成器无租借/归队 kind ---- */
+/* ---- 11e. 1204.3：现存报价通道只有 renew/approach ---- */
 const noLoanKind=run(`(function(){
   newGame('回归','前锋','hometown','none','poacher','taker',11004);
   G.clubTier=3; G.clubIdx=8; G.marketValue=1000; G.salary=30;
   const kinds=new Set();
-  ['hot','cold','warm'].forEach(f=>{ genOffers(G,new Set(),f); G.offers.forEach(o=>kinds.add(o.kind)); });
-  genSellOffers(G,new Set()); G.offers.forEach(o=>kinds.add(o.kind));
-  genUpgradeOffer(G,new Set()); G.offers.forEach(o=>kinds.add(o.kind));
-  genChampionBid(G,{apps:30,avgRating:7.5,impact:30,position:'前锋'},new Set()); G.offers.forEach(o=>kinds.add(o.kind));
-  genEliteBid(G,new Set()); G.offers.forEach(o=>kinds.add(o.kind));
+  const r=approachClub(G,1,2);
+  G.offers.forEach(o=>kinds.add(o.kind));
+  G.offers.push({kind:'renew',club:myClubName(G),tier:3,clubIdx:8,renew:true});
+  G.offers.forEach(o=>kinds.add(o.kind));
   return JSON.stringify({kinds:[...kinds].sort().join(','),
-    noLoan:!kinds.has('loan'), noReturn:!kinds.has('return')});
+    noLoan:!kinds.has('loan'), noReturn:!kinds.has('return'),
+    noPassive:!kinds.has('contract')&&!kinds.has('upgrade')&&!kinds.has('sell'),
+    approachOk:r.ok===true});
 })()`);
 const nlk=JSON.parse(noLoanKind);
-ok('所有报价生成器无 loan/return', nlk.noLoan&&nlk.noReturn, noLoanKind);
+ok('报价通道无 loan/return/被动 kinds', nlk.noLoan&&nlk.noReturn&&nlk.noPassive, noLoanKind);
+ok('示好通道正常产生报价', nlk.approachOk===true, noLoanKind);
 
 /* ============================================================
    12. 1202.7 需求批
@@ -753,81 +713,29 @@ ok('A 级赛季口径 0.64~0.82（满贡献 6.7 分 = 0.70）',
 ok('S 级赛季口径 ≥0.82', gg.sScore===1&&gg.sIsS===true&&gg.sIsA===false, gradeGate);
 ok('B 级以下不触发荣誉市场', gg.bNeither===true&&gg.zero===0, gradeGate);
 
-/* ---- 12b. 荣誉加成：英超夺冠 + A 级 → 同级争冠队按核心地位求购 ---- */
-const honorBid=run(`(function(){
+/* ---- 12b~12d. （1204.3 移除：荣誉求购/宁为鸡头/10 家上限随被动市场下线）
+   替代锁：示好报价与母队续约可并存，接受一份不影响另一份的生成路径。 ---- */
+const coexist=run(`(function(){
   newGame('回归','前锋','hometown','none','poacher','taker',12001);
   G.clubTier=1; G.clubIdx=0; G.season=3; G.roleId='key';
   G.league=createLeague(1,0,null,calcCA(G));
   G.clubName=G.league.teams[0].name;
-  G.marketValue=4000; G.salary=180; G.contractYears=3;
-  /* 我队夺冠 */
-  G.league.teams.forEach((t,i)=>{t.pts=i===0?100:40; t.gf=i===0?80:30; t.ga=i===0?20:45; t.pl=38;});
-  /* A 级数据：impact 满额 50（1203 校准）+ 场均 6.8 */
-  G.seasonStats.apps=30; G.seasonStats.ratings=new Array(30).fill(6.8);
-  G.seasonStats.goals=18; G.seasonStats.assists=8; G.seasonStats.impact=50;
-  const res=advanceSeason();
-  const champ=res.summary.standing===1;
-  const ext=G.offers.filter(o=>o.kind!=='renew');
-  const titleBid=ext.find(o=>o.tier===1&&o.band==='title');
-  const keyName=ROLE_PLAN.key.name;
-  return JSON.stringify({champ, n:ext.length,
-    hasTitle:!!titleBid, titleRole:titleBid&&titleBid.role,
-    allAtLeastStarter:ext.every(o=>o.role!==ROLE_PLAN.squad.name),
-    anyKey:ext.some(o=>o.role===keyName),
-    noLowerTier:ext.every(o=>o.tier<=2)});
-})()`);
-const hb=JSON.parse(honorBid);
-ok('英超夺冠 + A 级触发同级争冠队求购', hb.champ&&hb.hasTitle===true, honorBid);
-ok('冠军成员求购定位保底核心（不再是有用一员）', hb.titleRole==='核心球员', honorBid);
-ok('A 级夺冠报价整体不含「有用一员」', hb.allAtLeastStarter===true&&hb.anyKey===true, honorBid);
-
-/* ---- 12c. 宁为鸡头：低一档平台给核心 + 溢价，仅争冠/中上游触发 ---- */
-const headliner=run(`(function(){
-  newGame('回归','前锋','hometown','none','poacher','taker',12002);
-  G.clubTier=1; G.clubIdx=0; G.roleId='starter';
-  G.league=createLeague(1,0,null,calcCA(G));
-  G.marketValue=3000; G.salary=100;
-  const before=G.offers.length;
-  genHeadlinerBids(G,new Set());
-  const bids=G.offers.slice(0,G.offers.length-before);
-  const info=bids.map(o=>({tier:o.tier,band:o.band,role:o.role,salary:o.salary}));
-  /* 中下游球员没有鸡头报价（平台已经不高，不存在「降平台换地位」） */
-  G.offers=[]; G.clubIdx=15;
-  G.league=createLeague(1,15,null,calcCA(G));
-  genHeadlinerBids(G,new Set());
-  const noneForLow=G.offers.length===0;
-  return JSON.stringify({n:bids.length, info, noneForLow,
-    myBand:bandOf(1,0)});
-})()`);
-const hl=JSON.parse(headliner);
-ok('争冠队球员收到最多 2 家鸡头报价', hl.n>=1&&hl.n<=2, headliner);
-ok('鸡头报价全部承诺核心球员 + 薪水高于现薪',
-  hl.info.every(o=>o.role==='核心球员'&&o.salary>100), headliner);
-ok('鸡头报价来自同级中下游或低一级联赛',
-  hl.info.every(o=>o.tier===2||(o.tier===1&&(o.band==='safe'||o.band==='releg'))), headliner);
-ok('中下游/保级队球员不产生鸡头报价', hl.noneForLow===true, headliner);
-
-/* ---- 12d. 外部报价上限 10，续约不占额度 ---- */
-const offerCap=run(`(function(){
-  newGame('回归','前锋','hometown','none','poacher','taker',12003);
-  G.clubTier=1; G.clubIdx=0; G.season=3; G.roleId='key';
-  G.league=createLeague(1,0,null,calcCA(G));
-  G.clubName=G.league.teams[0].name;
-  G.marketValue=4000; G.salary=180; G.contractYears=1;   /* 结算后到期 → 走完整市场 */
-  G.league.teams.forEach((t,i)=>{t.pts=i===0?100:40; t.gf=i===0?80:30; t.ga=i===0?20:45; t.pl=38;});
+  G.marketValue=4000; G.salary=180; G.contractYears=1;
   G.seasonStats.apps=32; G.seasonStats.ratings=new Array(32).fill(7.6);
-  G.seasonStats.goals=26; G.seasonStats.assists=10; G.seasonStats.impact=30;
-  advanceSeason();
-  const ext=G.offers.filter(o=>o.kind!=='renew');
-  const renew=G.offers.filter(o=>o.kind==='renew');
-  const clubs=new Set(G.offers.map(o=>o.tier+':'+o.clubIdx));
-  return JSON.stringify({ext:ext.length, renew:renew.length,
-    renewRole:renew[0]&&renew[0].role, uniq:clubs.size, total:G.offers.length});
+  G.seasonStats.goals=26; G.seasonStats.assists=10; G.seasonStats.impact=50;
+  advanceSeason();   /* 到期 → 母队续约 */
+  const renewN=G.offers.filter(o=>o.kind==='renew').length;
+  /* 再主动示好一家英超争冠队（5★ 画像兴趣足够） */
+  ATTRS_BY_POS['前锋'].forEach(k=>{G.attr[k]=19;});
+  const r=approachClub(G,1,1);
+  const apN=G.offers.filter(o=>o.kind==='approach').length;
+  return JSON.stringify({renewN, apN, ok:r.ok, interest:r.interest,
+    total:G.offers.length, firstKind:G.offers[0].kind});
 })()`);
-const oc=JSON.parse(offerCap);
-ok('外部报价裁剪到 10 家上限', oc.ext===10, offerCap);
-ok('续约报价不占市场额度且保留现定位', oc.renew===1&&oc.renewRole==='核心球员', offerCap);
-ok('同一休赛期每家俱乐部只出价一次', oc.uniq===oc.total, offerCap);
+const cx=JSON.parse(coexist);
+ok('母队续约与示好报价并存（续约不被示好冲掉）',
+  cx.renewN===1&&cx.ok===true&&cx.apN===1&&cx.total===2, coexist);
+ok('示好报价插到最前（主动出击优先处理）', cx.firstKind==='approach', coexist);
 
 /* ---- 12e. 谈话事件取出即清 + 旧档谈判字段迁移 ---- */
 const talkMig=run(`(function(){
