@@ -305,7 +305,9 @@ ok('生涯高光（S 级赛季数 + 单季最多进球）',
   rtSeasons.includes('6 个')&&rtSeasons.includes('31 球'));
 ok('退役结语保留', els['rt-epilogue']&&els['rt-epilogue'].textContent.includes('老球迷'));
 ok('retireFlow 改走 showRetire（不再纯文字）',
-  /function retireFlow\(\)\{[\s\S]{0,200}showRetire\(/.test(ui));
+  /* 1204.6：retireFlow 在 showRetire 前加了成就检查（一人一城/传奇退役），
+     200 字符窗口放宽到 500，语义不变：退役必须走独立报告层 */
+  /function retireFlow\(\)\{[\s\S]{0,500}showRetire\(/.test(ui));
 ok('退役层 CSS 齐全', css.includes('.rt-head')&&css.includes('.rt-grade')
   &&css.includes('.rt-stat')&&css.includes('.rt-trophy-wall'));
 ok('评级砸章动画复用 gradeSlam', css.includes('.rt-grade.slammed'));

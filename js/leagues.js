@@ -326,14 +326,22 @@ function leagueGroupPlan(tierId, overrideRanks){
   return out;
 }
 
-/* clubBoost（1204.4，可选）= 话语权「要求补强」累计的班底 CA 点数（0~10）。
+/* clubBoost（1204.4，可选）= 话语权「要求补强」累计的班底 CA 点数（0~24）。
    只作用于**玩家所在队**的球队份额（baseAtk/baseDef）——
    你要求俱乐部买人，买的是你自己这支队的中轴线，不是整个联赛。
-   幅度：每点 +0.4% 进攻 / −0.4% 失球倾向，满额 10 点 ≈ +4%。
-   护栏：① 上限 10 点；② 每季自然流失 2 点（人会老、会被卖）；
-   ③ 不动 W_TEAM/W_PLAYER 权重，混合模型总量纲不漂移。
+   1204.6 校准（用户反馈「引援 2-4 太少」）：
+   旧版每点 +0.4%、单次 +2~4 点 ≈ +1% 进攻，而集团台阶
+   （保级 0.84 → 中下游 0.98）相差 17%，一次引援杯水车薪。
+   新版对标真实转会窗：升超球队买人，买的是「下一级别冠军队
+   到本级别保级队」水平的球员 —— 跨级差 ≈ T(tier)/T(tier+1) ≈ +9%，
+   一次成功引援应能把班底从保级档抬进中下游。
+   幅度：每点 +1% 进攻 / −1% 失球倾向，单次 +4~8 点（+4%~8%），
+   满额 24 点 ≈ +24%（保级队 → 欧战区的班底，约 3~4 个窗口的持续投入）。
+   护栏：① 上限 24 点；② 每季自然流失 3 点（人会老、会被卖）；
+   ③ 不动 W_TEAM/W_PLAYER 权重，混合模型总量纲不漂移；
+   ④ 球员份额 plAtk/plDef 完全不动 —— 买人买的不是你自己。
    预览路径（示好列表 / 杯赛对手池）不传此参 → 0，既有基线完全不变。 */
-const REINFORCE_ATK_PER_PT = 0.004;
+const REINFORCE_ATK_PER_PT = 0.01;
 function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted, playerName, playerCrestKey, clubBoost){
   const t = LEAGUE_TIERS.find(x => x.id === +tierId);
   if (!t) return [];
@@ -373,7 +381,7 @@ function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted, pl
     /* 1204.4 话语权补强：只抬玩家队的**球队基本盘**（其余 10 人的质量），
        球员份额 plAtk/plDef 完全不动 —— 「买人」买的不是你自己。 */
     if(isMyClub && clubBoost>0){
-      const rb = Math.min(10, Math.max(0, clubBoost)) * REINFORCE_ATK_PER_PT;
+      const rb = Math.min(24, Math.max(0, clubBoost)) * REINFORCE_ATK_PER_PT;
       teamAtk *= (1 + rb);
       teamDef /= (1 + rb);
       atk = teamAtk; def = teamDef;

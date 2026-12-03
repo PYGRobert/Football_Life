@@ -1630,6 +1630,9 @@ body{
 .rp-foot{padding:10px 18px 2px}
 .rp-foot .btn{width:100%}
 .rp-foot .btn[style*="visibility: hidden"]{visibility:hidden}
+/* 1204.6：退役报告双按钮 —— 回看生涯（墨）+ 再踢一辈子（主色）并排 */
+.retire-card .rp-foot{display:flex;gap:10px}
+.retire-card .rp-foot .btn{flex:1;width:auto;margin:0}
 
 /* ---- 现状面板：横向标签块 ---- */
 .st-block{display:flex;justify-content:space-between;align-items:center;

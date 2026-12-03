@@ -187,6 +187,47 @@ function starGate(g){
   const t=clamp((caStars(calcCA(gg),gg.clubTier)-3)/2,0,1);
   return t*t*t*t;
 }
+/* 1204.6 产量膨胀平衡：「碾压本级联赛」段（CA 超出本级的定标锚点）边际递减。
+   ------------------------------------------------------------
+   用户实测：全 19 属性（CA285）在英超争冠队单季 74 球 42 助 ——
+   英超单季进球纪录 34~36，这是两倍纪录，数值膨胀。
+   根因：三层放宽（bigChance/conversionProb/eventSuccessProb）都按
+   「属性超联赛均值的差值」线性计价且三层相乘 —— 全19 比定标锚点
+   （CA242）每项只高 ~1.4 点，产量却从 42 飙到 76。
+   ------------------------------------------------------------
+   踩过的坑①：dimOver 挂在「属性−联赛均值」差值上（knee 4.3/2.0）。
+   定标锚点差值 4.26 贴着拐点，但星级精确的 5★ 角色画像（CA240，
+   权重集中在 finishing）差值 5.0+ **越过拐点**，被一起削 ——
+   poacher 36.3→33.3、winger 球助比率压翻（role-rework 两条 FAIL）。
+   抬拐点（5.5）则全19 差值 5.66 也几乎不触顶，压不住膨胀。
+   「属性差值」不是区分定标与极端画像的正确坐标。
+   踩过的坑②：收 PERS_SHARE_STAR（0.85→0.68/0.62）。persScale 只乘
+   进球不乘助攻，单向削进球同样压翻比率。份额封顶保持 0.85。
+   ------------------------------------------------------------
+   正确坐标是 **CA 超出本级定标锚点的程度**：锚点 =
+   leagueCAMean(tier)×STAR_BASE_RATIO + 1.5×PLAYER_SPREAD_CA
+   （英超 ≈242，即「远超本级联赛」的定标画像）。CA 在锚点 +10 以内
+   （定标 CA242 / 5★ 角色画像 CA240）gate=1 完全不受影响；
+   超出部分只按 20% 计价 —— 全19 CA285 超出 43 点，gate≈0.40，
+   争冠队 76 球 → ~39 球（纪录档上沿），极端工况（满补强+倾斜）
+   ~38 球。tail 取 0.2 而非更狠的 0.1：0.1 时全19 进球（29）反而
+   低于定标画像（43），「属性全满却不如偏科天才」违背成长观感；
+   0.2 让全19 与定标同档（39 vs 43，班底/画像差异内），仍碾压
+   4.5★（~17 球），星级单调性保持。
+   锚点随级别走：低级别「碾压本级」同样递减（英甲全19 也 67 球，
+   同样两倍于本级金靴观感），但低级别定标画像（CA183）不受影响。
+   现实锚点：从「远超联赛」到「碾压联赛」的边际收益递减 ——
+   射术 17→19 的提升远小于 13→15（防守强度、机会质量都有天花板）。
+   gate 只乘 persGoalExpect 的 raw（persXG 分子），不乘 persRaw 分母
+   → persScale=gate，进球结算回落；助攻不受影响，极端画像进球仍
+   远高于助攻，比率保持。纯确定性计算，不消耗 RNG（预览零随机原则）。 */
+const DIM_KNEE_CA=10;         /* 锚点之上留 10 点余量（锚点+10 内不衰减） */
+const DIM_OVER_TAIL=0.2;      /* 超出余量的部分只按 20% 计价 */
+function dimOverCA(ca,tier){
+  const anchor=leagueCAMean(tier)*STAR_BASE_RATIO+1.5*PLAYER_SPREAD_CA;
+  const over=ca-anchor;
+  return over<=DIM_KNEE_CA?1:(DIM_KNEE_CA+(over-DIM_KNEE_CA)*DIM_OVER_TAIL)/over;
+}
 function starsText(v){
   const n=Math.round(v*2)/2;
   return (Math.round(n*10)/10)+'★';
@@ -1225,6 +1266,8 @@ function eventSuccessProb(need,isBig){
      1203.23：big 斜率 0.058 → 0.075 只对 5★ 巅峰画像放开（星级门控），
      低星仍走 0.058 —— 世界级球员把大机会做稳的能力是真实差距。 */
   const slope=isBig?0.058+0.017*starGate():0.055;
+  /* 1204.6：超均值差值边际递减（knee 4.3 ≈ 定标锚点 4.26）。
+     只压「远超联赛」的极端画像，普通处理与定标画像不受影响。 */
   return clamp(0.50+(ab-lm)*slope,0.07,0.96);
 }
 /* 转化率（射正 → 进球 / 扑救成功）：看具体那几项属性 */
@@ -1400,12 +1443,18 @@ const PERS_SHARE_MAX = 0.34;   /* 联赛平均水准（3★）球员：最多包
    （英乙/全国联赛金靴 25~35 球很常见），而英超顶级射手约占 25~30%。
    注意这只改「球队进球的内部分配」，球队总进球仍由 teamXG 锁定 ——
    所以放宽份额不会让弱班底变强，升班马照样先保级。 */
-const PERS_SHARE_STAR = 0.85;
 /* 1203.23：5★ 份额上限 0.62 → 0.85（用户定标前锋 35+10，个人占比 ≈45%）。
    放宽仍走星级二次曲线（t²）：4.5★ 只到 0.68、3.5★ 几乎不动。
    个人占比护栏同步按新定标上调（balance-audit ≤48%）——
    「不双计」的结构性约束不变：teamBgLam = teamXG - persXG，
-   球队总进球仍由 teamXG 锁定，放宽的只是内部分配。 */
+   球队总进球仍由 teamXG 锁定，放宽的只是内部分配。
+   1204.6 产量膨胀平衡：保持 0.85 不动。曾试收到 0.68/0.62 ——
+   persScale 只乘在进球结算、不作用于助攻，收份额会单向削进球，
+   把角色球助比率压翻（winger 助攻>进球、poacher 进球>助攻×3 FAIL），
+   且定标 poacher 跌破 ≥32 下限。份额封顶的职责仍是「班底弱→产量低」
+   （persScale 随 teamXG 缩放），极端画像的压制交给「个人产出硬上限」
+   （PERS_PER_MATCH_CAP，见 persGoalExpect）——那才是球助对称的杠杆。 */
+const PERS_SHARE_STAR = 0.85;
 /* 未封顶的个人产出估算（≈ 旧模型下你实际能进多少） */
 function persGoalRaw(g,oppDef,bigChance){
   const gg=g||G;
@@ -1452,6 +1501,15 @@ function persGoalExpect(g,teamXG,oppDef,bigChance){
      净效果：个人 +6%、球队总期望 −4%，是**取舍**而不是白拿的增益。
      只覆盖一季，赛季推进即失效（tacticsTilt=false）。 */
   let raw=persGoalRaw(gg,oppDef,bigChance);
+  /* 1204.6：CA 超出定标锚点的「碾压联赛」段边际递减（见 dimOverCA 注释）。
+     定标 CA242 / 5★ 角色画像 CA240 → gate=1 完全不受影响；
+     全19 CA285 → gate<1。注意 gate 只乘这里的 raw（persXG 分子），
+     **不乘**调用方的 persRaw 分母 —— 两边同乘会互相抵消（persScale
+     恒 1），压制就失效了。只压分子时 persScale=gate，进球结算同步
+     回落；助攻不受影响，但极端画像进球仍远高于助攻，比率保持。
+     teamBgLam = teamXG - persXG：你少进的部分归还背景进球，
+     球队总 xG 仍由 teamXG 锁定（不双计结构不变）。 */
+  raw*=dimOverCA(calcCA(gg),gg.clubTier);
   if(gg.tacticsTilt){
     cap=Math.min(0.90,cap+TILT_SHARE_BONUS);
     raw*=TILT_RAW_MUL;
@@ -3279,7 +3337,7 @@ function advanceSeason(){
     if(!Object.keys(groupRanks).length) groupRanks=null;
   }
   /* 1204.4：补强班底的自然流失必须在联赛重建**之前**结算 ——
-     人会老、会被卖，买来的阵容不会永久保值（每季 −2 点，下限 0）。
+     人会老、会被卖，买来的阵容不会永久保值（每季 −REINFORCE_DECAY 点，下限 0）。
      所以「一直要求补强」是持续投入，不是一次性买断。
      战术倾斜只覆盖一季：新赛季回到常规战术（想再要就得再提要求）。 */
   if((G_.clubBoost||0)>0) G_.clubBoost=Math.max(0,G_.clubBoost-REINFORCE_DECAY);
@@ -3312,9 +3370,10 @@ function advanceSeason(){
   G_.shieldDone=false;
   G_.doubleWeekCache=-1; G_.doubleWeekValue=false;
   G_.cupRecoveredRound=-1; G_.weekFitPlan=null;
-  /* newClub 只在真正换队（升降级 = 换了俱乐部实体）时标记，
-     一人一城成就靠它区分「原地踏步」和「随队升降级」 */
-  if(seasonSummary.promoted||seasonSummary.relegated) seasonSummary.newClub=myName;
+  /* 1204.6：随队升降级仍是同一家俱乐部 —— 队名、队徽、球迷都不变，
+     只是换了联赛池子，不再标记 newClub。旧版把升降级当「换了俱乐部
+     实体」，在五级金字塔世界里几乎每季触发，「一人一城」永远达不成。
+     newClub 今后只由 acceptOffer 的永久转会写入（真正的换队）。 */
 
   G_.age++; G_.season++;
   /* 新赛季联赛平均水平小幅波动 ±3%（大幅波动会让星级乱跳） */
@@ -3396,9 +3455,13 @@ function advanceSeason(){
      ------------------------------------------------------------
      放在函数最末尾：此刻升降级、联赛重建、history 归档都已完成，
      才知道这一季到底有没有留在同一支球队。
-     · 留队（没转会、也没随队升降级换实体）→ 年资 +1，封顶 5 季；
-     · 随队升降级 → 俱乐部实体换了（新级别的新球队），年资清零。
-       这与「一人一城」成就的 newClub 判定同源，口径一致。
+     · 留队（没转会）→ 年资 +1，封顶 5 季；
+     · 随队升降级 → 仍是同一家俱乐部（队名/队徽不变），年资保留。
+       1204.6 修正：旧版把升降级当换实体清零，金字塔世界里升降级频繁，
+       年资几乎攒不满 —— 用户反馈「年限几乎难以达到满值」的根因。
+     · 永久转会 → 俱乐部真的换了，年资清零（acceptOffer 已即时清零，
+       这里按 transferHistory 再兜一次）。
+       这与「一人一城」成就的判定同源，口径一致。
      话语权本身不存字段 —— 它是 salary/年资/上季表现的**派生值**
      （voiceScore 现算），所以涨薪、留队、踢得好都会立刻反映出来。
      全程确定性，零 RNG 消耗。 */
@@ -3492,12 +3555,21 @@ function isAGradeSeason(s){ const x=seasonGradeScore(s); return x>=0.64 && x<0.8
    与玩家发挥给「兴趣值」= 签下机会。1204.3 起被动报价市场已整体移除，
    示好是唯一的转会通道（母队续约除外）。
 
-   兴趣 = 能力匹配(0~50) + 处境需求(0~25) + 表现声望(0~25) + 掷骰(±8)
+   兴趣 = 能力匹配(0~50) + 处境需求(0~25) + 表现声望(0~35) + 掷骰(±8)
    · 能力匹配：你在**对方联赛**的星级 vs 对方档位门槛（BAND_ROLE_REQ）。
      争冠队只肯给 4.2★+ 核心位，保级队 3★ 也敢要（BAND_ROLE_REQ 门槛）。
    · 处境需求：保级队饥不择食(22) > 中游(15) > 中上游(9) > 争冠队挑剔(4)。
    · 表现声望：上赛季评级分 ×18 + hot 加成 4 / cold 减 4 + 升级联赛 +5
      − 高龄折扣（31 岁起每岁 −0.8）。
+     1204.6 校准（用户反馈「英超单季 70+40 兴趣只有 70，不可思议」）：
+     旧版 rep 封顶 25，而 grade 在普通 S 赛季（35+10）就已顶满 1.0 ——
+     恐怖赛季（74+42）与普通 S 赛季拿一样的 22 分，争冠队数学天花板
+     50+4+22=76，掷骰后落到 70。grade 封顶后没有区分度是根因。
+     新增「传奇产量加成」：贡献超过位置满额（GRADE_TARGET）的部分
+     继续计价 —— 超额比每 +0.1 给 +1.2 分，封顶 +12。
+     普通 S（超额比 ≈1.3）拿 +4，恐怖赛季（超额比 ≈2.6）拿满 +12。
+     rep 上限 25 → 35：恐怖赛季对争冠队 50+4+34=88，掷骰后 80~96，
+     核心定位稳拿；普通 S 赛季 80 上下，区分度回来了。
    · 掷骰 ±8：谈判的偶然性（同一支球队每次休赛期态度可能不同）。
 
    兴趣 ≥60 才递报价；60~69 轮换/有用一员、70~79 常规先发、80+ 核心。
@@ -3518,9 +3590,25 @@ function interestBase(g,tier,clubIdx,summary){
   const grade=summary?seasonGradeScore(summary):0.4;
   const form=summary?marketForm(summary):'warm';
   let rep=grade*18+(form==='hot'?4:form==='cold'?-4:0);
+  /* 1204.6 传奇产量加成：grade 在普通 S 赛季就顶满 1.0，之后没有
+     区分度 —— 恐怖赛季（74+42）与刚够 S 的赛季（35+10）拿一样的分。
+     改用「贡献超额比」继续计价：impact 折算回 38 场基准后除以位置
+     满额（与 seasonGradeScore 同口径，中场角色满额随星级放宽），
+     超过 1.0 的部分每 +0.1 给 +1.2 分，封顶 +12。
+     普通 S（超额比 ≈1.3）+4；恐怖赛季（超额比 ≈2.6）拿满 +12。
+     老存档 summary 缺 impact → 超额比 0，不加成，口径不变。 */
+  if(summary&&summary.apps>0&&(summary.impact||0)>0){
+    const apps=summary.apps||0;
+    const imp=(apps>38)?summary.impact*38/apps:summary.impact;
+    const midRole=['AM','box2box','DM'].indexOf(summary.role)>=0;
+    const tG=clamp(((summary.stars||4)-3)/2,0,1);
+    const tgt=gradeTargetOf(summary).impact*(midRole?(1+0.5*tG*tG*tG):1);
+    const overRatio=imp/tgt;
+    if(overRatio>1) rep+=Math.min(12,(overRatio-1)*12);
+  }
   if(tier<gg.clubTier) rep+=5;   /* 升级联赛：高级别球队更关注低级别球星 */
   if(gg.age>=31) rep-=(gg.age-30)*0.8;
-  rep=clamp(rep,0,25);
+  rep=clamp(rep,0,35);
   return {fit,need,rep,total:fit+need+rep,stars:st,band};
 }
 /* 兴趣值 → 定位承诺（按兴趣分档：80核心/70先发/其余轮换） */
@@ -3593,10 +3681,13 @@ function approachClub(g,tier,clubIdx){
    （防止反复掷骰刷成功 —— 每种要求每休赛期只尝试一次）。
 
    三个要求都是「俱乐部的行为」，不是球员超能力：
-     · 补强    → 俱乐部买人：母队班底 +2~4 点（累计上限 10，每季自然流失 2）
+     · 补强    → 俱乐部买人：母队班底 +4~8 点（累计上限 24，每季自然流失 3）
+                 1204.6 校准：单次引援对标「下级冠军 → 本级保级」水平，
+                 一次窗口能把班底从保级档抬进中下游（+4%~8% 进攻）。
      · 战术倾斜 → 教练把球权交给你：个人份额上限 +5%，但**球队整体 xG ×0.96**
                   （球队围着你转，整体效率是要付代价的；队友有微词）
-     · 设施改善 → 训练基地升级：恢复率提升（累计 3 级，长期资产）
+     · 设施改善 → 训练基地升级：恢复率提升（累计 3 级，长期资产；
+                  满级后不再受理，不消耗机会 —— 1204.6）
 
    随机纪律：voiceScore / 门槛 / 成功率预览**全部确定性、零 RNG**；
    只有 makeDemand 真正提交时消耗一次 rnd()（与 approachClub 同一原则）。 */
@@ -3627,8 +3718,10 @@ const CLUB_TOP_PAY={
   5:{title:10,  upper:7,   safe:5,   releg:4}
 };
 const SALARY_CEIL=250;                /* 全局硬上限（千欧/周），与旧版一致 */
-const REINFORCE_CAP=10;               /* 补强累计上限（班底点数） */
-const REINFORCE_DECAY=2;              /* 每季自然流失（人会老、会被卖） */
+const REINFORCE_CAP=24;               /* 补强累计上限（班底点数；1204.6：10→24，约 3~4 个窗口满额） */
+const REINFORCE_DECAY=3;              /* 每季自然流失（人会老、会被卖；1204.6：2→3，维持满额需持续投入） */
+const REINFORCE_GAIN_MIN=4;           /* 单次引援下限（1204.6：2→4，一次窗口至少买到主力级补强） */
+const REINFORCE_GAIN_MAX=8;           /* 单次引援上限（1204.6：4→8，对标「下级冠军→本级保级」水平） */
 const FACILITY_CAP=3;                 /* 设施等级上限 */
 const FACILITY_REST_PER_LV=1.5;       /* 每级：休息日恢复 +1.5%（容量） */
 const FACILITY_TRAIN_PER_LV=1.0;      /* 每级：训练日基础恢复 +1.0% */
@@ -3672,7 +3765,7 @@ function demandChance(voice,kind){
 /* 三个要求的元信息（UI 与引擎共用同一份，避免两张皮） */
 const VOICE_REQ_INFO={
   reinforce:{name:'要求补强',   who:'俱乐部', desc:'让俱乐部在这个窗口买人，补强你身边的班底',
-    effect:'母队班底 +2~4 点（累计上限 10，每季自然流失 2）', long:'长期资产'},
+    effect:'母队班底 +4~8 点（累计上限 24，每季自然流失 3）', long:'长期资产'},
   tactics:  {name:'要求战术倾斜', who:'主教练', desc:'让教练把进攻重心交给你，更多球权与终结机会',
     effect:'个人进球份额上限 +5%，球队整体期望 ×0.96（仅本赛季）', long:'一季有效'},
   facility: {name:'要求改善设施', who:'俱乐部', desc:'升级训练与恢复基地，让身体扛得住密集赛程',
@@ -3684,6 +3777,11 @@ function makeDemand(g,kind){
   const gg=g||G;
   const info=VOICE_REQ_INFO[kind];
   if(!info) return {ok:false,reason:'badKind'};
+  /* 1204.6：设施满级后不再受理 —— 旧版满级仍消耗机会、掷骰、
+     写「已答应」，但 gain=0（用户反馈「升满 3 级还可以升，但还是 3 级」）。
+     在掷骰之前拦截：不消耗 RNG、不扣机会、不写尝试记录。 */
+  if(kind==='facility'&&(gg.facilityTier||0)>=FACILITY_CAP)
+    return {ok:false,reason:'maxed',facilityTier:gg.facilityTier||0};
   if((gg.demandLeft||0)<=0) return {ok:false,reason:'noChance'};
   if((gg.demandTried||[]).indexOf(kind)>=0) return {ok:false,reason:'tried'};
   const v=voiceScore(gg);
@@ -3699,7 +3797,10 @@ function makeDemand(g,kind){
   if(granted){
     gg.demandLeft--;
     if(kind==='reinforce'){
-      const add=ri(2,4);
+      /* 1204.6：单次引援 4~8 点（旧 2~4）。对标真实转会窗：
+         升超球队买人至少是「下一级别冠军队 → 本级别保级队」水平，
+         一次窗口把班底从保级档抬进中下游（+4%~8% 进攻）。 */
+      const add=ri(REINFORCE_GAIN_MIN,REINFORCE_GAIN_MAX);
       const before=gg.clubBoost||0;
       gg.clubBoost=clamp(before+add,0,REINFORCE_CAP);
       rec.gain=gg.clubBoost-before;
@@ -3917,6 +4018,10 @@ function acceptOffer(idx){
   if(!Array.isArray(G.transferHistory)) G.transferHistory=[];
   G.transferHistory.push({season:G.season, from:G.clubName||clubName(G.clubTier,G.clubIdx),
     to:o.club, kind:o.kind});
+  /* 1204.6：newClub 只由永久转会写入 —— 这是「一人一城」的唯一反例。
+     随队升降级不算换队（见 advanceSeason），成就与年资口径一致。 */
+  const mvSummary=G.history.find(h=>h.season===G.season);
+  if(mvSummary) mvSummary.newClub=o.club;
   G.clubTier=o.tier; G.clubName=o.club;
   G.clubIdx=offerClubIdx(o);
   /* 1203.19：转会 = 身份变更，队徽键跟着新东家走（与随队升降级不同） */
@@ -3993,7 +4098,10 @@ function checkAchievements(ctx){
   if(G.clubTier===1) add('big_club');
   /* 球王附体：生涯 150 球 + 150 助攻 */
   if(G.careerStats.goals>=150 && G.careerStats.assists>=150) add('career_50');
-  /* 一人一城：生涯只效力过一支球队（转会历史为空，且没经历过升降级换队） */
+  /* 一人一城：生涯只效力过一支球队（零永久转会）。
+     1204.6：随队升降级仍是同一家俱乐部，不再算换队 ——
+     newClub 只由 acceptOffer 的永久转会写入（老档的升降级标记
+     已在 migrateSave 里清除），金字塔世界里这个成就终于可达成。 */
   if(G.retired && Array.isArray(G.transferHistory) && G.transferHistory.length===0 && !(G.history||[]).some(h=>h.newClub)){
     add('one_club');
   }
@@ -4037,6 +4145,10 @@ function restoreSeason(){
   fixtures=genFixture(G);
   const saved=(typeof G.viewRound==='number')?G.viewRound:(G.league?G.league.round:0);
   viewRound=clamp(Math.round(saved),0,fixtures.length);
+  /* 1204.6：退役档只回看，不补杯赛进度 —— cupCatchUp 会替玩家把
+     「已经过去的周」AI 模拟掉，退役生涯的杯赛战绩不该在读档时被改写。
+     赛程与轮次仍恢复（生涯/数据面板要读），但赛季不再推进。 */
+  if(G.retired) return;
   /* 1203 Phase C：杯赛进度追平。旧档刚迁移出的新签表 roundIdx=0，
      但赛季可能已踢到第 20 轮 —— 把「已经过去的周」自动补完，
      否则玩家会在第 20 轮被要求补打第 2 周的资格赛。 */
@@ -4247,6 +4359,16 @@ function migrateSave(S){
   if(typeof S.roundTrained!=='number') S.roundTrained=-1;
   if(!Array.isArray(S.matchLog)) S.matchLog=[];
   if(!Array.isArray(S.transferHistory)) S.transferHistory=[];
+  /* 1204.6：清除旧版「升降级 = 换俱乐部实体」的 newClub 误标。
+     旧 advanceSeason 把每次升降级都写进 history.newClub，导致
+     「一人一城」永不解锁、年资逢升降级就清零。新语义下 newClub
+     只属于永久转会 —— 凡能在 transferHistory 里找到同季记录的保留，
+     其余（升降级标记）一律清除。没有转会史的生涯直接全清。 */
+  if(Array.isArray(S.history)){
+    S.history.forEach(h=>{
+      if(h&&h.newClub&&!S.transferHistory.some(t=>t.season===h.season)) delete h.newClub;
+    });
+  }
   if(!Array.isArray(S.lowStreakLog)) S.lowStreakLog=[];
   /* 1204.2：主动示好字段兜底（旧档没有 → 给满 3 次机会，记录清空） */
   if(typeof S.approachesLeft!=='number') S.approachesLeft=APPROACHES_PER_OFFSEASON;

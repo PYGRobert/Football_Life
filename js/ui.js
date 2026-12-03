@@ -606,9 +606,17 @@ function onSlotPick(idx){
        否则会把 viewRound 归零，读档后从第 1 轮重踢整季。 */
     switchScreen('main');
     renderAll();
-    /* 存档里若留有未处理的赛季命运/合同报价，读档后补显 */
-    if(Array.isArray(G.offers)&&G.offers.length) setTimeout(()=>showOffseason(),300);
-    toast(`已读取栏位 ${idx}：${G.name}，第 ${G.season} 赛季。`);
+    /* 1204.6：退役档读档 = 回看模式。生涯已盖棺定论，不再触发任何
+       新赛季路径（旧版会补显休赛期报价，点「继续」就开新赛季）。
+       直接弹生涯报告，「回看生涯数据」可进主屏自由浏览各面板。 */
+    if(G.retired){
+      showRetire([]);
+      toast(`已读取栏位 ${idx}：${G.name} 的生涯档案（已退役）。`);
+    }else{
+      /* 存档里若留有未处理的赛季命运/合同报价，读档后补显 */
+      if(Array.isArray(G.offers)&&G.offers.length) setTimeout(()=>showOffseason(),300);
+      toast(`已读取栏位 ${idx}：${G.name}，第 ${G.season} 赛季。`);
+    }
   }else{
     /* 替换：把当前进度写入该栏位 */
     if(!G){ toast('当前没有进行中的存档。'); return; }
@@ -1637,6 +1645,16 @@ function showRetire(baseLines){
   })();
   const again=$('#rt-again');
   if(again) again.onclick=()=>location.reload();
+  /* 1204.6：退役不是终点 —— 「回看生涯数据」收起报告层回到主屏，
+     生涯/成就/数据面板全部可开（底栏比赛按钮保持禁用）。
+     旧版只有「再踢一辈子」一个出口，退役后想再看一眼生涯只能重开。 */
+  const review=$('#rt-review');
+  if(review) review.onclick=()=>{
+    layer.classList.remove('show');
+    switchScreen('main');
+    renderAll();
+    openPanel('ov-career');
+  };
 }
 
 /* ---------- 赛季开始：处境介绍 ---------- */
@@ -2156,13 +2174,16 @@ function renderVoice(){
     const enough=v.total>=min;
     const chance=demandChance(v.total,kind);
     const done=tried.indexOf(kind)>=0;
+    /* 1204.6：设施满级 = 这张卡永久完成（不是「本休赛期已提过」）。
+       旧版满级仍显示「提出要求」，点下去消耗机会却 gain=0。 */
+    const maxed=kind==='facility'&&(G.facilityTier||0)>=FACILITY_CAP;
     const rec=(G.demandLog||[]).filter(r=>r.season===G.season&&r.kind===kind).pop();
     const card=document.createElement('div');
-    card.className='vo-req'+(enough?'':' locked')+(done?' done':'');
+    card.className='vo-req'+(enough?'':' locked')+(done||maxed?' done':'');
     /* 当前生效状态：补强点数 / 设施等级 / 本季倾斜 */
     let stateTxt='';
     if(kind==='reinforce'&&(G.clubBoost||0)>0) stateTxt=`当前班底补强 +${G.clubBoost} 点`;
-    if(kind==='facility'&&(G.facilityTier||0)>0) stateTxt=`当前设施 ${G.facilityTier} 级`;
+    if(kind==='facility'&&(G.facilityTier||0)>0) stateTxt=maxed?`设施已满级（${FACILITY_CAP} 级）`:`当前设施 ${G.facilityTier} 级`;
     if(kind==='tactics'&&G.tacticsTilt) stateTxt='本赛季已倾斜';
     card.innerHTML=`<div class="vo-req-head">
         <b>${info.name}</b><span class="vo-who">${info.who}</span>
@@ -2177,7 +2198,9 @@ function renderVoice(){
       </div>`;
     const btn=document.createElement('button');
     btn.className='vo-btn';
-    if(done){
+    if(maxed){
+      btn.textContent='已满级'; btn.disabled=true; btn.classList.add('yes');
+    }else if(done){
       btn.textContent=rec&&rec.granted?'已答应':'已拒绝';
       btn.disabled=true; btn.classList.add(rec&&rec.granted?'yes':'no');
     }else if(!enough){
@@ -2210,6 +2233,7 @@ function doDemand(kind){
     if(!res.ok){
       toast(res.reason==='noChance'?'本休赛期的要求机会用完了'
         :res.reason==='tried'?'这个要求本休赛期已经提过了'
+        :res.reason==='maxed'?`设施已经是满级（${FACILITY_CAP} 级），不用再升了`
         :res.reason==='lowVoice'?`话语权不足（需 ${res.min}）`:'要求无效');
       return;
     }
@@ -2226,7 +2250,7 @@ function doDemand(kind){
         extra:`<div class="vo-result">${kind==='tactics'
           ?'代价：球队整体进攻期望下降 4% —— 队友的跑位要为你的习惯让路，教练组之外也有微词。'
           :kind==='reinforce'
-            ?'买来的阵容不会永久保值：每季自然流失 2 点，想维持就得持续提要求。'
+            ?'买来的阵容不会永久保值：每季自然流失 3 点，想维持就得持续提要求。'
             :'训练与恢复基地升级，密集赛程里身体扛得更住。'}</div>`
       });
     }else{
@@ -2243,7 +2267,7 @@ function doDemand(kind){
     extra:`<div class="vo-result">${kind==='tactics'
       ?'注意：这是取舍不是白拿 —— 你多拿的球权是从队友嘴里抢的，球队整体期望会降 4%。'
       :kind==='reinforce'
-        ?'注意：补强每季自然流失 2 点（人会老、会被卖），累计上限 10 点。'
+        ?'注意：补强每季自然流失 3 点（人会老、会被卖），累计上限 24 点。'
         :'注意：设施是长期资产，但转会时会留在旧东家。'}</div>`
   });
 }
@@ -2277,6 +2301,11 @@ function bindOffseason(){
 
 function retireFlow(){
   retire(G);
+  /* 1204.6：主动退役也要过一遍成就检查 —— 「一人一城」「传奇退役」
+     都以 G.retired 为门槛，旧版只在 finishSeason（强制退役）里查，
+     主动退役的玩家永远拿不到这两枚。 */
+  const unl=checkAchievements({season:true});
+  if(unl.length) setTimeout(()=>toast('成就解锁：'+unl.map(u=>u.name).join('、')),600);
   switchScreen('main');
   /* Phase D：退役走独立生涯报告层（不再是纯文字过场） */
   showRetire([]);
@@ -2654,7 +2683,9 @@ function renderTop(){
   $('#v-pos').textContent=G.position;
   $('#v-age').textContent=G.age+' 岁';
   $('#v-club').textContent=`${myClubName(G)} · ${tierName(G.clubTier)}`;
-  $('#v-season').textContent=`第 ${G.season} 赛季 · 第 ${Math.min(viewRound+1,fixtures.length||1)} / ${fixtures.length||34} 轮`;
+  $('#v-season').textContent=G.retired
+    ?`生涯已退役 · ${G.history.length} 个赛季`
+    :`第 ${G.season} 赛季 · 第 ${Math.min(viewRound+1,fixtures.length||1)} / ${fixtures.length||34} 轮`;
   const badge=$('#achv-badge');
   if(badge) badge.textContent=ACHIEVEMENTS.filter(a=>G.achievements&&G.achievements[a.id]).length;
   const seasonOver = viewRound>=fixtures.length;
@@ -2662,6 +2693,13 @@ function renderTop(){
   if(btn){
     btn.disabled = !!G.retired;
     btn.textContent = G.retired?'已退役':seasonOver?'赛季收官':'继续';
+  }
+  /* 1204.6：退役回看模式下模拟按钮同步禁用（openSimSeason 本有守卫，
+     但按钮亮着会误导玩家以为还能推进赛季） */
+  const simBtn=$('#btn-sim-season');
+  if(simBtn){
+    simBtn.disabled=!!G.retired;
+    simBtn.textContent=G.retired?'已退役':'模拟赛季';
   }
 }
 

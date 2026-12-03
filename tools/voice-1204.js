@@ -95,9 +95,16 @@ ok('persScale 分母与倾斜同口径（否则加成被悄悄抵消）',
   /const persRaw=persGoalRaw\(G_,oppDef,bigChance\)\*\(G_\.tacticsTilt\?TILT_RAW_MUL:1\);/.test(eng)
   &&/const persScale=clamp\(persXG\/persRaw,0\.15,1\);/.test(eng));
 ok('战术倾斜只覆盖一季（赛季推进即失效）', /G_\.tacticsTilt=false;/.test(eng));
-ok('补强上限 10 / 每季流失 2 / 设施上限 3',
-  /const REINFORCE_CAP=10;/.test(eng)&&/const REINFORCE_DECAY=2;/.test(eng)
+ok('补强上限 24 / 每季流失 3 / 设施上限 3（1204.6 引援校准）',
+  /const REINFORCE_CAP=24;/.test(eng)&&/const REINFORCE_DECAY=3;/.test(eng)
   &&/const FACILITY_CAP=3;/.test(eng));
+ok('单次引援 4~8 点（对标下级冠军→本级保级水平）',
+  /const REINFORCE_GAIN_MIN=4;/.test(eng)&&/const REINFORCE_GAIN_MAX=8;/.test(eng)
+  &&/const add=ri\(REINFORCE_GAIN_MIN,REINFORCE_GAIN_MAX\);/.test(eng));
+ok('每点补强 +1% 进攻（leagues.js 量纲）',
+  /const REINFORCE_ATK_PER_PT = 0\.01;/.test(lgs));
+ok('设施满级后 makeDemand 不再受理（maxed，掷骰前拦截）',
+  /if\(kind==='facility'&&\(gg\.facilityTier\|\|0\)>=FACILITY_CAP\)\s*\n\s*return \{ok:false,reason:'maxed'/.test(eng));
 ok('UI：renderVoice / doDemand 存在',
   /function renderVoice\(\)\{/.test(ui)&&/function doDemand\(kind\)\{/.test(ui));
 ok('UI：休赛期方格绑定 + 封面渲染',
@@ -275,7 +282,8 @@ console.log('\n-- C 结算纪律（留队才长，转会清零）--');
   run('acceptOffer(0)');
   ok('续约不清零年资（你没换队）', run('G.tenureSeasons')===3);
   ok('续约不清零设施（俱乐部资产还在）', run('G.facilityTier')===1);
-  /* 随队升降级 = 换了俱乐部实体 → 年资清零 */
+  /* 1204.6：随队升降级仍是同一家俱乐部（队名/队徽不变）→ 年资保留。
+     旧版把升降级当「换实体」清零，金字塔世界里年资几乎攒不满。 */
   run(`${MK}(3,5,24,424242,8)`);
   run('G.tenureSeasons=4');
   const promoted=JSON.parse(run(`(function(){
@@ -284,8 +292,10 @@ console.log('\n-- C 结算纪律（留队才长，转会清零）--');
     const r=advanceSeason();
     return JSON.stringify({promoted:!!r.summary.promoted,newClub:r.summary.newClub||null,tenure:G.tenureSeasons});
   })()`));
-  ok('随队升级 → 换了俱乐部实体 → 年资清零',
-    promoted.promoted&&promoted.tenure===0, JSON.stringify(promoted));
+  ok('随队升级 → 仍是同一家俱乐部 → 年资保留（4→5 封顶）',
+    promoted.promoted&&promoted.tenure===5&&!promoted.newClub, JSON.stringify(promoted));
+  ok('随队升级不再写 newClub（一人一城的唯一反例是永久转会）',
+    !promoted.newClub);
 }
 
 /* ---------- D 章 · 要求机制 ---------- */
@@ -361,40 +371,40 @@ console.log('\n-- D 要求机制 --');
 /* ---------- E 章 · 效果护栏 ---------- */
 console.log('\n-- E 效果护栏 --');
 {
-  /* 补强：上限 10、每季流失 2、只抬玩家队 */
+  /* 补强：上限 24、每季流失 3、只抬玩家队（1204.6 校准） */
   run(`${MK}(1,5,27,424242,8)`);
   const base=JSON.parse(run('JSON.stringify({atk:G.league.teams[G.clubIdx].atk,def:G.league.teams[G.clubIdx].def,ai:G.league.teams[0].atk})'));
-  run('G.clubBoost=10; refreshClubStrength(G)');
+  run('G.clubBoost=24; refreshClubStrength(G)');
   const boosted=JSON.parse(run('JSON.stringify({atk:G.league.teams[G.clubIdx].atk,def:G.league.teams[G.clubIdx].def,ai:G.league.teams[0].atk})'));
   ok('补强抬玩家队进攻', boosted.atk>base.atk, `${base.atk.toFixed(4)} → ${boosted.atk.toFixed(4)}`);
   ok('补强压玩家队失球倾向（def 越小越硬）', boosted.def<base.def);
   ok('补强不影响其他球队（买的是自己这支队）', Math.abs(boosted.ai-base.ai)<1e-9);
-  ok('补强幅度受控（满额 10 点 ≤ +5% 进攻）',
-    boosted.atk/base.atk<1.05, `×${(boosted.atk/base.atk).toFixed(4)}`);
+  ok('补强幅度受控（满额 24 点 ≤ +25% 进攻，保级→欧战区班底）',
+    boosted.atk/base.atk<1.25, `×${(boosted.atk/base.atk).toFixed(4)}`);
   /* 上限钳制 */
   run('G.clubBoost=99; refreshClubStrength(G)');
   const over=JSON.parse(run('JSON.stringify({atk:G.league.teams[G.clubIdx].atk})'));
-  ok('补强上限 10 点（越界被钳制）', Math.abs(over.atk-boosted.atk)<1e-9);
+  ok('补强上限 24 点（越界被钳制）', Math.abs(over.atk-boosted.atk)<1e-9);
   /* 每季流失。用年轻 + 低星级画像，避免测试中途触发强制退役
      （36 岁后按概率退役，那条分支会提前 return —— 已单独覆盖）。 */
   run(`${MK}(4,3,20,20260202,10)`);
   run('G.clubBoost=8');
   const decayR=JSON.parse(run(`(function(){const r=${PLAY};
     return JSON.stringify({retired:r.retired,boost:G.clubBoost});})()`));
-  ok('补强每季自然流失 2 点', !decayR.retired&&decayR.boost===6, JSON.stringify(decayR));
+  ok('补强每季自然流失 3 点', !decayR.retired&&decayR.boost===5, JSON.stringify(decayR));
   run('G.clubBoost=1');
   const decayR2=JSON.parse(run(`(function(){const r=${PLAY};
     return JSON.stringify({retired:r.retired,boost:G.clubBoost});})()`));
   ok('补强流失不低于 0', !decayR2.retired&&decayR2.boost===0, JSON.stringify(decayR2));
   /* 强制退役分支也必须结算流失与倾斜失效（提前 return 不能绕过清理）。
      39 岁退役概率 95%，同一 seed 下可能先正常结算一季再退役 ——
-     所以断言「至少扣过一次 2 点」而不是恰好等于 6，避免把正确行为误判。 */
+     所以断言「至少扣过一次 3 点」（8 → 5 或 2）而不是恰好某个值。 */
   run(`${MK}(4,3,20,20260202,10)`);
   run('G.age=39; G.clubBoost=8; G.tacticsTilt=true');
   const retR=JSON.parse(run(`(function(){const r=${PLAY};
     return JSON.stringify({retired:r.retired,boost:G.clubBoost,tilt:G.tacticsTilt});})()`));
   ok('强制退役分支也结算补强流失与倾斜失效',
-    retR.retired&&retR.boost<8&&retR.boost%2===0&&retR.tilt===false, JSON.stringify(retR));
+    retR.retired&&(retR.boost===5||retR.boost===2)&&retR.tilt===false, JSON.stringify(retR));
   /* 战术倾斜：必须是取舍 —— 个人涨、球队总期望降 */
   run(`${MK}(1,5,27,424242,8)`);
   run('G.clubBoost=0; refreshClubStrength(G); G.tacticsTilt=false');
@@ -450,6 +460,27 @@ console.log('\n-- E 效果护栏 --');
   const w3=JSON.parse(run(`JSON.stringify(weekFitnessPreview(findTrainModule('tech','basic'),0,{stopAt:'league'}))`));
   ok('设施改善真的提高周末体能（周账本同口径）', w3.after>w0.after,
     `${w0.after} → ${w3.after}`);
+  /* 1204.6：设施满级后不再受理 —— 不消耗机会、不掷骰、不写尝试记录。
+     旧版满级仍「已答应」但 gain=0，用户反馈「升满 3 级还可以升，但还是 3 级」。 */
+  run(`${MK}(5,5,22,424242,8)`);
+  run('G.tenureSeasons=5; G.facilityTier=3; G.demandLeft=1; G.demandTried=[]');
+  const rngBefore=run('G.rngState');
+  const maxedRes=JSON.parse(run('JSON.stringify(makeDemand(G,"facility"))'));
+  ok('设施满级被拒（maxed）', !maxedRes.ok&&maxedRes.reason==='maxed', JSON.stringify(maxedRes));
+  ok('满级拦截不消耗 RNG（掷骰之前返回）', run('G.rngState')===rngBefore);
+  ok('满级拦截不消耗机会', run('G.demandLeft')===1);
+  ok('满级拦截不写尝试记录（换个要求还能提）', run('G.demandTried.length')===0);
+  ok('满级后设施等级不变', run('G.facilityTier')===3);
+  /* 未满级仍可正常受理（2 级 → 3 级） */
+  run('G.facilityTier=2');
+  let facGranted=false;
+  for(let s=1;s<=40&&!facGranted;s++){
+    run(`G.rngState=${s*104729}; G.demandLeft=1; G.demandTried=[]; G.rep=50`);
+    const r=JSON.parse(run('JSON.stringify(makeDemand(G,"facility"))'));
+    if(r.ok&&r.granted){facGranted=true;
+      ok('2 级设施仍可升到 3 级', run('G.facilityTier')===3);}
+  }
+  ok('存在设施升级成功样本', facGranted);
   run('G.facilityTier=0');
 }
 
@@ -480,7 +511,7 @@ console.log('\n-- F 存档兼容 --');
   })()`));
   ok('越界年资钳到 5', clampRes.t===5);
   ok('越界机会钳到 1', clampRes.l===1);
-  ok('越界补强钳到 10', clampRes.b===10);
+  ok('越界补强钳到 24', clampRes.b===24);
   ok('越界设施钳到 3', clampRes.f===3);
   ok('倾斜归一为布尔', clampRes.tilt===true);
   /* 往返 */
@@ -515,6 +546,97 @@ console.log('\n-- F 存档兼容 --');
   ok('反复读档补强不叠乘（幂等）', Math.abs(chk2.base-chk.base)<1e-9,
     `${chk.base.toFixed(6)} → ${chk2.base.toFixed(6)}`);
   ok('原始基本盘锚点保留（baseAtkRaw 未被污染）', Math.abs(chk2.raw-chk.raw)<1e-9);
+}
+
+/* ---------- H 章 · 退役回看与一人一城（1204.6） ----------
+   用户反馈：退役之后不能回来查看生涯数据和成就，读档再看就又开始了
+   新赛季，一人一城永远达不成。根因有三：
+     ① advanceSeason 把随队升降级标记成 newClub（换俱乐部实体）；
+     ② showRetire 只有「再踢一辈子」一个出口；
+     ③ onSlotPick 读退役档仍走新赛季路径。
+   本章锁住修复后的语义：升降级 ≠ 换队、退役档只回看、成就可达成。 */
+console.log('\n-- H 退役回看与一人一城 --');
+{
+  /* 结构锁：引擎不再由升降级写 newClub；读档退役守卫；UI 双按钮 */
+  ok('advanceSeason 不再把升降级标记为 newClub',
+    !/if\(seasonSummary\.promoted\|\|seasonSummary\.relegated\) seasonSummary\.newClub/.test(eng));
+  ok('newClub 只由永久转会写入（acceptOffer）',
+    /if\(mvSummary\) mvSummary\.newClub=o\.club;/.test(eng));
+  ok('restoreSeason 退役档跳过杯赛补进度（只回看不推进）',
+    /if\(G\.retired\) return;\n  \/\* 1203 Phase C：杯赛进度追平/.test(eng));
+  ok('migrateSave 清除旧档升降级误标的 newClub',
+    /if\(h&&h\.newClub&&!S\.transferHistory\.some\(t=>t\.season===h\.season\)\) delete h\.newClub;/.test(eng));
+  ok('HTML：退役报告双按钮（回看生涯 + 再踢一辈子）',
+    html.includes('id="rt-review"')&&html.includes('id="rt-again"'));
+  ok('UI：rt-review 收起报告层进主屏开生涯面板',
+    /review\.onclick=\(\)=>\{[\s\S]*?openPanel\('ov-career'\);/.test(ui));
+  ok('UI：onSlotPick 退役档走回看模式（不补显休赛期）',
+    /if\(G\.retired\)\{\s*showRetire\(\[\]\);/.test(ui));
+  ok('UI：retireFlow 主动退役也查成就（一人一城/传奇退役）',
+    /function retireFlow\(\)\{\s*retire\(G\);[\s\S]*?checkAchievements\(\{season:true\}\)/.test(ui));
+  ok('CSS：退役报告双按钮并排', css.includes('.retire-card .rp-foot{display:flex'));
+
+  /* 行为锁：低级别强队画像，强制升级 + 强制降级各一季，零转会 */
+  run(`${MK}(3,5,24,777001,8)`);
+  const upDown=JSON.parse(run(`(function(){
+    const out={tenures:[],newClubs:[],transfers:0};
+    /* 第一季：强制升级（tier3 → tier2） */
+    G.league.teams.forEach((t,i)=>{t.pts=i===G.clubIdx?100:40;t.gf=i===G.clubIdx?80:30;t.ga=20;t.pl=38;});
+    let r=advanceSeason();
+    out.tenures.push(G.tenureSeasons); out.newClubs.push(r.summary.newClub||null);
+    out.promoted=!!r.summary.promoted;
+    /* 第二季：强制降级（tier2 → tier3） */
+    fixtures=genFixture(G); viewRound=0;
+    for(let rr=0;rr<38;rr++){
+      prepareMatchFitness();
+      const fx=fixtures[viewRound];
+      const m=simMatch(G,fx.opp,fx.home,'normal');
+      m.round=viewRound; applyWeekResult(m,0); viewRound++;
+      G.fitness=fitMax(G);
+    }
+    G.league.teams.forEach((t,i)=>{t.pts=i===G.clubIdx?10:40;t.gf=i===G.clubIdx?20:30;t.ga=20;t.pl=38;});
+    r=advanceSeason();
+    out.tenures.push(G.tenureSeasons); out.newClubs.push(r.summary.newClub||null);
+    out.relegated=!!r.summary.relegated;
+    out.transfers=G.transferHistory.length;
+    return JSON.stringify(out);
+  })()`));
+  ok('升降级两季都真实发生', upDown.promoted&&upDown.relegated, JSON.stringify(upDown));
+  ok('升降级不写 newClub（同一家俱乐部）',
+    upDown.newClubs.every(x=>x===null), JSON.stringify(upDown.newClubs));
+  ok('年资随队升降级不清零（逐季 +1）',
+    upDown.tenures[0]>=1&&upDown.tenures[1]===upDown.tenures[0]+1,
+    upDown.tenures.join(','));
+  /* 退役 → 一人一城必须解锁 */
+  const achv=JSON.parse(run(`(function(){
+    retire(G);
+    const unl=checkAchievements({season:true});
+    return JSON.stringify({oneClub:!!G.achievements.one_club,
+      unlocked:unl.map(u=>u.id),transfers:G.transferHistory.length,
+      historyNewClub:G.history.some(h=>h.newClub)});
+  })()`));
+  ok('零转会 + 经历升降级 → 退役解锁一人一城',
+    achv.oneClub&&achv.transfers===0&&!achv.historyNewClub, JSON.stringify(achv));
+  /* 退役档读档：只回看，不推进赛季、不补杯赛 */
+  run('saveGame(2)');
+  const before=JSON.parse(run('JSON.stringify({season:G.season,age:G.age,rng:G.rngState,apps:G.careerStats.apps})'));
+  ok('退役档读档成功', run('loadGame(2)')===true);
+  const after=JSON.parse(run('JSON.stringify({season:G.season,age:G.age,rng:G.rngState,apps:G.careerStats.apps,retired:G.retired})'));
+  ok('读档后仍是退役态（不会重开新赛季）', after.retired===true);
+  ok('读档不推进赛季/年龄/数据',
+    after.season===before.season&&after.age===before.age&&after.apps===before.apps,
+    JSON.stringify({before,after}));
+  ok('读档不消耗随机流（杯赛补进度被跳过）', after.rng===before.rng);
+  /* 老档迁移：旧版升降级误标的 newClub 被清除，真转会保留 */
+  const mig=JSON.parse(run(`(function(){
+    const S={position:'前锋',clubTier:3,clubIdx:8,attr:{},xp:{},
+      history:[{season:1,newClub:'某队'},{season:2,newClub:'另一队'}],
+      transferHistory:[{season:2,from:'某队',to:'另一队',kind:'approach'}]};
+    const M=migrateSave(S);
+    return JSON.stringify({h1:M.history[0].newClub||null,h2:M.history[1].newClub||null});
+  })()`));
+  ok('老档升降级误标被清除（season1 无转会记录）', mig.h1===null, JSON.stringify(mig));
+  ok('老档真转会的 newClub 保留（season2 有转会记录）', mig.h2==='另一队', JSON.stringify(mig));
 }
 
 /* ---------- G 章 · UI 实调（DOM 桩） ---------- */

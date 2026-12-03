@@ -840,9 +840,10 @@ ok('U22 均衡加成 ×1.15 保留',
      · bigChance 进攻档再放宽 0.26→0.32 / 0.024→0.030 / 0.60→0.72（门控内）
      · conversionProb 斜率 0.050→0.080、封顶 0.62→0.95、AM 终结 ×1.9（门控内）
      · assistConvProb 基础 ×1.3 / 乘数 0.80→1.60 / 封顶 0.50→0.80（门控内）
-     · 份额 PERS_SHARE_STAR 0.62→0.85（t² 曲线）
+     · 份额 PERS_SHARE_STAR 0.62→0.85（t² 曲线，1204.6 保持不动）
      · 中场满额 5★ ×1.5（S 可达但不廉价）
-   护栏全绿；这里锁参数本身，防止无声回退。 */
+   护栏全绿；这里锁参数本身，防止无声回退。
+   1204.6 追加：CA 锚点 gate（dimOverCA）压「碾压本级联赛」段膨胀。 */
 {
   const eng=load('engine.js'), data=load('data.js');
   ok('starGate 星级门控 t^4（只有 5★ 吃满巅峰放宽）',
@@ -850,8 +851,15 @@ ok('U22 均衡加成 ×1.15 保留',
   ok('bigChance 进攻/防守分档 + 巅峰门控放宽',
     /const bigUp=bigBonus>=1\.05;/.test(eng)
     && /const bigBase=bigUp\?0\.26\+0\.06\*tB:0\.23, bigSlope=bigUp\?0\.024\+0\.006\*tB:0\.020, bigCap=bigUp\?0\.60\+0\.12\*tB:0\.52;/.test(eng));
-  ok('conversionProb 斜率 0.080 封顶 0.95 + AM 终结门控（巅峰射手手感）',
+  ok('conversionProb 斜率 0.080 封顶 0.95 + AM 终结门控',
     /return clamp\(\(0\.20\+\(mean-lmConv\)\*\(0\.050\+0\.030\*tC\)\)\*finMul\*amFin,0\.04,0\.62\+0\.33\*tC\);/.test(eng));
+  /* 1204.6 产量膨胀平衡：CA 锚点 gate（dimOverCA）——「碾压本级联赛」段
+     边际递减。挂在 persGoalExpect 的 raw（persXG 分子）上，不挂属性差值
+     （属性差值会误伤 5★ 角色画像，见 engine.js dimOverCA 注释）。 */
+  ok('dimOverCA 锚点 gate（knee 10 / tail 0.2，锚点随级别）',
+    /const DIM_KNEE_CA=10;/.test(eng) && /const DIM_OVER_TAIL=0\.2;/.test(eng)
+    && /const anchor=leagueCAMean\(tier\)\*STAR_BASE_RATIO\+1\.5\*PLAYER_SPREAD_CA;/.test(eng)
+    && /raw\*=dimOverCA\(calcCA\(gg\),gg\.clubTier\);/.test(eng));
   ok('assistConvProb 巅峰门控（助攻整体上调的主杠杆）',
     /const base=clamp\(\(0\.17\+\(mean-8\)\*0\.018\)\*\(1\+0\.3\*tA\),0\.06,0\.40\+0\.15\*tA\);/.test(eng)
     && /return clamp\(base\*supA\*\(0\.80\+0\.80\*tA\),0\.02,0\.50\+0\.30\*tA\);/.test(eng));
@@ -917,6 +925,53 @@ ok('U22 均衡加成 ×1.15 保留',
     wgr.goals>=17&&wgr.assists>=15, `${f1(wgr.goals)}+${f1(wgr.assists)}`);
   ok('5★ 前腰 ≥9 球 ≥19 助（定标 10+20）',
     am.goals>=9&&am.assists>=19, `${f1(am.goals)}+${f1(am.assists)}`);
+}
+
+/* ---- 13c. 1204.6 极端画像护栏：全19「碾压联赛」段不得膨胀 ----
+   用户实测：全 19 属性（CA285）英超争冠队单季 74 球 42 助 ——
+   英超单季进球纪录 34~36，两倍纪录即膨胀。dimOverCA 把「CA 超出
+   本级定标锚点 +10」的部分按 20% 计价后，极端工况（争冠 idx2 +
+   满补强 24 + 战术倾斜）8 seed 平均 ~38 球。
+   上限 48：纪录档（36）之上留 seed 噪声与「爽感」余量，但远低于
+   旧值 77。下限 25：全19 仍须明显强于 4.5★（~17 球），星级单调性。
+   任何让极端画像重新飙到 50+ 的改动都会在这里 FAIL。 */
+{
+  const EXTREME=`(function(idx,seed,boost,tilt){
+    newGame('极端','前锋','genius','tech','poacher','none',seed);
+    G.clubTier=1; G.clubIdx=idx; G.roleId='key';
+    ATTRS_BY_POS['前锋'].forEach(k=>{G.attr[k]=19;});
+    G.fitness=fitMax(G); G.potential=300;
+    G.clubBoost=boost; G.tacticsTilt=!!tilt;
+    const ca=calcCA(G);
+    G.league=createLeague(1,idx,null,ca,false,null,null,G.clubBoost);
+    fixtures=genFixture(G); viewRound=0;
+    let goals=0,assists=0;
+    for(let r=0;r<38;r++){
+      prepareMatchFitness();
+      const fx=fixtures[viewRound];
+      const m=simMatch(G,fx.opp,fx.home,'normal');
+      viewRound++; G.fitness=fitMax(G);
+      goals+=m.goals; assists+=m.assists;
+    }
+    return JSON.stringify({goals,assists});
+  })`;
+  vm.runInContext('const EXTREME_SEASON='+EXTREME,ctx);
+  const bench=(idx,boost,tilt)=>{
+    let g=0,a=0;
+    for(let i=0;i<8;i++){
+      const r=JSON.parse(run(`EXTREME_SEASON(${idx},${20000+i*131},${boost},${tilt?1:0})`));
+      g+=r.goals; a+=r.assists;
+    }
+    return {goals:g/8,assists:a/8};
+  };
+  const f1=x=>x.toFixed(1);
+  const champ=bench(2,0,false), worst=bench(2,24,true);
+  ok('全19 争冠队单季 ≤48 球（旧值 76，纪录档护栏）',
+    champ.goals<=48, `${f1(champ.goals)}球+${f1(champ.assists)}助`);
+  ok('全19 争冠+满补强+倾斜 ≤48 球（用户实测 74 球的工况）',
+    worst.goals<=48, `${f1(worst.goals)}球+${f1(worst.assists)}助`);
+  ok('全19 仍明显强于 4.5★（≥25 球，星级单调性）',
+    worst.goals>=25, `${f1(worst.goals)}`);
 }
 
 console.log(`\n== regression: ${pass} passed, ${fail} failed ==`);
