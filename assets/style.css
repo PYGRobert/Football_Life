@@ -2836,3 +2836,48 @@ input:focus-visible{outline:3px solid var(--cyan);outline-offset:1px}
   .rt-stats{grid-template-columns:repeat(2,1fr)}
   .rt-grade{font-size:28px}
 }
+
+/* ============================================================
+   1204.2 主动示好 + 兴趣值面板
+   ============================================================ */
+.tile.t-approach{--tc:#e8f0fe; --tcap:#2b5fc7; --tcapt:#fff; --dot:#2b5fc7; --tband:rgba(43,95,199,.18); --tsh:rgba(43,95,199,.28)}
+.ap-head{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.ap-chance{font-size:12px;font-weight:900;color:#fff;background:#2b5fc7;
+  border:2px solid var(--ink);border-radius:8px;padding:3px 9px}
+.ap-note{font-size:11px;font-weight:700;color:var(--muted)}
+.ap-tabs{display:flex;gap:6px;margin-bottom:10px;flex-wrap:wrap}
+.ap-tab{font-size:11.5px;font-weight:800;padding:5px 10px;border:2px solid var(--ink);
+  border-radius:9px;background:#fff;cursor:pointer;box-shadow:var(--hard-sh-sm)}
+.ap-tab.on{background:#2b5fc7;color:#fff}
+.ap-list{display:flex;flex-direction:column;gap:8px}
+.ap-club{display:flex;align-items:center;gap:9px;border:2.5px solid var(--ink);
+  border-radius:13px;padding:9px 10px;background:#fff;box-shadow:var(--hard-sh-sm)}
+.ap-club-info{flex:1;min-width:0}
+.ap-club-name{font-weight:900;font-size:13.5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ap-club-meta{font-size:11px;color:var(--muted);font-weight:700;margin-top:2px}
+.ap-interest{display:flex;flex-direction:column;align-items:center;min-width:52px}
+.ap-interest b{font-size:19px;font-weight:900;line-height:1}
+.ap-interest span{font-size:9px;font-weight:800;color:var(--muted);letter-spacing:.5px;margin-top:2px}
+.ap-interest.hi b{color:var(--grass-d)}
+.ap-interest.mid b{color:var(--pop-d)}
+.ap-interest.lo b{color:var(--muted)}
+.ap-btn{font-size:12px;font-weight:900;padding:7px 12px;border:2.5px solid var(--ink);
+  border-radius:10px;background:var(--grass);color:#fff;cursor:pointer;box-shadow:var(--hard-sh-sm);white-space:nowrap}
+.ap-btn:disabled{background:#d8d8d8;color:#8a8a8a;cursor:not-allowed}
+.ap-btn.done{background:#fff;color:var(--ink)}
+.ap-log{margin-top:12px;border-top:2px dashed rgba(27,27,47,.2);padding-top:9px}
+.ap-log-title{font-size:10.5px;font-weight:900;letter-spacing:1.5px;color:var(--muted);margin-bottom:6px}
+.ap-log-row{display:flex;justify-content:space-between;align-items:center;font-size:12px;
+  font-weight:800;padding:5px 2px;border-bottom:1.5px dashed rgba(27,27,47,.12)}
+.ap-log-row .ap-res{font-weight:900}
+.ap-log-row .ap-res.yes{color:var(--grass-d)}
+.ap-log-row .ap-res.no{color:var(--muted)}
+.ap-empty{font-size:12px;color:var(--muted);font-weight:700;padding:14px 4px;text-align:center}
+/* 示好结果弹层里的兴趣值分解 */
+.ap-result-bar{height:12px;border:2px solid var(--ink);border-radius:7px;overflow:hidden;
+  background:#eee;margin:8px 0 4px;display:flex}
+.ap-result-bar i{display:block;height:100%}
+.ap-result-bar .fit{background:#2b5fc7}
+.ap-result-bar .need{background:var(--pop)}
+.ap-result-bar .rep{background:var(--grass)}
+.ap-result-legend{display:flex;gap:10px;font-size:10.5px;font-weight:800;color:var(--muted);flex-wrap:wrap}

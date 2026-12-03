@@ -393,6 +393,11 @@ console.log('\n== C5. 球队结论优先级：冠军 > 升级 > 杯冠 > 降级 
 {
   const cases=[
     [{standing:1,tier:1,cups:{fa:{name:'足总杯',joined:true,won:true}}},'双冠王','rv-hi'],
+    /* 1203.21：多冠按总数动态命名，不再把三冠/四冠压成双冠 */
+    [{standing:1,tier:1,cups:{fa:{name:'足总杯',joined:true,won:true},lc:{name:'联赛杯',joined:true,won:true}}},'三冠王','rv-hi'],
+    [{standing:1,tier:1,cups:{shield:{name:'社区盾',joined:true,won:true},fa:{name:'足总杯',joined:true,won:true},lc:{name:'联赛杯',joined:true,won:true}}},'四冠王','rv-hi'],
+    [{standing:5,tier:1,cups:{fa:{name:'足总杯',joined:true,won:true},lc:{name:'联赛杯',joined:true,won:true}}},'双冠王','rv-hi'],
+    [{standing:1,tier:1,cups:{fa:{name:'足总杯',joined:true,won:false},lc:{name:'联赛杯',joined:true,won:true}}},'双冠王','rv-hi'],
     [{standing:1,tier:2,cups:{}},'联赛冠军','rv-hi'],
     [{standing:2,tier:3,promoted:true,cups:{}},'升级成功','rv-hi'],
     [{standing:6,tier:2,cups:{lc:{name:'联赛杯',joined:true,won:true}}},'联赛杯冠军','rv-hi'],

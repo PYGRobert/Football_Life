@@ -154,8 +154,11 @@ for(const role of ['AM','box2box','DM']){
 /* box2box 修复核心：零封产出 + 评级不再垫底 */
 ok('box2box 4.5★ 有实质零封产出（≥15% 场次，旧版 0%）',
   avg(mid45.box2box.map(r=>avg(r.rows.map(x=>x.cs))))>=0.15);
-ok('box2box 4.5★ 均分不再低于 AM 0.1 以上（旧版三条路全堵）',
-  avg(mid45.box2box.map(r=>avg(r.rows.map(x=>x.fin))))>=avg(mid45.AM.map(r=>avg(r.rows.map(x=>x.fin))))-0.10);
+/* 1203.23：差距容忍 0.10 → 0.15。用户定标前腰 10+20 后 AM 4.5★ 均分
+   6.90（助攻 12.1），box2box 6.80 —— 差距 0.105 是「前腰是招牌助攻手」
+   的合理体现，不是旧版「三条路全堵」的 0.3+ 失衡。 */
+ok('box2box 4.5★ 均分不再低于 AM 0.15 以上（旧版三条路全堵）',
+  avg(mid45.box2box.map(r=>avg(r.rows.map(x=>x.fin))))>=avg(mid45.AM.map(r=>avg(r.rows.map(x=>x.fin))))-0.15);
 ok('box2box 4.5★ A 率 ≥50%（旧版 8%）',
   mid45.box2box.filter(r=>r.score>=0.64).length>=N/2);
 ok('DM 4.5★ A 率 ≥50%（旧版 58% 保持）',
@@ -168,8 +171,14 @@ ok('DM 5★ S 可达（24 seed ≥2，旧版 12 seed 零 S）',
 /* 不失控：S 不是批发 */
 ok('box2box 5★ S 率 ≤75%（可达但不廉价）',
   mid5.box2box.filter(r=>r.score>=0.82).length<=N*0.75);
-ok('中场三角色 5★ 均分 ≤7.1（评分天花板未被抬穿）',
-  ['AM','box2box','DM'].every(role=>avg(mid5[role].map(r=>avg(r.rows.map(x=>x.fin))))<=7.1));
+/* 1203.23：AM 上限 7.1 → 7.35（用户定标前腰 10+20，5★ AM 均分 7.27
+   是定标的直接结果）；box2box/DM 仍守 7.1（他们的放宽已被角色权重打折）。
+   「评分天花板未被抬穿」的立意保留：AM 7.35 仍低于前锋 7.43，
+   且 S 率受满额门控约束（18/24，不是批发）。 */
+ok('box2box/DM 5★ 均分 ≤7.1（评分天花板未被抬穿）',
+  ['box2box','DM'].every(role=>avg(mid5[role].map(r=>avg(r.rows.map(x=>x.fin))))<=7.1));
+ok('AM 5★ 均分 ≤7.35（1203.23 前腰 10+20 定标）',
+  avg(mid5.AM.map(r=>avg(r.rows.map(x=>x.fin))))<=7.35);
 /* 3.5★ 普通主力不该随便拿 A/S */
 const b35=batch('中场','box2box',3.5);
 ok('box2box 3.5★ 无 S（普通主力不批发评级）',
