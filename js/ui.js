@@ -1083,8 +1083,14 @@ function openConfirm(text,onYes,opts){
       if(found&&found.length) stale=[...found];
     }
     if(!stale.length&&subEl&&subEl.parentNode){
-      stale=subEl.parentNode.children.filter(n=>
-        n.className&&String(n.className).split(/\s+/).includes('ap-extra'));
+      /* 1204.5 热修：真实浏览器里 parentNode.children 是 HTMLCollection，
+         没有 .filter（1204.4 初版直接 .filter 当场 TypeError，
+         且该分支在「弹窗无残留节点」时必走 —— 实测开档点继续即崩）。
+         先转数组再过滤；测试桩的 children 本就是数组，两条路径都兼容。 */
+      const kids=subEl.parentNode.children;
+      const arr=kids?(Array.isArray(kids)?kids:Array.prototype.slice.call(kids)):[];
+      stale=arr.filter(n=>
+        n&&n.className&&String(n.className).split(/\s+/).includes('ap-extra'));
     }
     stale.forEach(n=>{ if(n.remove) n.remove(); });
   }

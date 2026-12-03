@@ -127,8 +127,8 @@ ok('HTML：休赛期仍是 4 正方格 + 1 宽幅格',
   (html.slice(html.indexOf('<section id="offseason"'),
     html.indexOf('</section>',html.indexOf('<section id="offseason"')))
     .match(/class="tile /g)||[]).length===5);
-ok('版本号已 bump 到 202612040700（7 处）',
-  (html.match(/202612040700/g)||[]).length===7&&!html.includes('202612040600'));
+ok('版本号已 bump 到 202612040800（7 处）',
+  (html.match(/202612040800/g)||[]).length===7&&!html.includes('202612040700'));
 
 /* ---------- 引擎上下文 ---------- */
 const ctx=vm.createContext({console,Math,JSON,Date,Array,Object,Number,String,Boolean,isFinite,isNaN,parseInt,parseFloat,Set,Map});
@@ -527,7 +527,7 @@ console.log('\n-- G UI 实调 --');
     const el={
       id,tagName:'DIV',_text:'',_html:'',_cls:new Set(),dataset:{},
       style:{setProperty:()=>{},removeProperty:()=>{},getPropertyValue:()=>'',cssText:''},
-      children:[],disabled:false,onclick:null,
+      children:[],_kids:null,disabled:false,onclick:null,
       get textContent(){return this._text;},
       set textContent(v){this._text=String(v);},
       get innerHTML(){return this._html;},
@@ -536,11 +536,30 @@ console.log('\n-- G UI 实调 --');
       set className(v){this._cls=new Set(String(v).split(/\s+/).filter(Boolean));},
       classList:{add:(...c)=>c.forEach(x=>el._cls.add(x)),remove:(...c)=>c.forEach(x=>el._cls.delete(x)),
         contains:c=>el._cls.has(c),toggle:(c,on)=>{if(on===undefined)on=!el._cls.has(c);on?el._cls.add(c):el._cls.delete(c);return on;}},
-      appendChild:c=>{el.children.push(c);c.parentNode=el;return c;},
-      remove:()=>{const pn=el.parentNode;if(pn){const i=pn.children.indexOf(el);if(i>=0)pn.children.splice(i,1);el.parentNode=null;}},
-      removeChild:c=>{const i=el.children.indexOf(c);if(i>=0)el.children.splice(i,1);return c;},
+      appendChild:c=>{(el._kids||el.children).push(c);c.parentNode=el;return c;},
+      /* 1204.5：remove 走标准 DOM 的 parentNode.removeChild，
+         不直接摸 pn.children 的数组方法 —— 真实浏览器 children 是
+         HTMLCollection（无 indexOf/filter），桩若依赖数组方法会掩盖真机缺陷 */
+      remove:()=>{const pn=el.parentNode;if(pn&&pn.removeChild){pn.removeChild(el);}el.parentNode=null;},
+      removeChild:c=>{const arr=el._kids||el.children;const i=arr.indexOf(c);if(i>=0)arr.splice(i,1);return c;},
       insertAdjacentHTML:(pos,h)=>{el._html+=String(h);},
-      insertAdjacentElement:(pos,node)=>{const pn=el.parentNode;if(pn){pn.children.splice(pn.children.indexOf(el)+1,0,node);node.parentNode=pn;}return node;},
+      insertAdjacentElement:(pos,node)=>{const pn=el.parentNode;
+        if(pn){
+          if(pos==='afterend'){
+            /* 真实语义：插到 el 之后。兄弟节点从内部数组取（不摸 children 的
+               数组方法），插入走标准 insertBefore */
+            const sib=(pn._kids||[]);
+            const i=sib.indexOf(el);
+            const ref=(i>=0&&i+1<sib.length)?sib[i+1]:null;
+            if(pn.insertBefore) pn.insertBefore(node,ref); else pn.appendChild(node);
+          }else{ pn.appendChild(node); }
+          node.parentNode=pn;
+        }
+        return node;},
+      insertBefore:(node,ref)=>{const arr=el._kids||(el._kids=el.children);
+        const i=ref?arr.indexOf(ref):-1;
+        if(i>=0)arr.splice(i,0,node);else arr.push(node);
+        node.parentNode=el;return node;},
       querySelector:sel=>{if(sel&&sel[0]==='#')return els[sel.slice(1)]||null;return mkEl('');},
       querySelectorAll:()=>[],
       addEventListener:()=>{},setAttribute:(k,v)=>{el.dataset[k]=String(v);},
@@ -665,6 +684,39 @@ console.log('\n-- G UI 实调 --');
   const rr=urun('G.rngState');
   urun('renderVoice(); renderVoice(); renderOffseason()');
   ok('反复渲染面板零 RNG 消耗', urun('G.rngState')===rr);
+  /* ---- 1204.5 热修回归锁：真实浏览器 children 是 HTMLCollection ----
+     1204.4 的 openConfirm 兜底分支直接 parentNode.children.filter(...)，
+     而真实浏览器里 HTMLCollection 没有 .filter —— 桩环境 children 是数组
+     所以旧代码全绿，真机「弹窗无残留节点」时必走该分支当场 TypeError
+     （用户截图：开档点继续即崩 @ui.js:1086）。
+     这里把 confirm 面板的 children 换成「只有 length/索引、无数组方法」的
+     类 HTMLCollection 对象，再走一遍 开弹窗→注入 extra→再开弹窗 清理 全流程。 */
+  const cf=els['confirm-layer'];
+  const realKids=cf.children;
+  cf._kids=realKids;   /* 内部真实数组：DOM 方法走它，children 对外是集合 */
+  const hc={};
+  realKids.forEach((n,i)=>{ hc[i]=n; });
+  Object.defineProperty(hc,'length',{value:realKids.length,writable:true,configurable:true});
+  cf.children=hc;
+  /* 主分支也要真：querySelectorAll 返回当前残留的 extra 节点（NodeList 语义），
+     而不是桩默认的恒空 —— 恒空会把所有调用逼进兜底分支，掩盖主分支问题 */
+  const realQSA=cf.querySelectorAll;
+  cf.querySelectorAll=sel=>(sel==='.ap-extra')
+    ? realKids.filter(n=>n.className&&String(n.className).split(/\s+/).includes('ap-extra'))
+    : [];
+  let threw=null;
+  try{
+    urun('openConfirm("集合语义一",function(){},{sub:"s",extra:"<div class=\\"ap-extra\\">x</div>"})');
+    urun('openConfirm("集合语义二",function(){},{sub:"s"})');
+  }catch(e){ threw=e; }
+  ok('HTMLCollection 语义下 openConfirm 不抛 TypeError', !threw, threw?String(threw.message||threw):'');
+  /* 清理是否真的生效：extra 节点应已从面板摘除（parentNode 置空） */
+  const extraNodes=realKids.filter(n=>n.className&&String(n.className).split(/\s+/).includes('ap-extra'));
+  ok('HTMLCollection 语义下 extra 仍被清掉（不残留）',
+    extraNodes.every(n=>!n.parentNode), String(extraNodes.length));
+  cf.children=realKids;
+  cf._kids=null;
+  cf.querySelectorAll=realQSA;
 }
 
 console.log(`\n==== voice-1204: ${pass} PASS / ${fail} FAIL ====`);
