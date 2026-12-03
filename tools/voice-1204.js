@@ -134,8 +134,8 @@ ok('HTML：休赛期仍是 4 正方格 + 1 宽幅格',
   (html.slice(html.indexOf('<section id="offseason"'),
     html.indexOf('</section>',html.indexOf('<section id="offseason"')))
     .match(/class="tile /g)||[]).length===5);
-ok('版本号已 bump 到 202612040800（7 处）',
-  (html.match(/202612040800/g)||[]).length===7&&!html.includes('202612040700'));
+ok('版本号已 bump 到 202612040900（7 处）',
+  (html.match(/202612040900/g)||[]).length===7&&!html.includes('202612040800'));
 
 /* ---------- 引擎上下文 ---------- */
 const ctx=vm.createContext({console,Math,JSON,Date,Array,Object,Number,String,Boolean,isFinite,isNaN,parseInt,parseFloat,Set,Map});
