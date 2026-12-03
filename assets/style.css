@@ -2097,7 +2097,11 @@ body{
    → 改成不再覆盖背景，跟随 t-attr / t-train / t-data / t-career 各自的色。
    休赛期是深色底（ine-deep→grass-dd 渐变），四块高饱和色块压在上面
    反而比白卡更跳，和"离队/报价"这种重大节点也更配。 */
-#os-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:480px;
+/* 1204.3：底栏必须压住方格。.tile:hover 的 transform 会创建堆叠上下文，
+   而 #os-bar 原先没有 z-index —— 滚动/悬停经过「继续」按钮时，
+   主动示好方格（DOM 里最后一格）会浮到按钮上面。给底栏显式层级：
+   高于方格（auto/0），低于弹层（overlay 50 / confirm 70）。 */
+#os-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:0;width:100%;max-width:480px;z-index:40;
   display:flex;gap:10px;padding:12px 14px;background:rgba(10,20,30,.9);
   padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));
   -webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border-top:3px solid var(--ink)}

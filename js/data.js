@@ -799,7 +799,7 @@ const ROLE_ORDER=['squad','starter','key'];
    band 的判定在 league.js leagueBandOf（直读运行时集团），
    这里只放「文案」与「定位门槛修正」，engine/ui 一律引用，不再各自复制。 */
 const BAND_LABEL={title:'争冠', upper:'中上游', safe:'中游', releg:'保级'};
-/* 定位门槛修正：争冠队抬门槛、保级队降门槛（coachRecommend 与 offerRole 共用） */
+/* 定位门槛修正：争冠队抬门槛、保级队降门槛（coachRecommend 与兴趣值能力匹配共用） */
 const BAND_ROLE_REQ={title:0.5, upper:0.25, safe:0, releg:-0.30};
 
 /* ---------- 赛季评级满额表：全站唯一来源 ----------

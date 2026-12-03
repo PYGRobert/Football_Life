@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=202612040400">
+<link rel="stylesheet" href="assets/style.css?v=202612040600">
 </head>
 <body>
 
@@ -756,21 +756,15 @@
         <div class="t-sub" id="os-contract-sub">—</div>
         <div class="t-foot">查看合同详情 ›</div>
       </button>
-      <button class="tile t-train" id="os-offers">
-        <div class="t-head"><span class="t-name">购买报价</span></div>
-        <div class="t-main" id="os-offers-count">0</div>
-        <div class="t-sub" id="os-offers-sub">—</div>
-        <div class="t-foot">查看全部报价 ›</div>
-      </button>
       <button class="tile t-career" id="os-retire">
         <div class="t-head"><span class="t-name">退役</span></div>
         <div class="t-main small" id="os-retire-main">—</div>
         <div class="t-sub" id="os-retire-sub">—</div>
         <div class="t-foot">结束职业生涯 ›</div>
       </button>
-      <!-- 1204.2 主动示好：签约改主动项。玩家主动向心仪球队示好，
-           对方按自身处境与玩家发挥给兴趣值，≥60 才递报价。
-           每休赛期 3 次机会。放在退役前：它是「去留决策」的主动通道。 -->
+      <!-- 1204.2 主动示好 / 1204.3 起为唯一转会通道：购买报价模块已移除。
+           玩家主动向心仪球队示好，对方按自身处境与玩家发挥给兴趣值，
+           ≥60 才递报价。每休赛期 3 次机会。母队续约入口在「当前合同」。 -->
       <button class="tile t-approach" id="os-approach">
         <div class="t-head"><span class="t-name">主动示好</span></div>
         <div class="t-main" id="os-approach-count">3</div>
@@ -891,7 +885,7 @@
 
 <div class="overlay" role="dialog" aria-modal="true" id="offer-layer">
   <div class="panel">
-    <div class="panel-head">报价与邀请</div>
+    <div class="panel-head"><span>报价与邀请</span><button class="panel-close" data-close="offer-layer">×</button></div>
     <div class="panel-body" id="offers-box"></div>
   </div>
 </div>
@@ -930,11 +924,11 @@
 
 
 <!-- 依赖顺序：配置数据 → 联赛内核 → 杯赛内核 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=202612040400"></script>
-<script src="js/data.js?v=202612040400"></script>
-<script src="js/league.js?v=202612040400"></script>
-<script src="js/cups.js?v=202612040400"></script>
-<script src="js/engine.js?v=202612040400"></script>
-<script src="js/ui.js?v=202612040400"></script>
+<script src="js/leagues.js?v=202612040600"></script>
+<script src="js/data.js?v=202612040600"></script>
+<script src="js/league.js?v=202612040600"></script>
+<script src="js/cups.js?v=202612040600"></script>
+<script src="js/engine.js?v=202612040600"></script>
+<script src="js/ui.js?v=202612040600"></script>
 </body>
 </html>

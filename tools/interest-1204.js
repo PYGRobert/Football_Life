@@ -39,8 +39,8 @@ ok('migrateSave 兜底示好字段',
   /if\(typeof S\.approachesLeft!=='number'\) S\.approachesLeft=APPROACHES_PER_OFFSEASON;/.test(eng)
   &&/if\(!Array\.isArray\(S\.approachLog\)\) S\.approachLog=\[\];/.test(eng));
 ok('OFFER_INFO 含 approach 类型', /approach:\{kicker:'主动示好 · 对方回应'/.test(ui));
-ok('buyOffers/filterOffers kinds 含 approach',
-  (ui.match(/'contract','upgrade','sell','renew','approach'/g)||[]).length>=3);
+ok('buyOffers kinds 收窄为 renew/approach（1204.3 被动市场移除）',
+  /function buyOffers\(\)\{ return \(G&&G\.offers\|\|\[\]\)\.filter\(o=>\['renew','approach'\]\.includes\(offerKind\(o\)\)\); \}/.test(ui));
 ok('休赛期示好方格 + 面板 HTML', html.includes('id="os-approach"')&&html.includes('id="ov-approach"')
   &&html.includes('id="ap-tabs"')&&html.includes('id="ap-list"')&&html.includes('id="ap-log"'));
 ok('示好方格绑定 + renderApproach/doApproach 存在',
@@ -49,6 +49,33 @@ ok('示好方格绑定 + renderApproach/doApproach 存在',
 ok('CSS 示好面板样式齐全', css.includes('.tile.t-approach')&&css.includes('.ap-club')
   &&css.includes('.ap-interest')&&css.includes('.ap-result-bar'));
 ok('报价卡展示示好兴趣值', /o\.kind==='approach'&&typeof o\.interest==='number'/.test(ui));
+
+/* ---------- A2 · 1204.3 购买报价模块移除 + 浮层修复 ---------- */
+ok('引擎被动报价生成器全部移除',
+  !/function genOffers\(/.test(eng)&&!/function genEliteBid\(/.test(eng)
+  &&!/function genChampionBid\(/.test(eng)&&!/function genHeadlinerBids\(/.test(eng)
+  &&!/function genUpgradeOffer\(/.test(eng)&&!/function genSellOffers\(/.test(eng)
+  &&!/function seasonFate\(/.test(eng));
+ok('advanceSeason 结算清空报价（到期只留母队续约）',
+  /G_\.offers=\[\];\n  if\(G_\.contractYears<=0\)\{/.test(eng));
+ok('migrateSave 过滤旧被动报价（只留 renew/approach）',
+  /S\.offers=S\.offers\.filter\(o=>o && \(o\.kind==='renew'\|\|o\.kind==='approach'\)\);/.test(eng));
+ok('购买报价方格从 HTML 移除', !html.includes('id="os-offers"'));
+ok('OFFER_INFO 只剩 renew/approach',
+  !/contract:\{kicker/.test(ui)&&!/upgrade :\{kicker/.test(ui)&&!/sell    :\{kicker/.test(ui));
+ok('合同面板承接报价入口（from=ov-contract）',
+  /showOffers\(\{kinds:\['renew','approach'\],from:'ov-contract'\}\)/.test(ui));
+ok('offer-layer 带返回按钮', html.includes('data-close="offer-layer"'));
+ok('拒绝报价只移除当前份（不清空全部）',
+  /const si=G\.offers\.indexOf\(o\); if\(si>=0\) G\.offers\.splice\(si,1\);/.test(ui));
+ok('os-bar 显式 z-index 压住悬停方格（浮层修复）',
+  /#os-bar\{[^}]*z-index:40;/.test(css));
+ok('openConfirm 统一清理 ap-extra（兴趣条不再残留到下个弹窗）',
+  /querySelectorAll\('\.ap-extra'\)/.test(ui)&&/stale\.forEach\(n=>\{ if\(n\.remove\) n\.remove\(\); \}\)/.test(ui));
+ok('示好兴趣条走 opts.extra（不再调用方 insertAdjacentHTML 后无人收尸）',
+  /yes:'查看报价', no:'稍后再看', extra:bar/.test(ui)
+  &&/yes:'知道了', no:'关闭', extra:bar/.test(ui)
+  &&!/sub\.insertAdjacentHTML\('afterend',bar\)/.test(ui));
 
 /* ---------- 引擎上下文（B/C/D 章） ---------- */
 const ctx=vm.createContext({console,Math,JSON,Date,Array,Object,Number,String,Boolean,isFinite,isNaN,parseInt,parseFloat,Set,Map});
@@ -187,12 +214,14 @@ console.log('\n-- E UI 实调 --');
       get textContent(){return this._text;},
       set textContent(v){this._text=String(v);},
       get innerHTML(){return this._html;},
-      set innerHTML(v){this._html=String(v);if(this._html==='')this.children.length=0;},
+      /* 与真实 DOM 一致：任何 innerHTML 赋值都重建子节点 */
+      set innerHTML(v){this._html=String(v);this.children.length=0;},
       get className(){return [...this._cls].join(' ');},
       set className(v){this._cls=new Set(String(v).split(/\s+/).filter(Boolean));},
       classList:{add:(...c)=>c.forEach(x=>el._cls.add(x)),remove:(...c)=>c.forEach(x=>el._cls.delete(x)),
         contains:c=>el._cls.has(c),toggle:(c,on)=>{if(on===undefined)on=!el._cls.has(c);on?el._cls.add(c):el._cls.delete(c);return on;}},
-      appendChild:c=>{el.children.push(c);return c;},
+      appendChild:c=>{el.children.push(c);c.parentNode=el;return c;},
+      remove:()=>{const pn=el.parentNode;if(pn){const i=pn.children.indexOf(el);if(i>=0)pn.children.splice(i,1);el.parentNode=null;}},
       removeChild:c=>{const i=el.children.indexOf(c);if(i>=0)el.children.splice(i,1);return c;},
       insertAdjacentHTML:(pos,h)=>{el._html+=String(h);},
       querySelector:sel=>{if(sel&&sel[0]==='#')return els[sel.slice(1)]||null;return mkEl('');},
@@ -206,6 +235,13 @@ console.log('\n-- E UI 实调 --');
   }
   const els={};
   [...new Set((html.match(/id="([^"]+)"/g)||[]).map(s=>s.slice(4,-1)))].forEach(id=>{els[id]=mkEl(id);});
+  /* 1204.4：登记静态 HTML 的父子关系（openConfirm 的 extra 插入/清理
+     依赖 confirm-sub.parentNode）。只接需要的几条，不解析整棵 DOM。 */
+  const link=(pid,cid)=>{const p=els[pid],c=els[cid];if(p&&c){p.children.push(c);c.parentNode=p;}};
+  link('confirm-layer','confirm-text');
+  link('confirm-layer','confirm-sub');
+  link('confirm-layer','confirm-warn');
+  link('confirm-layer','confirm-btns');
   const document={getElementById:id=>els[id]||null,
     querySelector:sel=>{if(sel&&sel[0]==='#')return els[sel.slice(1)]||null;return null;},
     querySelectorAll:()=>[],createElement:tag=>{const e=mkEl('');e.tagName=String(tag).toUpperCase();return e;},
@@ -258,6 +294,64 @@ console.log('\n-- E UI 实调 --');
   ok('切换到英冠 tab 后列表仍 20 支', els['ap-list'].children.length===20);
   /* 重渲染后 children 重建，取新元素验高亮 */
   ok('英冠 tab 高亮', els['ap-tabs'].children[1].className.includes('on'));
+
+  /* ---- 1204.4：兴趣条生命周期 = 弹窗生命周期 ---- */
+  /* 上面 btn10.onclick() 已触发一次示好（成功或婉拒都会 openConfirm）。
+     确认框里应有且仅有一份 ap-extra；再开一个普通确认框必须清掉。 */
+  {
+    const cfPanel=els['confirm-layer'];
+    /* 桩的 querySelectorAll 返回 []，清理走 children 兜底 ——
+       但 confirm-sub 的 parentNode 在桩里未登记（HTML 静态结构），
+       所以这里直接验 openConfirm 的 extra 插入/清理行为本身。 */
+    urun(`openConfirm('测试弹窗',()=>{},{sub:'普通确认',extra:'<div class="ap-result-bar"></div>'})`);
+    /* 插入后 sub 的兄弟里应出现 ap-extra（桩路径） */
+    const sub=els['confirm-sub'];
+    const hasExtra=sub.parentNode
+      ?sub.parentNode.children.some(n=>String(n.className).includes('ap-extra'))
+      :false;
+    ok('extra 注入确认框（ap-extra 容器）', hasExtra===true);
+    urun(`openConfirm('下一个弹窗',()=>{},{sub:'不带 extra'})`);
+    const stillThere=sub.parentNode
+      ?sub.parentNode.children.some(n=>String(n.className).includes('ap-extra'))
+      :false;
+    ok('下一个 openConfirm 清掉上一轮兴趣条', stillThere===false);
+  }
+
+  /* ---- 1204.3：报价入口收进合同面板 + 拒绝只移除当前份 ---- */
+  /* 构造：母队续约 + 一份示好回应并存 */
+  urun(`
+    G.offers=[
+      {kind:'renew',club:myClubName(G),tier:G.clubTier,clubIdx:G.clubIdx,band:'title',
+       role:ROLE_PLAN[G.roleId].name,salary:G.salary*1.18,years:3,renew:true},
+      {kind:'approach',club:'测试联',tier:1,clubIdx:3,band:'upper',
+       role:ROLE_PLAN.starter.name,salary:G.salary*1.3,years:3,interest:75}
+    ];
+  `);
+  urun('renderContract()');
+  const cbody=els['contract-body'];
+  const entryBtn=cbody.children.find(c=>c.tagName==='BUTTON');
+  ok('合同面板出现待处理报价入口（2 份）',
+    !!entryBtn&&entryBtn.textContent.includes('2'));
+  /* 点开报价层：来源记录 + 两张卡 */
+  entryBtn.onclick();
+  ok('报价层从合同面板打开（panelFrom 记录）',
+    urun("panelFrom['offer-layer']")==='ov-contract');
+  ok('报价层渲染 2 张卡', els['offers-box'].children.length===2);
+  /* 拒绝第一张（续约）→ 只移除它，另一张还在 */
+  const card0=els['offers-box'].children[0];
+  const stayBtn=card0.children.filter(c=>c.tagName==='BUTTON')[1];
+  stayBtn.onclick();
+  ok('拒绝续约只移除当前份（示好回应保留）',
+    urun('G.offers.length')===1&&urun("G.offers[0].kind")==='approach');
+  ok('报价层剩 1 张卡且不关闭', els['offers-box'].children.length===1
+    &&els['offer-layer'].classList.contains('show'));
+  /* 拒绝最后一张 → 层关闭 */
+  const card1=els['offers-box'].children[0];
+  const stayBtn1=card1.children.filter(c=>c.tagName==='BUTTON')[1];
+  stayBtn1.onclick();
+  ok('拒绝最后一份后报价层关闭', !els['offer-layer'].classList.contains('show'));
+  ok('报价清空后合同面板不再显示入口',
+    (urun('renderContract()'),!els['contract-body'].children.some(c=>c.tagName==='BUTTON')));
 }
 
 console.log(`\n== interest-1204: ${pass} passed, ${fail} failed ==`);

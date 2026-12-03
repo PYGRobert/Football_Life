@@ -3161,8 +3161,6 @@ function advanceSeason(){
   /* 球队排名：按球队档位基准 ± 浮动，你的发挥是唯一变量（±3）。
      playerImpact = 你的赛季表现换算成排名偏移（好 → 上移，差 → 下移） */
   /* 排名直接取积分榜（联赛已经踢完 38 轮） */
-  const playerGood=seasonSummary.apps>=5 && seasonSummary.avgRating>=6.4;
-  const playerBad=seasonSummary.apps<5 || seasonSummary.avgRating<5.9;
   let standing=G_.league?leaguePos(G_.league,G_.clubIdx):10;
   standing=clamp(standing,1,20);
   /* 你所属档位的球队不降级则 17/18 名由力争保级档随机一家承担 */
@@ -3201,11 +3199,8 @@ function advanceSeason(){
     /* 第五级别末段保级成功：小幅声望，不触发降级 */
     G_.rep=clamp(G_.rep+1,0,100);
   }
-  /* 命运事件：升降级已由积分榜决定，这里只取「挂牌出售 / 上级求购」
-     两类报价，不再用 seasonFate 的 promoted/relegated 改写名次。
-     用赛季所属级别（seasonSummary.tier），不是升降级后的新级别。 */
-  const fate=seasonFate({standing, playerGood, playerBad, clubTier:seasonSummary.tier});
-  if(fate.event) seasonSummary.fateEvent=fate.event;
+  /* 1204.3：命运事件（挂牌出售/上级求购）随被动报价市场一并移除 ——
+     升降级由积分榜决定，去留由玩家主动示好决定，不再有系统塞来的报价。 */
   /* 升降级后：换成新级别里一支定位相近的球队
      （升班马落在下游、降级队落在上游，符合真实处境） */
   if(seasonSummary.promoted){
@@ -3317,28 +3312,13 @@ function advanceSeason(){
     if(rnd()<rp){ retire(G_); return {retired:true, summary:seasonSummary}; }
   }
   G_.contractYears--;
-  /* 报价生成（1202.7 现实化）：
-     赛季命运事件 > 荣誉/S 级求购 > 合同到期市场 > 表现画像市场。
-     · 夺冠 + A 级：同级争冠队求购（冠军成员的地位就是底价）
-     · S 级：更上一级保级队 + 同级争冠队
-     · hot/A/S：低一档平台「宁为鸡头」核心报价（最多 2 家）
-     · 续约报价保留现定位（你没换队，地位不重置）
-     offerUsed 跨生成器共享去重；外部报价总数裁剪到 10 家（续约不占额度）。 */
-  const offerUsed=new Set();
-  const form=marketForm(seasonSummary);
-  const gradeScore=seasonGradeScore(seasonSummary);
-  const sGrade=gradeScore>=0.82 && !seasonSummary.promoted;
-  const aGrade=gradeScore>=0.64 && gradeScore<0.82;
-  const champion=seasonSummary.standing===1;
-  const starMarket=sGrade || (aGrade && champion);
-  if(seasonSummary.fateEvent==='upgrade') genUpgradeOffer(G_, offerUsed);
-  else if(seasonSummary.fateEvent==='sell') genSellOffers(G_, offerUsed);
-  else if(G_.contractYears<=0){
-    genOffers(G_, offerUsed, form);
-    if(sGrade){ genEliteBid(G_, offerUsed); genChampionBid(G_, seasonSummary, offerUsed); }
-    else if(aGrade && champion){ genChampionBid(G_, seasonSummary, offerUsed); }
-    if(form==='hot' || aGrade || sGrade) genHeadlinerBids(G_, offerUsed);
-    /* 合同到期：母队先递上一份续约合同，定位原样保留 */
+  /* 1204.3：被动报价市场整体移除 —— 签约改主动项（1204.2 兴趣值系统）。
+     旧版在这里按「命运事件 > 荣誉求购 > 到期市场 > 表现画像」生成最多
+     10 家外部报价；现在转会通道只有玩家主动示好（approachClub），
+     球队不再不问自来的递报价。结算时清空旧报价，休赛期从零开始。
+     唯一保留的被动合同：到期时母队的续约报价（定位原样保留）。 */
+  G_.offers=[];
+  if(G_.contractYears<=0){
     const bandName=BAND_LABEL[bandOf(G_.clubTier,G_.clubIdx)]||'中游';
     const curRole=ROLE_ORDER.indexOf(G_.roleId)>=0?G_.roleId:'squad';
     G_.offers.unshift({
@@ -3350,21 +3330,6 @@ function advanceSeason(){
       years:ri(2,3), fee:0, renew:true
     });
   }
-  else if(starMarket){
-    if(sGrade) genEliteBid(G_, offerUsed);
-    genChampionBid(G_, seasonSummary, offerUsed);
-    genHeadlinerBids(G_, offerUsed);
-  }
-  else if(form==='hot'){
-    genOffers(G_, offerUsed, form);   /* 打得好，自然有人来问（高级别/同级上游） */
-    genHeadlinerBids(G_, offerUsed);
-  }
-  else if(form==='cold') genOffers(G_, offerUsed, form);  /* 打得差/出场少：低级别球队来捡人 */
-  /* 外部报价上限 10 家（续约是母队合同，不占市场额度）：
-     插队到最前的荣誉/鸡头报价优先保留，裁掉列表尾部的普通报价。 */
-  const renewOffers=G_.offers.filter(o=>o.kind==='renew');
-  const marketOffers=G_.offers.filter(o=>o.kind!=='renew').slice(0,10);
-  G_.offers=renewOffers.concat(marketOffers);
   return {retired:false, summary:seasonSummary};
 }
 
@@ -3392,42 +3357,11 @@ function retire(G_){
   G_.legacy.sSeasons=G_.history.filter(h=>isSGradeSeason(h)).length;
 }
 
-/* ---------- 赛季命运（升降级 + 球队事件） ----------
-   规则（纯函数，便于测试）：
-   · 球队成绩好（前 3）+ 你数据差 → 球队出售你 / 租借你（事件，玩家自选去留）
-   · 球队成绩好 + 你数据不差 → 大概率随队升级（0.8）；冲超失败但你数据好 → 上级俱乐部求购
-   · 球队成绩一般（4~14）+ 你数据好（场均评分）→ 高一级球队求购事件
-   · 球队成绩差（≥15）+ 你数据差 → 一起降级（17 名起几乎必降）
-   · 球队成绩差 + 你数据好 → 你个人扛队，降级概率显著降低
-   本作评分标尺偏严（赛季场均中位 ≈5.9~6.4）：数据好 = 场均 ≥6.4 且出场 ≥5；
-   数据差 = 场均 <5.9 或出场 <5；其余为中性。 */
-function seasonFate(o){
-  const standing=o.standing, good=!!o.playerGood, bad=!!o.playerBad, tier=o.clubTier;
-  const f={promoted:false,relegated:false,event:null};
-  if(standing<=3){
-    if(bad){ f.event='sell'; }
-    else if(tier>1){
-      if(rnd()<0.8) f.promoted=true;
-      else if(good) f.event='upgrade';   /* 冲超失败，个人表现吸引上级俱乐部 */
-    }
-  }else if(standing>=15){
-    let p;
-    if(bad) p=standing>=17?0.95:0.60;
-    else if(good) p=standing>=17?0.55:0.25;
-    else p=standing>=17?0.80:0.45;
-    if(tier<5 && rnd()<p) f.relegated=true;
-  }else{
-    if(good && tier>1) f.event='upgrade';
-  }
-  return f;
-}
-
-/* 赛季表现画像（1202.5）：报价方向与待遇的唯一表现依据。
-   口径与 seasonFate 的 playerGood/playerBad 一致（本作评分标尺偏严，
-   赛季场均中位 ≈5.9~6.4）：
-     hot  = 出场 ≥5 且场均 ≥6.4   → 高级别球队来问价 / 同级更好待遇
-     cold = 出场 <5 或场均 <5.9   → 低级别报价 / 同级下游
-     warm = 其余                  → 同级市场，待遇随行就市
+/* 赛季表现画像（1202.5；1204.3 起只服务兴趣值的表现声望分量）。
+   本作评分标尺偏严（赛季场均中位 ≈5.9~6.4）：
+     hot  = 出场 ≥5 且场均 ≥6.4   → 声望分量 +4
+     cold = 出场 <5 或场均 <5.9   → 声望分量 -4
+     warm = 其余                  → 不加不减
    没踢过球（apps=0）不算 cold 也不算 hot：市场只按能力（CA/身价）估价。 */
 function marketForm(s){
   const apps=(s&&s.apps)||0, avg=(s&&s.avgRating)||0;
@@ -3436,76 +3370,49 @@ function marketForm(s){
   return 'warm';
 }
 
-/* 转会报价（1202.6：上限 10 家；租借已移除，全部是永久转会）。
-   定位逻辑：球队按档位（争冠/中上游/中游/保级）对球员能力有不同门槛——
-   保级队敢把主力位给新人，争冠队只肯给轮换位置。
+/* 赛季评级得分（与成绩单 seasonGrade 同口径：贡献 40% + 场均评分 60%，
+   不含荣誉/出场）。满额表 GRADE_TARGET 在 data.js，全站单一来源。
+   S ≥0.82 / A ≥0.64 / B ≥0.45 / C ≥0.26 / 其余 D。
 
-   方向与表现挂钩（1202.5）：
-     hot  → 4 家高一级 + 6 家同级上游，薪资 ×1.25，不再出现低级别问价
-     cold → 2 家同级下游 + 8 家低一级，薪资 ×0.85
-     warm → 2 家按 CA/身价概率升级 + 2 家低一级 + 6 家同级 */
-function genOffers(G_, used, form){
-  G_.offers=[];
-  const ca=calcCA(G_);
-  const f=form||'warm';
-  const tiers=[];
-  const bands=[];   /* 与 tiers 一一对应：null=全联赛随机，[lo,hi]=档位区间 */
-  if(f==='hot'){
-    /* 表现好：高级别球队主动来问价（4 家），同级只挑上游（6 家） */
-    for(let i=0;i<4;i++){
-      if(G_.clubTier>1){ tiers.push(G_.clubTier-1); bands.push(null); }
-      else { tiers.push(1); bands.push([0,9]); }
-    }
-    for(let i=0;i<6;i++){ tiers.push(G_.clubTier); bands.push([0,9]); }
-  }else if(f==='cold'){
-    /* 表现差 / 出场少：同级只有下游肯接（2 家），其余是低级别问价（8 家）。
-       已在最低级别（tier5）时无处可降，全部落到同级下游。 */
-    for(let i=0;i<2;i++){ tiers.push(G_.clubTier); bands.push([10,19]); }
-    for(let i=0;i<8;i++){
-      tiers.push(clamp(G_.clubTier+1,1,5));
-      bands.push(G_.clubTier<5?null:[10,19]);
-    }
-  }else{
-    /* 中性：2 个可能升一级（概率按 CA 与身价 5%~60%），2 个低一级，6 个同级 */
-    const upChance=clamp(0.05+(ca-110)/300+Math.min(G_.marketValue,3000)/3000*0.10,0.05,0.60);
-    for(let i=0;i<2;i++){
-      if(rnd()<upChance && G_.clubTier>=2) tiers.push(G_.clubTier-1); else tiers.push(G_.clubTier);
-      bands.push(null);
-    }
-    for(let i=0;i<2;i++){ tiers.push(G_.clubTier+1); bands.push(null); }
-    for(let i=0;i<6;i++){ tiers.push(G_.clubTier); bands.push(null); }
-  }
-  /* 待遇随表现分化：hot 溢价 25%，cold 折价 15%（warm 维持原样） */
-  const payMul=f==='hot'?1.25:f==='cold'?0.85:1;
-  tiers.forEach((t0,i)=>{
-    let tier=clamp(t0,1,5);
-    /* 中性档的「低一级」有 30% 概率被母队级别截回（旧逻辑保留）；
-       hot/cold 的方向是表现决定的，不再掷骰改写 */
-    if(f==='warm' && tier>G_.clubTier && rnd()<0.7) tier=G_.clubTier;
-    tier=clamp(tier,1,5);
-    const b=bands[i];
-    const clubIdx=pickClubIdx(G_,tier,used,b?b[0]:4,b?b[1]:19);
-    G_.offers.push({
-      kind:'contract',
-      club:clubName(tier,clubIdx), tier, clubIdx,
-      band:bandOf(tier,clubIdx),
-      role:ROLE_PLAN[marketRole(G_,tier,clubIdx)].name,
-      salary:Math.max(G_.salary+3,Math.round(G_.marketValue*0.012*(0.9+rnd()*0.6)*payMul)+8),
-      years:ri(2,4)
-    });
-  });
+   1203 Phase C：杯赛让一季最多踢到 48 场（38 联赛 + 10 杯赛）。
+   GRADE_TARGET 是按「38 场联赛」标定的，若直接用总贡献除以它，
+   杯赛走得远的球队会白拿评级 —— 评级衡量的是「每场踢得多好」，
+   不是「踢了多少场」。所以出场超过 38 场时把贡献折算回 38 场基准。
+   出场 ≤38 场（含轮换/轮休导致的少出场）保持原口径不变，
+   既有回归基线与低出场赛季的判定完全不受影响。 */
+function seasonGradeScore(s){
+  if(!s || s.apps===0) return 0;
+  /* 1203.23：中场三角色（AM/box2box/DM）满额随星级放宽 ——
+     5★ ×1.5（t³ 门控，4.5★ ×1.21 / 3.5★ 几乎不动）。
+     用户定标前腰 10+20 后，5★ 中场的产出期望远高于 1203.16 的满额
+     （AM 52 是按「6 球 10 助」定的）；不放宽则 S 批发（实测 8/8）。
+     其他位置满额不动：前锋 35+10 的 impact 本就该拿 S（球王赛季）。
+     老存档 summary 无 stars → 按 4★ 兜底（×1.03，几乎无影响）。 */
+  const midRole=['AM','box2box','DM'].indexOf(s.role)>=0;
+  const tG=clamp(((s.stars||4)-3)/2,0,1);
+  const tgt=gradeTargetOf(s).impact*(midRole?(1+0.5*tG*tG*tG):1);
+  const apps=s.apps||0;
+  const impact=(apps>38)?(s.impact||0)*38/apps:(s.impact||0);
+  const impScore=clamp(Math.max(0,impact)/tgt,0,1);
+  /* 1203.16：评分分满额 7.6 → 7.4。实测 5★ 顶级画像均分 6.9~7.0，
+     旧满额下评分分最高只有 0.60，S（0.82）对中场数学上不可达。
+     7.4 = 本作标尺下「整季持续高光」的合理上限，S 可达但不廉价。 */
+  const ratingScore=clamp(((s.avgRating||5.5)-6.0)/1.4,0,1);
+  return impScore*0.4+ratingScore*0.6;
 }
+function isSGradeSeason(s){ return seasonGradeScore(s)>=0.82; }
+function isAGradeSeason(s){ const x=seasonGradeScore(s); return x>=0.64 && x<0.82; }
 
 /* ============================================================
    1204.2 主动示好 + 球队兴趣值系统
    ------------------------------------------------------------
    用户设计：签约改主动项 —— 玩家主动向球队示好，球队按自身处境
-   与玩家发挥给「兴趣值」= 签下机会。被动报价（genOffers）保留，
-   示好是「我想要的球队」的主动通道。
+   与玩家发挥给「兴趣值」= 签下机会。1204.3 起被动报价市场已整体移除，
+   示好是唯一的转会通道（母队续约除外）。
 
    兴趣 = 能力匹配(0~50) + 处境需求(0~25) + 表现声望(0~25) + 掷骰(±8)
    · 能力匹配：你在**对方联赛**的星级 vs 对方档位门槛（BAND_ROLE_REQ）。
-     争冠队只肯给 4.2★+ 核心位，保级队 3★ 也敢要 —— 与 offerRole 同口径。
+     争冠队只肯给 4.2★+ 核心位，保级队 3★ 也敢要（BAND_ROLE_REQ 门槛）。
    · 处境需求：保级队饥不择食(22) > 中游(15) > 中上游(9) > 争冠队挑剔(4)。
    · 表现声望：上赛季评级分 ×18 + hot 加成 4 / cold 减 4 + 升级联赛 +5
      − 高龄折扣（31 岁起每岁 −0.8）。
@@ -3534,7 +3441,7 @@ function interestBase(g,tier,clubIdx,summary){
   rep=clamp(rep,0,25);
   return {fit,need,rep,total:fit+need+rep,stars:st,band};
 }
-/* 兴趣值 → 定位承诺（与 offerRole 的星级门槛同口径，但按兴趣分档） */
+/* 兴趣值 → 定位承诺（按兴趣分档：80核心/70先发/其余轮换） */
 function interestRole(interest){
   if(interest>=80) return 'key';
   if(interest>=70) return 'starter';
@@ -3576,242 +3483,6 @@ function approachClub(g,tier,clubIdx){
   }
   rec.offer=false;
   return {ok:true,interest,offer:null,rec};
-}
-
-/* 报价俱乐部去重：同一休赛期里每家俱乐部只出价一次（含巨头求购/越级求购）。
-   used 是跨所有报价生成器共享的 Set，键为 tier:clubIdx。
-   首选区间 [lo,hi] 内拿不到新俱乐部时，放宽到全联赛 [0,19]；
-   全部撞车（理论上不会发生：每级联赛 20 支队 > 最大报价数）再放开母队限制。 */
-function pickClubIdx(G_,tier,used,lo,hi){
-  const myKey=tier+':'+G_.clubIdx;
-  const tryPick=(a,b)=>{
-    for(let i=0;i<40;i++){
-      const idx=ri(a,b);
-      const key=tier+':'+idx;
-      if(key!==myKey && !used.has(key)){ used.add(key); return idx; }
-    }
-    return -1;
-  };
-  let idx=tryPick(lo,hi);
-  if(idx<0) idx=tryPick(0,19);
-  if(idx<0){ /* 极端兜底：只排除母队 */
-    do{ idx=ri(0,19); }while(idx===G_.clubIdx);
-    used.add(tier+':'+idx);
-  }
-  return idx;
-}
-
-/* 定位降一档：1202.7 起只用于「跳高一级豪门」的沉淀降档
-   （key→starter / starter→squad / squad→squad），不再无差别压所有报价。
-   同级/低级别报价的地位保底见 marketRole。 */
-function offerRoleDown(roleId){
-  const i=ROLE_ORDER.indexOf(roleId);
-  if(i<=0) return ROLE_ORDER[0];
-  return ROLE_ORDER[i-1];
-}
-
-/* 转会时给出的定位：把「你的星级」放进目标联赛的坐标里估算。
-   门槛按球队档位拉开差距——保级队求贤若渴（低门槛），争冠队人才济济（高门槛）。
-
-   v1134 重写：原来的门槛是「3★ 就给常规先发、3.6★ 给核心」，
-   等于「刚到队就坐稳主力」。这跟用户要的「升级后要沉淀 1~2 季」正好相反，
-   实测转会报价里 8 次有 4 次直接给核心球员。
-   现在的原则是：**先证明自己，再谈地位**。
-     · 3★（刚到队、联赛平均）      → 有用一员（替补轮换，靠表现上位）
-     · 3.5★（略高于平均）          → 常规先发
-     · 4.2★（明显强于平均）        → 核心球员
-   档位修正：争冠队门槛再抬 0.5★、保级队降 0.3★ ——
-   强队不缺口人，弱队求贤若渴，这也符合真实转会。
-   注意：本函数只给「能力评估值」。1202.7 起最终写进报价前过
-   marketRole：同级/低级别保底当前定位，跳高一级才降一档。 */
-function offerRole(G_,tier,clubIdx){
-  const st=caStars(calcCA(G_),tier);
-  const band=bandOf(tier,clamp(clubIdx||0,0,19));
-  const bandReq=BAND_ROLE_REQ[band]||0;
-  const gap=(st-3)-bandReq;
-  if(gap>=1.2) return 'key';        /* 4.2★+ */
-  if(gap>=0.5) return 'starter';    /* 3.5★+ */
-  return 'squad';                   /* 1202.6：最低档=有用一员（边缘球员已移除） */
-}
-
-/* 赛季评级得分（与成绩单 seasonGrade 同口径：贡献 40% + 场均评分 60%，
-   不含荣誉/出场）。满额表 GRADE_TARGET 在 data.js，全站单一来源。
-   S ≥0.82 / A ≥0.64 / B ≥0.45 / C ≥0.26 / 其余 D。
-
-   1203 Phase C：杯赛让一季最多踢到 48 场（38 联赛 + 10 杯赛）。
-   GRADE_TARGET 是按「38 场联赛」标定的，若直接用总贡献除以它，
-   杯赛走得远的球队会白拿评级 —— 评级衡量的是「每场踢得多好」，
-   不是「踢了多少场」。所以出场超过 38 场时把贡献折算回 38 场基准。
-   出场 ≤38 场（含轮换/轮休导致的少出场）保持原口径不变，
-   既有回归基线与低出场赛季的判定完全不受影响。 */
-function seasonGradeScore(s){
-  if(!s || s.apps===0) return 0;
-  /* 1203.23：中场三角色（AM/box2box/DM）满额随星级放宽 ——
-     5★ ×1.5（t³ 门控，4.5★ ×1.21 / 3.5★ 几乎不动）。
-     用户定标前腰 10+20 后，5★ 中场的产出期望远高于 1203.16 的满额
-     （AM 52 是按「6 球 10 助」定的）；不放宽则 S 批发（实测 8/8）。
-     其他位置满额不动：前锋 35+10 的 impact 本就该拿 S（球王赛季）。
-     老存档 summary 无 stars → 按 4★ 兜底（×1.03，几乎无影响）。 */
-  const midRole=['AM','box2box','DM'].indexOf(s.role)>=0;
-  const tG=clamp(((s.stars||4)-3)/2,0,1);
-  const tgt=gradeTargetOf(s).impact*(midRole?(1+0.5*tG*tG*tG):1);
-  const apps=s.apps||0;
-  const impact=(apps>38)?(s.impact||0)*38/apps:(s.impact||0);
-  const impScore=clamp(Math.max(0,impact)/tgt,0,1);
-  /* 1203.16：评分分满额 7.6 → 7.4。实测 5★ 顶级画像均分 6.9~7.0，
-     旧满额下评分分最高只有 0.60，S（0.82）对中场数学上不可达。
-     7.4 = 本作标尺下「整季持续高光」的合理上限，S 可达但不廉价。 */
-  const ratingScore=clamp(((s.avgRating||5.5)-6.0)/1.4,0,1);
-  return impScore*0.4+ratingScore*0.6;
-}
-function isSGradeSeason(s){ return seasonGradeScore(s)>=0.82; }
-function isAGradeSeason(s){ const x=seasonGradeScore(s); return x>=0.64 && x<0.82; }
-
-/* 报价定位的现实规则（1202.7）：卖方市场按「你刚踢出来的地位」出价，
-   不是买方联赛重新面试你。
-   · 同级 / 低级别 / 低一档球队：保底 = 你当前定位。核心球员收到的
-     报价至少是核心 —— 你在冠军队证明过的地位就是全市场公认的底价。
-   · 跳高一级豪门：允许降一档（key→starter）—— 去更高平台沉淀合理，
-     但不再无差别压到有用一员。
-   · 能力评估值高于保底时取高者（弱队抢强者可以给到超出你现定位的承诺）。
-   挂牌出售（sell）是例外：球队想甩掉你，报价按买方能力评估，不保底。 */
-function marketRole(G_, tier, clubIdx, opts){
-  const evalRole=offerRole(G_,tier,clubIdx);
-  const cur=ROLE_ORDER.indexOf(G_.roleId)>=0?G_.roleId:'squad';
-  if(opts && opts.noFloor) return evalRole;
-  let floor=cur;
-  if(tier<G_.clubTier) floor=offerRoleDown(cur);   /* 跳高一级：降一档 */
-  const fi=ROLE_ORDER.indexOf(floor), ei=ROLE_ORDER.indexOf(evalRole);
-  return ROLE_ORDER[Math.max(fi,ei)];
-}
-
-/* 巨头求购：S 级赛季，或「夺冠 + A 级」赛季（1202.7 荣誉加成）→
-   同级争冠队上门抢人。冠军成员的地位就是底价：定位走 marketRole 保底。 */
-function genChampionBid(G_, seasonSummary, used){
-  const tier=G_.clubTier;
-  /* 找同级争冠档的球队（非玩家母队，且不在已出价列表里） */
-  const strength=leagueStrength(tier);
-  const taken=used||new Set();
-  const titleClubs=strength
-    .map((t,i)=>({name:t.name, idx:i, band:bandOf(tier,i)}))
-    .filter(c=>c.band==='title' && c.idx!==G_.clubIdx && !taken.has(tier+':'+c.idx));
-  const pick0=titleClubs.length?titleClubs[ri(0,titleClubs.length-1)]:null;
-  const clubIdx=pick0?pick0.idx:pickClubIdx(G_,tier,taken,0,19);
-  if(pick0) taken.add(tier+':'+clubIdx);
-  G_.offers.unshift({
-    kind:'contract',
-    club:pick0?pick0.name:clubName(tier,clubIdx), tier, clubIdx,
-    band:'title',
-    role:ROLE_PLAN[marketRole(G_,tier,clubIdx)].name,
-    salary:Math.max(G_.salary*1.6,Math.round(G_.marketValue*0.016))+12,
-    years:ri(3,4)
-  });
-}
-
-/* S 级越级求购（1202.6）：表现达到 S 级 → 更上一级联赛（tier-2）的
-   保级队求购。跨两级是巨大的平台跃迁，但对方只承诺「有用一员」——
-   到了更高平台，一切从头证明自己。已在英冠/英超时无处可越，跳过。 */
-function genEliteBid(G_, used){
-  if(G_.clubTier<=2) return;
-  const tier=G_.clubTier-2;
-  const taken=used||new Set();
-  /* 找更上一级的保级档球队（非母队、未出价） */
-  const strength=leagueStrength(tier);
-  const relegClubs=strength
-    .map((t,i)=>({name:t.name, idx:i, band:bandOf(tier,i)}))
-    .filter(c=>c.band==='releg' && !taken.has(tier+':'+c.idx));
-  const pick0=relegClubs.length?relegClubs[ri(0,relegClubs.length-1)]:null;
-  const clubIdx=pick0?pick0.idx:pickClubIdx(G_,tier,taken,14,19);
-  if(pick0) taken.add(tier+':'+clubIdx);
-  G_.offers.unshift({
-    kind:'upgrade',
-    club:pick0?pick0.name:clubName(tier,clubIdx), tier, clubIdx,
-    band:'releg',
-    role:ROLE_PLAN.squad.name,   /* 越级求购只承诺有用一员 */
-    salary:Math.max(G_.salary*1.8,Math.round(G_.marketValue*0.018))+15,
-    years:ri(3,4)
-  });
-}
-
-/* 「宁为鸡头」报价（1202.7）：表现好（hot/A/S）的球员，低一档平台
-   （同级中游/保级队 + 低一级联赛球队）愿意给核心球员位置 + 溢价薪水。
-   现实逻辑：地位换平台 —— 在争冠队打轮换，不如去中游队当绝对核心。
-   最多 2 家，插到报价列表最前；总数仍受 10 家上限约束（调用方裁剪）。 */
-function genHeadlinerBids(G_, used){
-  const taken=used||new Set();
-  const myBand=bandOf(G_.clubTier,G_.clubIdx);
-  /* 只在「你现在平台不差」时出现：争冠/中上游球员才有鸡头报价 */
-  if(myBand!=='title' && myBand!=='upper') return;
-  const slots=[];
-  /* 同级中游/保级队（band safe/releg）：直接给核心 */
-  const strength=leagueStrength(G_.clubTier);
-  const lower=strength
-    .map((t,i)=>({idx:i,band:bandOf(G_.clubTier,i)}))
-    .filter(c=>(c.band==='safe'||c.band==='releg') && c.idx!==G_.clubIdx
-      && !taken.has(G_.clubTier+':'+c.idx));
-  if(lower.length){
-    const c=lower[ri(0,lower.length-1)];
-    taken.add(G_.clubTier+':'+c.idx);
-    slots.push({tier:G_.clubTier, clubIdx:c.idx, band:c.band});
-  }
-  /* 低一级联赛球队：也直接给核心（平台降一级，地位升满） */
-  if(G_.clubTier<5){
-    const t=G_.clubTier+1;
-    const idx=pickClubIdx(G_,t,taken,0,13);
-    slots.push({tier:t, clubIdx:idx, band:bandOf(t,idx)});
-  }
-  slots.forEach(s=>{
-    G_.offers.unshift({
-      kind:'contract',
-      club:clubName(s.tier,s.clubIdx), tier:s.tier, clubIdx:s.clubIdx,
-      band:s.band,
-      role:ROLE_PLAN.key.name,   /* 鸡头报价：核心球员位置是卖点 */
-      salary:Math.max(G_.salary*1.35,Math.round(G_.marketValue*0.015))+10,
-      years:ri(3,4)
-    });
-  });
-}
-
-/* 高一级球队求购（成绩一般/冲超失败 + 数据好 → 玩家选择去/不去）。
-   1202.7：跳高一级允许降一档沉淀（key→starter），但不再压到有用一员；
-   能力评估高于保底时取高者（marketRole）。 */
-function genUpgradeOffer(G_, used){
-  const tier=clamp(G_.clubTier-1,1,5);
-  const clubIdx=pickClubIdx(G_,tier,used||new Set(),0,19);
-  const role=ROLE_PLAN[marketRole(G_,tier,clubIdx)].name;
-  G_.offers=[{
-    kind:'upgrade',
-    club:clubName(tier,clubIdx), tier, clubIdx,
-    band:bandOf(tier,clubIdx),
-    role,
-    salary:Math.max(G_.salary+6,Math.round(G_.marketValue*0.014*(1+rnd()*0.6))+10),
-    years:ri(2,4)
-  }];
-}
-
-/* 球队出售你（球队成绩好 + 你数据差 → 玩家选择去/不去）。
-   1202.6：租借已移除，全部是永久转会，多去同级或低一级。 */
-function genSellOffers(G_, used){
-  G_.offers=[];
-  const n=ri(1,2);
-  for(let i=0;i<n;i++){
-    /* 出售多去同级或略低级别 */
-    let tier=G_.clubTier+(rnd()<0.5?0:1);
-    tier=clamp(tier,1,5);
-    if(tier===G_.clubTier && rnd()<0.5) tier=clamp(G_.clubTier+(G_.clubTier>1?-1:1),1,5);
-    /* 球队与定位必须用同一个 clubIdx；pickClubIdx 保证多份出售报价互不重复。
-       挂牌出售不保底：球队想甩掉你，报价按买方能力评估（noFloor）。 */
-    const clubIdx=pickClubIdx(G_,tier,used||new Set(),0,19);
-    const role=ROLE_PLAN[marketRole(G_,tier,clubIdx,{noFloor:true})].name;
-    G_.offers.push({
-      kind:'sell',
-      club:clubName(tier,clubIdx), tier, clubIdx,
-      band:bandOf(tier,clubIdx),
-      role,
-      salary:Math.max(5,Math.round(G_.marketValue*0.01*(0.8+rnd()*0.5))+6),
-      years:ri(2,3)
-    });
-  }
 }
 
 /* ============================================================
@@ -4401,7 +4072,9 @@ function migrateSave(S){
   }
   delete S.parentClub;
   if(Array.isArray(S.offers)){
-    S.offers=S.offers.filter(o=>o && o.kind!=='loan' && o.kind!=='return');
+    /* 1204.3：被动报价市场移除 —— 旧档的转会/求购/出售报价一律清掉，
+       只保留母队续约与主动示好的回应（租借/归队更早就已废弃）。 */
+    S.offers=S.offers.filter(o=>o && (o.kind==='renew'||o.kind==='approach'));
   }
   /* 定位球任务：「不参与」已移除，旧档 none 转主罚手 */
   if(!S.spTask || S.spTask==='none') S.spTask='taker';
