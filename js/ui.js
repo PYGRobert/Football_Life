@@ -1627,7 +1627,7 @@ function showSeasonIntro(){
    休赛期：当前合同 / 购买报价 / 退役（1202.6：租借已移除）
    ============================================================ */
 function offerKind(o){ return o.kind||'contract'; }
-function buyOffers(){ return (G&&G.offers||[]).filter(o=>['contract','upgrade','sell','renew'].includes(offerKind(o))); }
+function buyOffers(){ return (G&&G.offers||[]).filter(o=>['contract','upgrade','sell','renew','approach'].includes(offerKind(o))); }
 
 function showOffseason(){
   switchScreen('offseason');
@@ -1661,6 +1661,119 @@ function renderOffseason(){
      强制退役由引擎在 36 岁后按概率接管，见 engine.js 赛季推进） */
   $('#os-retire-main').textContent='可以退役';
   $('#os-retire-sub').textContent=`${G.age} 岁 · 已踢 ${G.careerStats.apps} 场`;
+
+  /* 1204.2 主动示好：剩余机会 + 已示好结果摘要 */
+  const left=(typeof G.approachesLeft==='number')?G.approachesLeft:APPROACHES_PER_OFFSEASON;
+  $('#os-approach-count').textContent=left;
+  const log=G.approachLog||[];
+  const got=log.filter(a=>a.offer).length;
+  $('#os-approach-sub').textContent=log.length
+    ?`已示好 ${log.length} 家 · ${got} 家递报价`
+    :'向心仪球队抛出橄榄枝';
+}
+
+/* ============================================================
+   1204.2 主动示好面板
+   ------------------------------------------------------------
+   两级浏览：联赛 tab（5 级）→ 球队列表（20 支）。
+   每支球队展示「兴趣预览」（确定性，不耗 RNG）：能力匹配+处境需求+表现声望。
+   点「示好」才掷骰定最终兴趣（approachClub 消耗一次机会 + 一次 RNG）。
+   兴趣 ≥60 → 报价插到 offers 最前，面板里直接给「查看报价」入口。 */
+let apTier=1;   /* 当前浏览的联赛级别（默认开玩家所在级） */
+function renderApproach(){
+  if(!G) return;
+  apTier=G.clubTier;   /* 每次打开默认回到本级别 */
+  renderApproachBody();
+}
+function renderApproachBody(){
+  const left=(typeof G.approachesLeft==='number')?G.approachesLeft:0;
+  $('#ap-chance').textContent=`剩余机会 ${left}`;
+  /* 联赛 tab */
+  const tabs=$('#ap-tabs'); tabs.innerHTML='';
+  for(let t=1;t<=5;t++){
+    const b=document.createElement('button');
+    b.className='ap-tab'+(t===apTier?' on':'');
+    b.textContent=tierName(t);
+    b.onclick=()=>{ apTier=t; renderApproachBody(); };
+    tabs.appendChild(b);
+  }
+  /* 球队列表：leagueStrength 纯确定性，不耗 RNG */
+  const list=$('#ap-list'); list.innerHTML='';
+  const strength=leagueStrength(apTier);
+  const summary=(G.history&&G.history.length)?G.history[G.history.length-1]:null;
+  const log=G.approachLog||[];
+  strength.forEach((t,idx)=>{
+    const isOwn=(apTier===G.clubTier && idx===G.clubIdx);
+    const base=interestBase(G,apTier,idx,summary);
+    const done=log.find(a=>a.key===apTier+':'+idx);
+    const row=document.createElement('div');
+    row.className='ap-club';
+    const bandTxt=BAND_LABEL[base.band]||'';
+    const cls=base.total>=70?'hi':base.total>=55?'mid':'lo';
+    row.innerHTML=`${crestHtml(apTier,idx,t.name,34)}
+      <div class="ap-club-info">
+        <div class="ap-club-name">${t.name}${isOwn?' <span class="tag t'+apTier+'">母队</span>':''}</div>
+        <div class="ap-club-meta">${bandTxt} · 兴趣预览 ${base.fit.toFixed(0)}+${base.need}+${base.rep.toFixed(0)}</div>
+      </div>
+      <div class="ap-interest ${cls}"><b>${base.total.toFixed(0)}</b><span>兴趣</span></div>`;
+    const btn=document.createElement('button');
+    btn.className='ap-btn';
+    if(isOwn){ btn.textContent='母队'; btn.disabled=true; }
+    else if(done){ btn.textContent=done.offer?'已递报价':'已婉拒'; btn.disabled=true; btn.classList.add('done'); }
+    else if(left<=0){ btn.textContent='无机会'; btn.disabled=true; }
+    else{
+      btn.textContent='示好';
+      btn.onclick=()=>doApproach(apTier,idx,t.name);
+    }
+    row.appendChild(btn);
+    list.appendChild(row);
+  });
+  /* 示好记录 */
+  const logBox=$('#ap-log');
+  if(!log.length){ logBox.innerHTML=''; return; }
+  logBox.innerHTML='<div class="ap-log-title">本休赛期示好记录</div>'+
+    log.map(a=>`<div class="ap-log-row"><span>${a.club} <span class="tag t${a.tier}">${tierName(a.tier)}</span></span>
+      <span class="ap-res ${a.offer?'yes':'no'}">兴趣 ${a.interest} · ${a.offer?'递报价':'婉拒'}</span></div>`).join('');
+}
+function doApproach(tier,idx,name){
+  const res=approachClub(G,tier,idx);
+  if(!res.ok){
+    toast(res.reason==='noChance'?'本休赛期的示好机会用完了':res.reason==='ownClub'?'不能向母队示好':'已经向这家球队示好过了');
+    return;
+  }
+  saveGame();
+  renderApproachBody();
+  renderOffseason();
+  /* 结果反馈：兴趣值分解 + 报价/婉拒文案 */
+  const r=res.rec;
+  const pct=v=>Math.round(v)+'%';
+  const bar=`<div class="ap-result-bar">
+      <i class="fit" style="width:${pct(r.fit)}"></i>
+      <i class="need" style="width:${pct(r.need)}"></i>
+      <i class="rep" style="width:${pct(r.rep)}"></i>
+    </div>
+    <div class="ap-result-legend"><span>能力匹配 ${r.fit.toFixed(0)}</span><span>处境需求 ${r.need}</span><span>表现声望 ${r.rep.toFixed(0)}</span><span>谈判浮动 ${r.jitter>=0?'+':''}${r.jitter}</span></div>`;
+  if(res.offer){
+    openConfirm(`${name} 对你很感兴趣！`,()=>{
+      closePanel('ov-approach');
+      showOffers({kinds:['approach']});
+    },{
+      sub:`兴趣值 ${res.interest} · 承诺定位 ${res.offer.role} · 周薪 ${moneyWk(res.offer.salary)}`,
+      yes:'查看报价', no:'稍后再看'
+    });
+    /* 把兴趣分解插进确认框（confirm-sub 之后） */
+    const sub=$('#confirm-sub');
+    if(sub) sub.insertAdjacentHTML('afterend',bar);
+    toast(`${name} 递上了报价——主动出击有回报。`);
+  }else{
+    const line=res.interest>=45?'对方客气地表示「目前阵容没有你的位置」':res.interest>=30?'对方看了一眼你的集锦，没有回音':'对方甚至没有回复你的经纪人';
+    openConfirm(`${name} 婉拒了你的示好`,()=>{},{
+      sub:`兴趣值 ${res.interest}（≥60 才会递报价）· ${line}`,
+      yes:'知道了', no:'关闭'
+    });
+    const sub=$('#confirm-sub');
+    if(sub) sub.insertAdjacentHTML('afterend',bar);
+  }
 }
 
 /* ============================================================
@@ -1956,9 +2069,9 @@ function bindOffseason(){
   const c=$('#os-contract'); if(c) c.onclick=()=>{ renderContract(); openPanel('ov-contract'); };
   const o=$('#os-offers');
   if(o) o.onclick=()=>{
-    const list=filterOffers(['contract','upgrade','sell','renew']);
+    const list=filterOffers(['contract','upgrade','sell','renew','approach']);
     if(!list.length){ toast('本赛季没有球队报价'); return; }
-    showOffers({kinds:['contract','upgrade','sell','renew']});
+    showOffers({kinds:['contract','upgrade','sell','renew','approach']});
   };
   const r=$('#os-retire');
   if(r) r.onclick=()=>{
@@ -1967,6 +2080,9 @@ function bindOffseason(){
       warn:'退役后本存档的生涯将结束，只能回看荣誉墙。'
     });
   };
+  /* 1204.2 主动示好 */
+  const ap=$('#os-approach');
+  if(ap) ap.onclick=()=>{ renderApproach(); openPanel('ov-approach'); };
   const go=$('#btn-os-continue');
   if(go) go.onclick=()=>{ ensureContract(); playOffseasonCine(); };
 }
@@ -2227,7 +2343,8 @@ const OFFER_INFO={
   contract:{kicker:'转会邀请',             accept:'接受报价', stay:'留队'},
   upgrade :{kicker:'高一级俱乐部求购',     accept:'转会加盟', stay:'拒绝 · 留队'},
   sell    :{kicker:'球队挂牌出售',         accept:'同意转会', stay:'拒绝 · 留队'},
-  renew   :{kicker:'合同到期 · 续约',      accept:'续约',     stay:'不续约'}
+  renew   :{kicker:'合同到期 · 续约',      accept:'续约',     stay:'不续约'},
+  approach:{kicker:'主动示好 · 对方回应',  accept:'接受邀请', stay:'拒绝 · 留队'}
 };
 function showOffers(opts){
   opts=opts||{};
@@ -2242,9 +2359,11 @@ function showOffers(opts){
     d.className='offer-card';
     const row=`<div class="offer-row">周薪 ${moneyWk(o.salary)} · ${o.years} 年合同</div>`;
     const bandTxt=BAND_LABEL[o.band]||'';
+    /* 1204.2：示好报价带上兴趣值（主动出击的回报可视化） */
+    const interestTxt=(o.kind==='approach'&&typeof o.interest==='number')?` · 兴趣 ${o.interest}`:'';
     d.innerHTML=`<div class="offer-kicker">${info.kicker}</div>
       <div class="offer-club">${o.club} <span class="tag t${o.tier}">${tierName(o.tier)}</span></div>
-      <div class="offer-row">定位 ${o.role}${bandTxt?` · 球队目标 ${bandTxt}`:''}</div>
+      <div class="offer-row">定位 ${o.role}${bandTxt?` · 球队目标 ${bandTxt}`:''}${interestTxt}</div>
       ${row}`;
     const b=document.createElement('button');
     b.className='btn small'; b.style.cssText='background:var(--grass);color:#fff';

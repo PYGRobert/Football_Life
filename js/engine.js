@@ -538,6 +538,9 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed){
     lowStreakLog:[], transferHistory:[],
     roleChangeCd:0, roleTalk:null,
     lastTransferNews:null,   /* 1202.5：本休赛期的转会/续约/租借新闻（无变动=null） */
+    /* 1204.2 主动示好：每休赛期 3 次机会；approachLog 记录已示好的球队与结果
+       （同一休赛期不能重复示好同一家；兴趣值掷骰只在这里消耗一次 RNG） */
+    approachesLeft:3, approachLog:[],
     camMode:'full',
     simPlan:null,            /* 模拟赛季策略（null=未启用；弹窗确认后写入） */
     idleWeeks:0,    seasonStats:{apps:0,minutes:0,goals:0,assists:0,keyPasses:0,tackles:0,ratings:[],motm:0,impact:0,impactAtk:0,impactOrg:0,impactDef:0,cupApps:0,cupGoals:0,cupAssists:0},
@@ -3080,6 +3083,9 @@ function advanceSeason(){
   /* 1202.5：转会新闻只属于「刚过去的这个休赛期」。进入结算即清掉，
      本休赛期没有续约/转会/租借就不会再有任何新闻弹出（用户要求）。 */
   G_.lastTransferNews=null;
+  /* 1204.2：示好机会按休赛期重置（3 次），示好记录清空 */
+  G_.approachesLeft=APPROACHES_PER_OFFSEASON;
+  G_.approachLog=[];
   const seasonSummary={
     season:G_.season, age:G_.age+1,
     club:myClubName(G_), tier:G_.clubTier,
@@ -3488,6 +3494,88 @@ function genOffers(G_, used, form){
       years:ri(2,4)
     });
   });
+}
+
+/* ============================================================
+   1204.2 主动示好 + 球队兴趣值系统
+   ------------------------------------------------------------
+   用户设计：签约改主动项 —— 玩家主动向球队示好，球队按自身处境
+   与玩家发挥给「兴趣值」= 签下机会。被动报价（genOffers）保留，
+   示好是「我想要的球队」的主动通道。
+
+   兴趣 = 能力匹配(0~50) + 处境需求(0~25) + 表现声望(0~25) + 掷骰(±8)
+   · 能力匹配：你在**对方联赛**的星级 vs 对方档位门槛（BAND_ROLE_REQ）。
+     争冠队只肯给 4.2★+ 核心位，保级队 3★ 也敢要 —— 与 offerRole 同口径。
+   · 处境需求：保级队饥不择食(22) > 中游(15) > 中上游(9) > 争冠队挑剔(4)。
+   · 表现声望：上赛季评级分 ×18 + hot 加成 4 / cold 减 4 + 升级联赛 +5
+     − 高龄折扣（31 岁起每岁 −0.8）。
+   · 掷骰 ±8：谈判的偶然性（同一支球队每次休赛期态度可能不同）。
+
+   兴趣 ≥60 才递报价；60~69 轮换/有用一员、70~79 常规先发、80+ 核心。
+   预览（interestPreview）纯确定性不耗 RNG；掷骰只在 approachClub 消耗一次。
+   每休赛期 3 次机会（approachesLeft），同一休赛期不能重复示好同一家。 */
+const INTEREST_THRESHOLD=60;
+const INTEREST_JITTER=8;
+const APPROACHES_PER_OFFSEASON=3;
+const INTEREST_NEED={title:4, upper:9, safe:15, releg:22};
+/* 确定性兴趣值（不含掷骰）：预览/报价生成都走这里，零随机消耗 */
+function interestBase(g,tier,clubIdx,summary){
+  const gg=g||G;
+  const st=caStars(calcCA(gg),tier);
+  const band=bandOf(tier,clubIdx);
+  const req=BAND_ROLE_REQ[band]||0;
+  const fit=clamp(25+(st-3-req)*12.5,0,50);
+  const need=INTEREST_NEED[band]||10;
+  const grade=summary?seasonGradeScore(summary):0.4;
+  const form=summary?marketForm(summary):'warm';
+  let rep=grade*18+(form==='hot'?4:form==='cold'?-4:0);
+  if(tier<gg.clubTier) rep+=5;   /* 升级联赛：高级别球队更关注低级别球星 */
+  if(gg.age>=31) rep-=(gg.age-30)*0.8;
+  rep=clamp(rep,0,25);
+  return {fit,need,rep,total:fit+need+rep,stars:st,band};
+}
+/* 兴趣值 → 定位承诺（与 offerRole 的星级门槛同口径，但按兴趣分档） */
+function interestRole(interest){
+  if(interest>=80) return 'key';
+  if(interest>=70) return 'starter';
+  return 'squad';
+}
+/* 示好：消耗一次机会 + 一次掷骰。返回结果对象（UI 直接渲染）。
+   兴趣 ≥ 阈值 → 生成报价插到 offers 最前（kind:'approach'）；
+   否则只记录「对方婉拒」，不产生报价。 */
+function approachClub(g,tier,clubIdx){
+  const gg=g||G;
+  if(gg.approachesLeft<=0) return {ok:false,reason:'noChance'};
+  const key=tier+':'+clubIdx;
+  if(tier===gg.clubTier && clubIdx===gg.clubIdx) return {ok:false,reason:'ownClub'};
+  if((gg.approachLog||[]).some(a=>a.key===key)) return {ok:false,reason:'dup'};
+  const summary=(gg.history&&gg.history.length)?gg.history[gg.history.length-1]:null;
+  const base=interestBase(gg,tier,clubIdx,summary);
+  const jitter=Math.round((rnd()*2-1)*INTEREST_JITTER);
+  const interest=clamp(Math.round(base.total+jitter),0,100);
+  gg.approachesLeft--;
+  const rec={key,tier,clubIdx,club:clubName(tier,clubIdx),interest,
+    fit:base.fit,need:base.need,rep:base.rep,jitter,season:gg.season};
+  if(!Array.isArray(gg.approachLog)) gg.approachLog=[];
+  gg.approachLog.push(rec);
+  if(interest>=INTEREST_THRESHOLD){
+    const role=interestRole(interest);
+    /* 待遇随兴趣溢价：80+ 核心周薪 ×1.2，70+ ×1.05，其余基准 */
+    const payMul=interest>=80?1.2:interest>=70?1.05:1;
+    const offer={
+      kind:'approach',
+      club:clubName(tier,clubIdx), tier, clubIdx,
+      band:bandOf(tier,clubIdx),
+      role:ROLE_PLAN[role].name,
+      salary:Math.max(gg.salary+3,Math.round(gg.marketValue*0.012*(0.9+rnd()*0.6)*payMul)+8),
+      years:ri(2,4), interest
+    };
+    gg.offers.unshift(offer);
+    rec.offer=true;
+    return {ok:true,interest,offer,rec};
+  }
+  rec.offer=false;
+  return {ok:true,interest,offer:null,rec};
 }
 
 /* 报价俱乐部去重：同一休赛期里每家俱乐部只出价一次（含巨头求购/越级求购）。
@@ -4219,6 +4307,9 @@ function migrateSave(S){
   if(!Array.isArray(S.matchLog)) S.matchLog=[];
   if(!Array.isArray(S.transferHistory)) S.transferHistory=[];
   if(!Array.isArray(S.lowStreakLog)) S.lowStreakLog=[];
+  /* 1204.2：主动示好字段兜底（旧档没有 → 给满 3 次机会，记录清空） */
+  if(typeof S.approachesLeft!=='number') S.approachesLeft=APPROACHES_PER_OFFSEASON;
+  if(!Array.isArray(S.approachLog)) S.approachLog=[];
   /* 1202.7：周期谈判层移除 —— 旧档的周期评分/沟通状态/保位标记清掉，
      补上纯表现驱动的冷却与待弹谈话字段。定位本身原样保留。 */
   delete S.cycleRatings; delete S.coach; delete S.coachCycle;

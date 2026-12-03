@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=202612040300">
+<link rel="stylesheet" href="assets/style.css?v=202612040400">
 </head>
 <body>
 
@@ -768,6 +768,15 @@
         <div class="t-sub" id="os-retire-sub">—</div>
         <div class="t-foot">结束职业生涯 ›</div>
       </button>
+      <!-- 1204.2 主动示好：签约改主动项。玩家主动向心仪球队示好，
+           对方按自身处境与玩家发挥给兴趣值，≥60 才递报价。
+           每休赛期 3 次机会。放在退役前：它是「去留决策」的主动通道。 -->
+      <button class="tile t-approach" id="os-approach">
+        <div class="t-head"><span class="t-name">主动示好</span></div>
+        <div class="t-main" id="os-approach-count">3</div>
+        <div class="t-sub" id="os-approach-sub">向心仪球队抛出橄榄枝</div>
+        <div class="t-foot">浏览球队 ›</div>
+      </button>
     </div>
   </div>
   <div id="os-bar">
@@ -887,6 +896,25 @@
   </div>
 </div>
 
+<!-- ===== 1204.2 主动示好面板 =====
+     两级浏览：联赛选择（5 级 tab）→ 球队列表（20 支，带档位/兴趣预览）。
+     兴趣预览纯确定性（不耗 RNG）；点「示好」才掷骰定最终兴趣。
+     每休赛期 3 次机会，同一休赛期不能重复示好同一家。 -->
+<div class="overlay" role="dialog" aria-modal="true" id="ov-approach">
+  <div class="panel">
+    <div class="panel-head"><span>主动示好</span><button class="panel-close" data-close="ov-approach">×</button></div>
+    <div class="panel-body">
+      <div class="ap-head">
+        <span class="ap-chance" id="ap-chance">剩余机会 3</span>
+        <span class="ap-note">对方按处境与你的发挥给兴趣值，≥60 才递报价</span>
+      </div>
+      <div class="ap-tabs" id="ap-tabs"></div>
+      <div class="ap-list" id="ap-list"></div>
+      <div class="ap-log" id="ap-log"></div>
+    </div>
+  </div>
+</div>
+
 <!-- ===== 存档槽 ===== -->
 <div class="overlay" role="dialog" aria-modal="true" id="slot-layer">
   <div class="panel">
@@ -902,11 +930,11 @@
 
 
 <!-- 依赖顺序：配置数据 → 联赛内核 → 杯赛内核 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=202612040300"></script>
-<script src="js/data.js?v=202612040300"></script>
-<script src="js/league.js?v=202612040300"></script>
-<script src="js/cups.js?v=202612040300"></script>
-<script src="js/engine.js?v=202612040300"></script>
-<script src="js/ui.js?v=202612040300"></script>
+<script src="js/leagues.js?v=202612040400"></script>
+<script src="js/data.js?v=202612040400"></script>
+<script src="js/league.js?v=202612040400"></script>
+<script src="js/cups.js?v=202612040400"></script>
+<script src="js/engine.js?v=202612040400"></script>
+<script src="js/ui.js?v=202612040400"></script>
 </body>
 </html>
