@@ -1,0 +1,608 @@
+{
+ "source": "football-logos.cc (fan/non-commercial use)",
+ "size": 256,
+ "items": {
+  "1-0": {
+   "slug": "liverpool",
+   "en": "Liverpool",
+   "name": "利物浦",
+   "file": "1-0.png"
+  },
+  "1-1": {
+   "slug": "arsenal",
+   "en": "Arsenal",
+   "name": "阿森纳",
+   "file": "1-1.png"
+  },
+  "1-2": {
+   "slug": "manchester-city",
+   "en": "Manchester City",
+   "name": "曼城",
+   "file": "1-2.png"
+  },
+  "1-3": {
+   "slug": "chelsea",
+   "en": "Chelsea",
+   "name": "切尔西",
+   "file": "1-3.png"
+  },
+  "1-4": {
+   "slug": "newcastle",
+   "en": "Newcastle",
+   "name": "纽卡斯尔",
+   "file": "1-4.png"
+  },
+  "1-5": {
+   "slug": "aston-villa",
+   "en": "Aston Villa",
+   "name": "阿斯顿维拉",
+   "file": "1-5.png"
+  },
+  "1-6": {
+   "slug": "tottenham",
+   "en": "Tottenham",
+   "name": "托特纳姆热刺",
+   "file": "1-6.png"
+  },
+  "1-7": {
+   "slug": "manchester-united",
+   "en": "Manchester United",
+   "name": "曼联",
+   "file": "1-7.png"
+  },
+  "1-8": {
+   "slug": "brighton",
+   "en": "Brighton",
+   "name": "布莱顿",
+   "file": "1-8.png"
+  },
+  "1-9": {
+   "slug": "bournemouth",
+   "en": "Bournemouth",
+   "name": "伯恩茅斯",
+   "file": "1-9.png"
+  },
+  "1-10": {
+   "slug": "crystal-palace",
+   "en": "Crystal Palace",
+   "name": "水晶宫",
+   "file": "1-10.png"
+  },
+  "1-11": {
+   "slug": "brentford",
+   "en": "Brentford",
+   "name": "布伦特福德",
+   "file": "1-11.png"
+  },
+  "1-12": {
+   "slug": "fulham",
+   "en": "Fulham",
+   "name": "富勒姆",
+   "file": "1-12.png"
+  },
+  "1-13": {
+   "slug": "everton",
+   "en": "Everton",
+   "name": "埃弗顿",
+   "file": "1-13.png"
+  },
+  "1-14": {
+   "slug": "west-ham",
+   "en": "West Ham",
+   "name": "西汉姆联",
+   "file": "1-14.png"
+  },
+  "1-15": {
+   "slug": "nottingham-forest",
+   "en": "Nottingham Forest",
+   "name": "诺丁汉森林",
+   "file": "1-15.png"
+  },
+  "1-16": {
+   "slug": "wolves",
+   "en": "Wolves",
+   "name": "狼队",
+   "file": "1-16.png"
+  },
+  "1-17": {
+   "slug": "leeds-united",
+   "en": "Leeds",
+   "name": "利兹联",
+   "file": "1-17.png"
+  },
+  "1-18": {
+   "slug": "burnley",
+   "en": "Burnley",
+   "name": "伯恩利",
+   "file": "1-18.png"
+  },
+  "1-19": {
+   "slug": "sunderland",
+   "en": "Sunderland",
+   "name": "桑德兰",
+   "file": "1-19.png"
+  },
+  "2-0": {
+   "slug": "leicester",
+   "en": "Leicester City",
+   "name": "莱斯特城",
+   "file": "2-0.png"
+  },
+  "2-1": {
+   "slug": "ipswich",
+   "en": "Ipswich Town",
+   "name": "伊普斯维奇",
+   "file": "2-1.png"
+  },
+  "2-2": {
+   "slug": "southampton",
+   "en": "Southampton",
+   "name": "南安普顿",
+   "file": "2-2.png"
+  },
+  "2-3": {
+   "slug": "sheffield-united",
+   "en": "Sheffield United",
+   "name": "谢菲尔德联",
+   "file": "2-3.png"
+  },
+  "2-4": {
+   "slug": "middlesbrough",
+   "en": "Middlesbrough",
+   "name": "米德尔斯堡",
+   "file": "2-4.png"
+  },
+  "2-5": {
+   "slug": "coventry-city",
+   "en": "Coventry City",
+   "name": "考文垂",
+   "file": "2-5.png"
+  },
+  "2-6": {
+   "slug": "west-bromwich-albion",
+   "en": "West Bromwich",
+   "name": "西布罗姆维奇",
+   "file": "2-6.png"
+  },
+  "2-7": {
+   "slug": "norwich-city",
+   "en": "Norwich City",
+   "name": "诺维奇",
+   "file": "2-7.png"
+  },
+  "2-8": {
+   "slug": "watford",
+   "en": "Watford",
+   "name": "沃特福德",
+   "file": "2-8.png"
+  },
+  "2-9": {
+   "slug": "bristol-city",
+   "en": "Bristol City",
+   "name": "布里斯托尔城",
+   "file": "2-9.png"
+  },
+  "2-10": {
+   "slug": "millwall",
+   "en": "Millwall",
+   "name": "米尔沃尔",
+   "file": "2-10.png"
+  },
+  "2-11": {
+   "slug": "preston-north-end",
+   "en": "Preston",
+   "name": "普雷斯顿",
+   "file": "2-11.png"
+  },
+  "2-12": {
+   "slug": "queens-park-rangers",
+   "en": "Queens Park Rangers",
+   "name": "女王公园巡游者",
+   "file": "2-12.png"
+  },
+  "2-13": {
+   "slug": "swansea-city",
+   "en": "Swansea City",
+   "name": "斯旺西",
+   "file": "2-13.png"
+  },
+  "2-14": {
+   "slug": "stoke-city",
+   "en": "Stoke City",
+   "name": "斯托克城",
+   "file": "2-14.png"
+  },
+  "2-15": {
+   "slug": "cardiff-city",
+   "en": "Cardiff City",
+   "name": "卡迪夫城",
+   "file": "2-15.png"
+  },
+  "2-16": {
+   "slug": "hull-city",
+   "en": "Hull City",
+   "name": "赫尔城",
+   "file": "2-16.png"
+  },
+  "2-17": {
+   "slug": "oxford-united",
+   "en": "Oxford United",
+   "name": "牛津联",
+   "file": "2-17.png"
+  },
+  "2-18": {
+   "slug": "portsmouth",
+   "en": "Portsmouth",
+   "name": "朴茨茅斯",
+   "file": "2-18.png"
+  },
+  "2-19": {
+   "slug": "derby-county",
+   "en": "Derby County",
+   "name": "德比郡",
+   "file": "2-19.png"
+  },
+  "3-0": {
+   "slug": "birmingham",
+   "en": "Birmingham City",
+   "name": "伯明翰",
+   "file": "3-0.png"
+  },
+  "3-1": {
+   "slug": "wrexham",
+   "en": "Wrexham",
+   "name": "雷克瑟姆",
+   "file": "3-1.png"
+  },
+  "3-2": {
+   "slug": "huddersfield",
+   "en": "Huddersfield",
+   "name": "哈德斯菲尔德",
+   "file": "3-2.png"
+  },
+  "3-3": {
+   "slug": "bolton",
+   "en": "Bolton Wanderers",
+   "name": "博尔顿",
+   "file": "3-3.png"
+  },
+  "3-4": {
+   "slug": "stockport-county",
+   "en": "Stockport County",
+   "name": "斯托克波特",
+   "file": "3-4.png"
+  },
+  "3-5": {
+   "slug": "charlton",
+   "en": "Charlton Athletic",
+   "name": "查尔顿",
+   "file": "3-5.png"
+  },
+  "3-6": {
+   "slug": "leyton-orient",
+   "en": "Leyton Orient",
+   "name": "莱顿东方",
+   "file": "3-6.png"
+  },
+  "3-7": {
+   "slug": "reading",
+   "en": "Reading",
+   "name": "雷丁",
+   "file": "3-7.png"
+  },
+  "3-8": {
+   "slug": "barnsley",
+   "en": "Barnsley",
+   "name": "巴恩斯利",
+   "file": "3-8.png"
+  },
+  "3-9": {
+   "slug": "lincoln-city",
+   "en": "Lincoln City",
+   "name": "林肯城",
+   "file": "3-9.png"
+  },
+  "3-10": {
+   "slug": "blackpool",
+   "en": "Blackpool",
+   "name": "布莱克浦",
+   "file": "3-10.png"
+  },
+  "3-11": {
+   "slug": "stevenage",
+   "en": "Stevenage",
+   "name": "斯蒂夫尼奇",
+   "file": "3-11.png"
+  },
+  "3-12": {
+   "slug": "wycombe",
+   "en": "Wycombe Wanderers",
+   "name": "威科姆",
+   "file": "3-12.png"
+  },
+  "3-13": {
+   "slug": "peterborough",
+   "en": "Peterborough",
+   "name": "彼得堡联",
+   "file": "3-13.png"
+  },
+  "3-14": {
+   "slug": "burton",
+   "en": "Burton Albion",
+   "name": "伯顿",
+   "file": "3-14.png"
+  },
+  "3-15": {
+   "slug": "rotherham",
+   "en": "Rotherham United",
+   "name": "罗瑟汉姆",
+   "file": "3-15.png"
+  },
+  "3-16": {
+   "slug": "wigan",
+   "en": "Wigan Athletic",
+   "name": "维冈竞技",
+   "file": "3-16.png"
+  },
+  "3-17": {
+   "slug": "northampton",
+   "en": "Northampton",
+   "name": "北安普顿",
+   "file": "3-17.png"
+  },
+  "3-18": {
+   "slug": "mansfield",
+   "en": "Mansfield Town",
+   "name": "曼斯菲尔德",
+   "file": "3-18.png"
+  },
+  "3-19": {
+   "slug": "exeter",
+   "en": "Exeter City",
+   "name": "埃克塞特城",
+   "file": "3-19.png"
+  },
+  "4-0": {
+   "slug": "chesterfield",
+   "en": "Chesterfield",
+   "name": "切斯特菲尔德",
+   "file": "4-0.png"
+  },
+  "4-1": {
+   "slug": "walsall",
+   "en": "Walsall",
+   "name": "沃尔索尔",
+   "file": "4-1.png"
+  },
+  "4-2": {
+   "slug": "port-vale",
+   "en": "Port Vale",
+   "name": "维尔港",
+   "file": "4-2.png"
+  },
+  "4-3": {
+   "slug": "doncaster-rovers",
+   "en": "Doncaster Rovers",
+   "name": "唐卡斯特",
+   "file": "4-3.png"
+  },
+  "4-4": {
+   "slug": "notts-county",
+   "en": "Notts County",
+   "name": "诺茨郡",
+   "file": "4-4.png"
+  },
+  "4-5": {
+   "slug": "bradford",
+   "en": "Bradford City",
+   "name": "布拉德福德",
+   "file": "4-5.png"
+  },
+  "4-6": {
+   "slug": "afc-wimbledon",
+   "en": "AFC Wimbledon",
+   "name": "AFC温布尔登",
+   "file": "4-6.png"
+  },
+  "4-7": {
+   "slug": "salford-city",
+   "en": "Salford City",
+   "name": "索尔福德城",
+   "file": "4-7.png",
+   "url": "https://assets.football-logos.cc/logos/england/256x256/salford-city.b6285922.png"
+  },
+  "4-8": {
+   "slug": "grimsby",
+   "en": "Grimsby Town",
+   "name": "格林斯比",
+   "file": "4-8.png"
+  },
+  "4-9": {
+   "slug": "crewe",
+   "en": "Crewe Alexandra",
+   "name": "克鲁",
+   "file": "4-9.png"
+  },
+  "4-10": {
+   "slug": "colchester",
+   "en": "Colchester United",
+   "name": "科尔切斯特联",
+   "file": "4-10.png"
+  },
+  "4-11": {
+   "slug": "swindon-town",
+   "en": "Swindon Town",
+   "name": "斯温登",
+   "file": "4-11.png"
+  },
+  "4-12": {
+   "slug": "tranmere",
+   "en": "Tranmere Rovers",
+   "name": "特兰米尔",
+   "file": "4-12.png"
+  },
+  "4-13": {
+   "slug": "accrington",
+   "en": "Accrington Stanley",
+   "name": "阿克灵顿",
+   "file": "4-13.png"
+  },
+  "4-14": {
+   "slug": "harrogate-town",
+   "en": "Harrogate Town",
+   "name": "哈罗盖特",
+   "file": "4-14.png"
+  },
+  "4-15": {
+   "slug": "morecambe",
+   "en": "Morecambe",
+   "name": "莫克姆",
+   "file": "4-15.png"
+  },
+  "4-16": {
+   "slug": "newport",
+   "en": "Newport County",
+   "name": "纽波特",
+   "file": "4-16.png"
+  },
+  "4-17": {
+   "slug": "cheltenham",
+   "en": "Cheltenham Town",
+   "name": "切尔滕纳姆",
+   "file": "4-17.png"
+  },
+  "4-18": {
+   "slug": "barrow",
+   "en": "Barrow",
+   "name": "巴罗",
+   "file": "4-18.png"
+  },
+  "4-19": {
+   "slug": "gillingham",
+   "en": "Gillingham",
+   "name": "吉灵汉姆",
+   "file": "4-19.png"
+  },
+  "5-0": {
+   "slug": "barnet",
+   "en": "Barnet",
+   "name": "巴尼特",
+   "file": "5-0.png"
+  },
+  "5-1": {
+   "slug": "york",
+   "en": "York City",
+   "name": "约克城",
+   "file": "5-1.png"
+  },
+  "5-2": {
+   "slug": "forest-green-rovers",
+   "en": "Forest Green",
+   "name": "森林绿",
+   "file": "5-2.png"
+  },
+  "5-3": {
+   "slug": "oldham",
+   "en": "Oldham Athletic",
+   "name": "奥尔德姆",
+   "file": "5-3.png"
+  },
+  "5-4": {
+   "slug": "southend",
+   "en": "Southend United",
+   "name": "绍森德联",
+   "file": "5-4.png"
+  },
+  "5-5": {
+   "slug": "rochdale",
+   "en": "Rochdale",
+   "name": "罗奇代尔",
+   "file": "5-5.png"
+  },
+  "5-6": {
+   "slug": "gateshead",
+   "en": "Gateshead",
+   "name": "盖茨黑德",
+   "file": "5-6.png"
+  },
+  "5-7": {
+   "slug": "altrincham",
+   "en": "Altrincham",
+   "name": "奥尔特灵厄姆",
+   "file": "5-7.png"
+  },
+  "5-8": {
+   "slug": "halifax-town",
+   "en": "FC Halifax Town",
+   "name": "哈利法克斯",
+   "file": "5-8.png"
+  },
+  "5-9": {
+   "slug": "solihull-moors",
+   "en": "Solihull Moors",
+   "name": "索利赫尔",
+   "file": "5-9.png"
+  },
+  "5-10": {
+   "slug": "eastleigh",
+   "en": "Eastleigh",
+   "name": "伊斯特利",
+   "file": "5-10.png"
+  },
+  "5-11": {
+   "slug": "boreham-wood",
+   "en": "Boreham Wood",
+   "name": "博勒姆伍德",
+   "file": "5-11.png"
+  },
+  "5-12": {
+   "slug": "wealdstone",
+   "en": "Wealdstone",
+   "name": "韦尔德斯通",
+   "file": "5-12.png"
+  },
+  "5-13": {
+   "slug": "dagenham-and-redbridge",
+   "en": "Dagenham & Redbridge",
+   "name": "达根汉姆",
+   "file": "5-13.png"
+  },
+  "5-14": {
+   "slug": "braintree-town",
+   "en": "Braintree Town",
+   "name": "布伦特里",
+   "file": "5-14.png"
+  },
+  "5-15": {
+   "slug": "maidenhead",
+   "en": "Maidenhead United",
+   "name": "梅登黑德",
+   "file": "5-15.png"
+  },
+  "5-16": {
+   "slug": "woking",
+   "en": "Woking",
+   "name": "沃金",
+   "file": "5-16.png"
+  },
+  "5-17": {
+   "slug": "sutton-united",
+   "en": "Sutton United",
+   "name": "萨顿联",
+   "file": "5-17.png"
+  },
+  "5-18": {
+   "slug": "tamworth",
+   "en": "Tamworth",
+   "name": "塔姆沃思",
+   "file": "5-18.png"
+  },
+  "5-19": {
+   "slug": "truro-city",
+   "en": "Truro City",
+   "name": "特鲁罗城",
+   "file": "5-19.png"
+  }
+ },
+ "missing": []
+}

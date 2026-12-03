@@ -13,8 +13,8 @@
      · 新增第六格「积分榜」（纸白 --paper，唯一浅色格）
      · 新增积分榜三处新色：升级行底色 / 降级行底色 / 主队黄
 */
-const fs=require('fs');
-const CSS='/storage/Users/currentUser/WorkBuddy/Game/Football_Life/assets/style.css';
+const fs=require('fs'),path=require('path');
+const CSS=path.resolve(__dirname,'..','assets','style.css');
 const css=fs.readFileSync(CSS,'utf8');
 
 function hex(h){ h=h.replace('#',''); return [0,2,4].map(i=>parseInt(h.substr(i,2),16)); }
@@ -88,11 +88,16 @@ console.log('\n【脚注药丸：体能三档在白底上】');
 const FIT=[['危险','#cf2330'],['警戒','#b35200'],['良好','#0e7a3e']];
 for(const [n,c] of FIT) ck(`${n} ${c} on 白药丸`, cr(c,'#ffffff')>=4.5, cr(c,'#ffffff').toFixed(2)+':1');
 
-console.log('\n【难度胶囊：三档难度色上的白字】');
-const DIFF=[['强敌','#cf2330'],['旗鼓相当','#b35200'],['弱旅','#0e7a3e']];
+console.log('\n【难度胶囊：六级难度色上的白字（1203.9 绿→黄→橙→红）】');
+const DIFF=[['地狱客场','#870d1f'],['硬仗','#cf2330'],['客场硬仗','#b35200'],['主场之利','#937000'],['胜算不小','#647f1c'],['稳拿三分','#0e7a3e']];
 for(const [n,c] of DIFF) ck(`${n} 白字 on ${c}`, cr(c,'#ffffff')>=4.5, cr(c,'#ffffff').toFixed(2)+':1');
 /* 难度胶囊压在赛程格的紫上，还要和紫本体分得开 */
 for(const [n,c] of DIFF) ck(`${n} 与赛程紫的反差`, dE(c,pick('grape'))>=25, 'ΔE '+dE(c,pick('grape')).toFixed(1));
+/* 相邻两级必须分得开（6→5→4→3→2→1），否则六级退化成几色 */
+for(let i=0;i<DIFF.length-1;i++){
+  ck(`${DIFF[i][0]} ↔ ${DIFF[i+1][0]} 相邻可区分`, dE(DIFF[i][1],DIFF[i+1][1])>=25,
+    'ΔE '+dE(DIFF[i][1],DIFF[i+1][1]).toFixed(1));
+}
 
 /* ---------- v1201.11 新增：积分榜行底色 ---------- */
 console.log('\n【积分榜区域底色：墨字要压得住，且不能和描边色混】');

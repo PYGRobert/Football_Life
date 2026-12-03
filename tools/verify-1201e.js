@@ -290,6 +290,7 @@ try{
   vm.runInContext(read('js/leagues.js'), sandbox, {filename:'leagues.js'});
   vm.runInContext(read('js/data.js'), sandbox, {filename:'data.js'});
   vm.runInContext(read('js/league.js'), sandbox, {filename:'league.js'});
+  vm.runInContext(read('js/cups.js'), sandbox, {filename:'cups.js'});
   vm.runInContext(engine, sandbox, {filename:'engine.js'});
 }catch(e){
   check('引擎加载无异常', false, e.message);

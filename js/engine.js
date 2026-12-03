@@ -57,34 +57,60 @@ function fitPctOf(G_, v){
   const g=G_||G, max=fitMax(g);
   return clamp(Math.round((typeof v==='number'?v:g.fitness)/max*100),0,100);
 }
-/* 满场 90 分钟的消耗点数（与耐力无关，只与联赛级别有关） */
-function matchCostPt(tier){
-  const t=tier||(G?G.clubTier:3);
-  return FIT_MATCH_COST_PT[t]||FIT_MATCH_COST_PT[3];
+/* 满场 90 分钟的消耗点数：联赛基准 × 位置/角色系数（1203）。
+   WB/B2B 显著高于 CB —— 位置差异进入体能模型。 */
+function posFitMul(g){
+  const gg=g||G;
+  const p=POS_FIT_COST[gg.position]!=null?POS_FIT_COST[gg.position]:1;
+  const r=ROLE_FIT_COST[gg.fieldRoleId];
+  return r!=null?r:p;
+}
+function matchCostPt(tier, g){
+  const gg=g||G;
+  const t=tier||(gg?gg.clubTier:3);
+  const base=FIT_MATCH_COST_PT[t]||FIT_MATCH_COST_PT[3];
+  return Math.round(base*posFitMul(gg));
+}
+/* 疲劳系数：开场体能 ≥60% 无惩罚；60%→20% 线性降到 0.88。
+   用开场百分比（fitBefore）而非实时值：惩罚的是「带着疲惫上场」，
+   不是「踢到下半场自然消耗」——后者已经由换人机制处理。 */
+function fatigueMul(fitPct){
+  if(fitPct>=FIT_FRESH_PCT) return 1;
+  const t=clamp((fitPct-FIT_TIRED_PCT)/(FIT_FRESH_PCT-FIT_TIRED_PCT),0,1);
+  return FIT_FATIGUE_MIN+(1-FIT_FATIGUE_MIN)*t;
 }
 
-/* 年龄系数：16 岁起步、23~25 岁成熟、26~29 岁仍能小幅提升、30 岁起下滑。
-   v1132 重做。旧曲线 24 岁 0.35 / 26 岁 0.15 / 28 岁 -0.15，成长在 24 岁就基本
-   停住，实测生涯 CA 峰值只有 186（英冠 3.5★），然后 28 岁开始倒退 ——
-   距离「26~28 岁摸到英超 5★（CA 229）」差 43 点，玩家的高潜力（PA 255）
-   完全是摆设，也永远走不到「成熟期争冠」。
-   新曲线把下滑推迟到 29 岁，并让 24~28 岁保持 0.18~0.42 的持续成长：
-   这条尾巴正是「从英冠爬到英超」需要的那 40 多点。 */
-/* 年龄系数：只作用于训练，不作用于比赛。
-   16 岁练得最凶、26~28 岁还能小步提升、30 岁开始退化。
-   设计意图：年轻时训练是主要成长手段；年龄大了训练几乎无效，
-   想继续变强只能靠高水平比赛的积累（见 matchGrowth）。 */
+/* ---------- 五阶段成长曲线（1203 重做） ----------
+   17~22 高速成长 / 23~26 缓速增长 / 27~30 巅峰平台（只重分配）/
+   31~33 开始衰退 / 34~38 快速衰退。
+   旧曲线 29 岁才衰退、24 岁就进重分配期，巅峰期来得太早也走得太快。
+   新曲线把「不增长只挪点」的平台期放在 27~30 —— 现实中球员的巅峰：
+   能力不再涨，但可以通过训练把点数从用不上的属性挪到吃饭属性上。
+   训练系数（作用于 doTraining 的经验供给）： */
 function ageFactor(age){
-  if(age<=18) return 1.35;
-  if(age<=21) return 1.05;
-  if(age<=23) return 0.72;
-  if(age<=25) return 0.38;
-  if(age<=28) return 0.12;   /* 成熟期：训练基本无效，靠比赛 */
-  if(age<=30) return -0.10;  // 负值 = 退化
-  return -0.30;
+  if(age<=18) return 1.30;
+  if(age<=20) return 1.15;
+  if(age<=22) return 0.95;
+  if(age<=24) return 0.60;
+  if(age<=26) return 0.35;
+  if(age<=30) return 0;      /* 巅峰平台：训练不产生净成长，只能重分配 */
+  if(age<=31) return -0.12;
+  if(age<=33) return -0.20;
+  if(age<=35) return -0.35;
+  return -0.55;
 }
-/* 是否处于「重分配期」：练到头了只能转移点数 */
-function isRespecAge(age){ return age>=24; }
+/* 比赛成长系数（1203：比赛成长也吃年龄曲线）。
+   旧实现比赛成长完全不吃年龄 —— 34 岁还在靠比赛涨点，不符合事实。
+   17~26 全额（年轻时比赛是第二引擎）；27~30 平台期比赛只「维持」；
+   31+ 递减（老将通过高水平比赛延缓衰退，但不再净增长）。 */
+function matchAgeFactor(age){
+  if(age<=26) return 1;
+  if(age<=30) return 0;
+  if(age<=33) return 0.35;
+  return 0.15;
+}
+/* 是否处于「重分配期」：27~30 平台期，训练只能挪点不能造点 */
+function isRespecAge(age){ return age>=27 && age<=30; }
 
 /* 学习倍率：随「所在联赛水平 vs 自身能力」的差距缩放（FM 式可提升空间）。
    3★（联赛平均）= 1.0 基准；能力越低学得越多（能学的多），能力越高学得越少。 */
@@ -260,8 +286,8 @@ function checkRoleChange(g){
   if(!Array.isArray(g.eventsLog)) g.eventsLog=[];
   g.eventsLog.push({type:'coach',season:g.season,round:viewRound,
     text:dir==='up'
-      ?`连续 ${ROLE_UP_STREAK} 场评分 ${ROLE_UP_MIN}+，教练把你升为${ROLE_PLAN[to].name}。`
-      :`连续 ${ROLE_DOWN_STREAK} 场评分低于 ${ROLE_DOWN_MAX}，教练把你降为${ROLE_PLAN[to].name}。`});
+      ?`连着几场硬仗你都站了出来，教练把你升为${ROLE_PLAN[to].name}。`
+      :`这段时间你始终没找到节奏，教练把你调整为${ROLE_PLAN[to].name}。`});
   return g.roleTalk;
 }
 /* 取走待弹出的谈话事件（取出即清，避免重复弹） */
@@ -296,12 +322,12 @@ function appearancePlan(G_){
    CA = Σ(attr/20 × 位置权重) × 300（全 20 属性 → 300，实际天花板由 PA 决定）
    · 联赛均值见 LEAGUE_QUALITY（五级英格兰联赛）
    · 出身初始 CA 见 ORIGIN_CA（按联赛星级分位换算）：
-     临门一脚 英冠 3.5★ → 181~186 / 失意青训 英甲 3.5★ → 156~161 / 天才 全国联赛 4★ → 114~118
+     临门一脚 英冠 3.5★ → 181~186 / 豪门弃子 英甲 3.5★ → 156~161 / 天才 全国联赛 4★ → 114~118
    · 属性 = CA 预算按权重分配：attr[k] = 20×CA份额/权重，允许短板 2~9
    · 特点领域属性保底 10~13（特点可辨，身份描述的一部分） */
 /* 起始 CA = 联赛均值 + z × 标准差（z 由目标星级换算）。
    1202.6：三个身份都以「常规先发」起步（≈3.5★，略高于联赛平均）：
-   临门一脚 英冠中游 / 失意青训 英甲 / 天才 全国联赛（天赋溢价）。 */
+   临门一脚 英冠中游 / 豪门弃子 英甲 / 天才 全国联赛（天赋溢价）。 */
 const ORIGIN_CA={
   hometown:{ca:[181,186], tier:2},   /* Championship 3.5★（均值 180） */
   youth:   {ca:[156,161], tier:3},   /* League One 3.5★（均值 155） */
@@ -469,7 +495,7 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed){
     duty:origin.name,               /* duty 字段改存出身名（兼容存档展示） */
     origin:origin.id,
     trait:traitId||null,
-    /* 1202.6 身份年龄：天才 17 / 失意青训 20 / 临门一脚 24 */
+    /* 1202.6 身份年龄：天才 17 / 豪门弃子 20 / 临门一脚 24 */
     age:origin.id==='hometown'?24:origin.id==='genius'?17:20,
     season:1,
     attr, xp,
@@ -481,7 +507,7 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed){
     fitness:0,                       /* 开局在下面按容量置满 */
     seasonMeanMul:1,
     clubIdx: 0, clubTier:origin.tier, clubName:null,
-    /* 1202.6 起点：临门一脚=英冠中游 / 失意青训=英甲 / 天才=全国联赛。
+    /* 1202.6 起点：临门一脚=英冠中游 / 豪门弃子=英甲 / 天才=全国联赛。
        三个身份都是常规先发起步（1202.7：首季也参与自动升降）。 */
     ...(origin.id==='hometown'?{clubIdx:ri(6,13)}
       :origin.id==='youth'?{clubIdx:ri(4,15)}
@@ -497,9 +523,13 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed){
     lastTransferNews:null,   /* 1202.5：本休赛期的转会/续约/租借新闻（无变动=null） */
     camMode:'full',
     simPlan:null,            /* 模拟赛季策略（null=未启用；弹窗确认后写入） */
-    idleWeeks:0,    seasonStats:{apps:0,minutes:0,goals:0,assists:0,keyPasses:0,tackles:0,ratings:[],motm:0,impact:0,impactAtk:0,impactOrg:0,impactDef:0},
+    idleWeeks:0,    seasonStats:{apps:0,minutes:0,goals:0,assists:0,keyPasses:0,tackles:0,ratings:[],motm:0,impact:0,impactAtk:0,impactOrg:0,impactDef:0,cupApps:0,cupGoals:0,cupAssists:0},
     careerStats:{apps:0,goals:0,assists:0,cleanSheets:0,motm:0,ratings:[],seasons:0},
+    /* 1203.13：休赛期「上赛季回顾」的逐场累计（赛季结算时快照进 history） */
+    seasonCleanSheets:0, seasonBest:null,
     trophies:[],
+    /* 1203 Phase C：杯赛（initCups 在联赛建立后填充） */
+    cups:null, cupLog:[], cupHistory:{}, cupDoublePending:false,
     achievements:{},
     eventsLog:[],
     history:[],
@@ -509,6 +539,7 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed){
     trainDays:3,
     trainLine:'tech',
     trainNature:'basic',
+    trainStreak:{line:null,n:0},   /* 1203 训练适应度：同线连续周数 */
     trainPlan:null,        /* 已确认的训练安排（继续时执行） */
     planRound:-1,          /* 已确认到第几轮 */
     month:null,            /* 月度统计（每 4 轮结算一次） */
@@ -516,7 +547,10 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed){
     pendingReport:null,    /* 待展示的月报 */
     saveSlot:null,
     league:null,
-    roundTrained:-1
+    roundTrained:-1,
+    /* 1203.11：社区盾（揭幕战）是否已踢。它在联赛第 1 轮之前，
+       此时 viewRound 仍是 0，不能靠 viewRound 区分揭幕周与首轮。 */
+    shieldDone:false
   };
   /* 潜力（PA）：换算成「单属性上限」（PA/15，封顶 20）。
      v1134：整体放宽一档。
@@ -550,6 +584,10 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed){
   /* 建立本赛季联赛（20 队 × 38 轮），并初始化玩家所属球队 */
   G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G));
   if(G.league.teams[G.clubIdx]) G.league.teams[G.clubIdx].name=G.clubName;
+  /* 1203 Phase C：建立本赛季杯赛签表（必须在联赛之后 —— 签表要读联赛表里
+     玩家那一队的真实攻防，含「玩家存在感」加成）。
+     首季没有上季数据，社区盾按联赛 CA 榜首/次席近似，玩家通常无资格。 */
+  initCups(G);
   initMonth();
   initSeasonLog();
   return G;
@@ -739,6 +777,24 @@ function dayXpGain(days){
   return s;
 }
 
+/* ---------- 训练适应度：1203.5 已移除 ----------
+   旧机制：连续练同线效率 ×0.88^(周数-1)，下限 0.55，换线重置。
+   移除原因（玩家反馈）：衰减让「补短板」越补越慢，模拟赛季尤其难受 ——
+   想练的那条线恰恰是弱线，练几周就被打到 0.55，等于惩罚正确的决策。
+   「三线轮转」本来就该由角色权重（trainLineEff）和潜力墙自然引导，
+   不需要再叠一层时间惩罚。
+   函数保留为恒等 1，旧存档的 trainStreak 字段不再参与任何计算，
+   UI 也不再显示适应度条。 */
+function trainAdaptMul(line){ return 1; }
+/* 连续计数只为兼容旧存档保留写入，不影响收益 */
+function advanceTrainStreak(line,days){
+  if(!G) return;
+  if(days<=0){ G.trainStreak={line:null,n:0}; return; }
+  const st=G.trainStreak;
+  if(st&&st.line===line) G.trainStreak={line,n:(st.n||0)+1};
+  else G.trainStreak={line,n:1};
+}
+
 /* 自动选择训练方向：优先补当前最弱的一条线（模拟用） */
 function autoTrainModule(){
   if(!G) return 'tech_basic';
@@ -768,28 +824,130 @@ function moduleAttrs(module, G_, picks){
   return sorted.slice(0,module.picks);
 }
 
-/* 本周体能收支（训练结算与面板预览共用同一套公式） */
-function weekFitnessPreview(module, days){
-  const d=clamp(Math.round(days),0,WEEK_DAYS);
-  const restDays=WEEK_DAYS-d;
-  const max=fitMax(G);
-  const before=G.fitness;
-  let rec=0, spend=0;
-  for(let i=1;i<=d;i++){
-    rec+=max*FIT_RECOVER_TRAIN/100;                 /* 训练日基础恢复 */
-    spend+=max*(module.cost*TRAIN_COST_MUL+FIT_TRAIN_DAY_EXTRA*i)/100;
+/* 1203.11：本周训练是否已入账。
+   ------------------------------------------------------------
+   揭幕周（社区盾）与联赛第 1 周的 viewRound **都是 0**，光比
+   roundTrained===viewRound 会把「揭幕周练过了」误判成「第 1 周也练过了」：
+   揭幕战踢完进第 1 周时 doTraining 直接返回「本周已经安排过训练」，
+   玩家这一周既不能练、体能也不再写账。
+
+   所以按 weekFitPlan.shield 分流：
+     · 现在停在揭幕周 → 只有「揭幕周那份计划」才算练过；
+     · 现在已在联赛周 → 「揭幕周那份计划」不算数，第 1 周要重新练。
+   plan 缺失（旧档/未训练）时退回旧的 roundTrained 口径。 */
+function weekTrained(g){
+  const gg=g||G;
+  if(!gg) return false;
+  const p=gg.weekFitPlan;
+  if(p&&typeof p.round==='number'&&p.round===viewRound){
+    return !!p.shield===shieldPending(gg);
   }
-  rec+=max*FIT_RECOVER_REST/100*restDays;           /* 休息日纯恢复 */
-  const raw=before+rec-spend;
-  const after=clamp(raw,0,max);
+  return gg.roundTrained===viewRound && !shieldPending(gg);
+}
+
+/* 逐日推进体能账本（weekFitnessPreview 与杯赛后恢复共用）
+   ------------------------------------------------------------
+   从 from 出发，按真实周日历一天一天走：训练日回血+消耗、恢复日纯回血、
+   杯赛日扣满场消耗；走到 stopAt 指定的检查点就停（检查点取「这一天发生
+   之前」的值 —— 比赛消耗由比赛自己扣，不能在这里预算两遍）。
+   startDay：从哪一天开始走（杯赛后的恢复从周四起，周一二已经结过）。
+   trainIdx 的起点要把 startDay 之前的训练日数算进去，否则周五那天的
+   「第几个训练日」会从 1 重新数，额外消耗被低估。 */
+function weekFitWalk(g,module,days,dbl,from,startDay,stopAt,forceShield){
+  const max=fitMax(g);
+  const cal=weekCalendar(g,days,dbl,forceShield);
+  const costMul=weekTrainCostMul(g);
+  /* 1203.11：揭幕周（社区盾）也有一场比赛要扣体能，虽然它不是双赛周。
+     旧版 cupCost 只看 dbl，揭幕周会白踢一场不掉血。 */
+  const cupCost=(dbl||cal.shield)?matchCostPt(g.clubTier,g):0;
+  const sd=startDay||0;
+  let fit=from, rec=0, spend=0;
+  let trainIdx=cal.filter(x=>x.kind==='train'&&x.day<sd).length;
+  let atCup=from, atLeague=from, stopped=from, hit=false;
+  const ledger=[];
+  for(let i=0;i<cal.length;i++){
+    const day=cal[i];
+    if(day.day<sd) continue;
+    if(day.kind==='cup'){ atCup=fit; if(stopAt==='cup'){ stopped=fit; hit=true; break; } }
+    if(day.kind==='league'){ atLeague=fit; if(stopAt==='league'){ stopped=fit; hit=true; break; } }
+    const f0=fit;
+    let gain=0, cost=0;
+    if(day.kind==='train'){
+      trainIdx++;
+      gain=max*FIT_RECOVER_TRAIN/100;
+      cost=max*(module.cost*TRAIN_COST_MUL+FIT_TRAIN_DAY_EXTRA*trainIdx)*costMul/100;
+    }else if(day.kind==='rest'||day.kind==='off'){
+      gain=max*FIT_RECOVER_REST/100;
+    }else if(day.kind==='cup'){
+      cost=cupCost;
+    }
+    rec+=gain; spend+=cost;
+    fit=clamp(fit+gain-cost,0,max);
+    ledger.push({day:day.day,kind:day.kind,from:Math.round(f0),
+      gain:Math.round(gain),cost:Math.round(cost),to:Math.round(fit)});
+  }
+  if(!hit) stopped=fit;
+  /* atCup/atLeague 只在走到那一天时才被赋值；提前停在检查点时
+     另一个仍是初值 from —— 调用方按 stopAt 取对应字段，不会误读。 */
+  return {fit:stopped,endFit:fit,rec,spend,ledger,atCup,atLeague,cal,max,costMul,cupCost,hit};
+}
+
+/* 本周体能收支（训练结算与面板预览共用同一套公式）
+   ------------------------------------------------------------
+   1203.10：**按日计算**，不再 lump-sum。
+
+   旧版的两个毛病（玩家原话：「训练的体能要按日计算，看一下现在是不是
+   在杯赛和联赛之前分别计算的」）：
+     ① weekFitnessPreview 把整周的训练恢复 + 休息恢复一次性加总
+        （restDays = WEEK_DAYS − d），训练日/休息日的先后顺序完全不影响结果；
+     ② 确实分两段各算各的：doTraining 一次性写「周末值」，杯赛结算后
+        cupLeagueRecovery 再补 2 天 —— 于是双赛周的杯赛消耗被算在
+        「已经休息完」的体能上，顺序是错的。
+
+   新版走真实周日历（weekCalendar），逐日推进、每天钳制在 [0,max]：
+     · 训练日：+FIT_RECOVER_TRAIN，−(cost + FIT_TRAIN_DAY_EXTRA×第几个训练日)
+     · 恢复日：+FIT_RECOVER_REST
+     · 杯赛日（周三）：−matchCostPt（满场消耗，含位置系数）
+     · 联赛日（周六）：不动 —— 联赛消耗由 simMatch 逐分钟扣，这里不预算
+     · 周日休息：不动 —— 赛后恢复，由 applyWeekResult 入账
+
+   三个检查点（opts.stopAt）对应三个真实结算时刻：
+     'cup'    → 周三杯赛开场前（doTraining 在双赛周写到这里）
+     'league' → 周六联赛开场前（普通周 doTraining / 杯赛后 prepareMatchFitness）
+     'sunday' → 整周走完（模拟反解用，含周日休息）
+   默认 'league'：面板「预期体能」显示的就是联赛开场那一刻。
+
+   预览与结算必须用同一套公式，否则面板显示一个数、实际扣另一个数。 */
+function weekFitnessPreview(module, days, opts){
+  opts=opts||{};
+  const gg=opts.g||G;
+  if(!gg||!module) return null;
+  /* 可选天数 1~5；双赛周自动压到 3（currentTrainCap）。
+     预览与结算共用同一钳制，面板显示与实际扣血必须一致。 */
+  const dbl=(typeof opts.double==='boolean')?opts.double:isDoubleWeekNow(gg);
+  const cap=dbl?CUP_WEEK_TRAIN_CAP:TRAIN_DAYS_MAX;
+  const d=clamp(Math.round(typeof days==='number'?days:TRAIN_DAYS_DEFAULT),TRAIN_DAYS_MIN,cap);
+  const max=fitMax(gg);
+  const before=(typeof opts.from==='number')?opts.from:gg.fitness;
+  const stopAt=opts.stopAt||'league';
+  const w=weekFitWalk(gg,module,d,dbl,before,opts.startDay||0,stopAt,opts.shield);
+  /* 没走到检查点（如 startDay 已在联赛日之后）→ 用走到末尾的值兜底 */
+  const after=w.hit?w.fit:w.endFit;
+  /* 兼容旧字段：restDays = 日历里真正的恢复日数（不含周日赛后休息） */
+  const restDays=w.cal.filter(x=>x.kind==='rest').length;
   return {
-    days:d, restDays, max,
-    rec:Math.round(rec), spend:Math.round(spend),
+    days:d, restDays, max, costMul:w.costMul, double:dbl, stopAt,
+    rec:Math.round(w.rec), spend:Math.round(w.spend),
     before, after,
     beforePct:Math.round(before/max*100), afterPct:Math.round(after/max*100),
-    overflow:Math.max(0,raw-max),
+    atCup:w.atCup, atCupPct:Math.round(w.atCup/max*100),
+    atLeague:w.atLeague, atLeaguePct:Math.round(w.atLeague/max*100),
+    afterSunday:w.endFit, afterSundayPct:Math.round(w.endFit/max*100),
+    cupCost:Math.round(w.cupCost),
+    overflow:0,
+    ledger:w.ledger,
     /* 训练日净变化（第 1 天）：正=训练也回血，负=训练在掉血 */
-    netPerDay:Math.round(max*FIT_RECOVER_TRAIN/100-max*(module.cost*TRAIN_COST_MUL+FIT_TRAIN_DAY_EXTRA)/100)
+    netPerDay:Math.round(max*FIT_RECOVER_TRAIN/100-max*(module.cost*TRAIN_COST_MUL+FIT_TRAIN_DAY_EXTRA)*w.costMul/100)
   };
 }
 
@@ -801,17 +959,30 @@ function doTraining(lineId, natureId, days, picks){
   if(!G) return {msg:'游戏尚未开始。',ok:false};
   if(G.retired) return {msg:'你已经退役了。',ok:false};
   if(viewRound>=fixtures.length) return {msg:'本赛季已经结束，先进行赛季结算吧。',ok:false};
-  if(G.roundTrained===viewRound) return {msg:'本周已经安排过训练了，先出战比赛或结束赛季吧。',ok:false};
+  /* 1203.11：用 weekTrained 而不是裸比 roundTrained ——
+     揭幕周与联赛第 1 周的 viewRound 都是 0，裸比会让第 1 周练不了。 */
+  if(weekTrained(G)) return {msg:'本周已经安排过训练了，先出战比赛或结束赛季吧。',ok:false};
 
   const module=findTrainModule(lineId,natureId);
   if(!module) return {msg:'训练安排无效。',ok:false};
 
-  days=clamp(Math.round(typeof days==='number'?days:3),0,WEEK_DAYS);
-  const prev=weekFitnessPreview(module,days);
+  /* 1203.9：双赛周训练上限自动缩到 3 天（恢复日排在杯赛后），
+     普通周 1~5 天。预览与结算同一钳制。 */
+  const dbl=isDoubleWeekNow(G);
+  /* 1203.11：揭幕周（社区盾）只有一场比赛，排在周六，没有联赛。
+     训练上限照常 5 天（不是双赛周），体能写到周六揭幕战开场前。 */
+  const shield=shieldPending(G);
+  days=clamp(Math.round(typeof days==='number'?days:TRAIN_DAYS_DEFAULT),TRAIN_DAYS_MIN,dbl?CUP_WEEK_TRAIN_CAP:TRAIN_DAYS_MAX);
+  /* 1203.10：按日推进，写到「下一场比赛开场前」为止 ——
+     双赛周停在周三杯赛（周四/周五的恢复由 cupLeagueRecovery 接着走），
+     揭幕周停在周六社区盾，普通周停在周六联赛。不再一次性写整周末值。 */
+  const prev=weekFitnessPreview(module,days,{double:dbl,shield,stopAt:(dbl||shield)?'cup':'league'});
   const before=prev.before;
   G.fitness=prev.after;
+  /* 记下本周日历口径，杯赛后的恢复要沿用同一份训练安排 */
+  G.weekFitPlan={round:viewRound,days,line:module.line,nature:module.nature,double:dbl,shield};
 
-  const ups=[]; let mul=0, lm=1, respec=false;
+  const ups=[]; let mul=0, lm=1, respec=false, adapt=1;
   if(days>0){
     mul=dayXpGain(days);
     lm=learnMul(G);
@@ -824,12 +995,24 @@ function doTraining(lineId, natureId, days, picks){
        这是「三线侧重」在训练端的唯一体现，也是玩家能直接感知的差异：
        组织核心练精神一周升 2 级，练身体一周升 1.4 级。 */
     const eff=trainLineEff(G,module.line);
+    /* 训练适应度（1203）：连续同线效率递减，换线重置。
+       无脑单线不再最优 —— 三线轮转是保持效率的唯一方式。 */
+    adapt=trainAdaptMul(module.line);
+    /* U22 均衡加成：青年期打基础（全线均摊）额外 ×1.15。
+       22 岁前均衡是最高效的选择；23 岁起专项/专精接管。 */
+    const youthBasic=(module.nature==='basic'&&G.age<=TRAIN_YOUTH_BASIC_AGE)?TRAIN_YOUTH_BASIC_MUL:1;
     /* 每项属性拿到相同的经验量：成长速度不因位置权重而失衡，
        CA 的提升则自然按权重体现（高权重属性涨 1 级 = 更多 CA）。 */
-    const base=TRAIN_DAY_XP*mul*module.xp*lm*eff*Math.max(0,ageFactor(G.age));
+    /* 成长期（≤26）：经验供给 = 天数 × 性质 × 学习 × 线效率 × 适应度 × 年龄。
+       平台期（27~30）：ageFactor=0，base=0，不产生净成长 ——
+       训练的意义变成下面的「重分配」（挪点不造点）。 */
+    const base=TRAIN_DAY_XP*mul*module.xp*lm*eff*adapt*youthBasic*Math.max(0,ageFactor(G.age));
     /* 只练选中的属性：均衡=全线，专项=2 项，专精=1 项。
        每个属性拿到同样的经验量，所以「练得少 = 每项涨得快」。 */
-    const breakthrough=(module.nature==='intense');   /* 只有专精能突破上限 */
+    /* 1203.5：两种性质都能小幅突破潜力上限（幅度相同）。
+       旧版只有专精能突破，专精删除后这条能力一并保留给均衡/专项，
+       「练出绝活」的爽感不丢，潜力墙仍是软约束。 */
+    const breakthrough=TRAIN_BREAKTHROUGH;
     /* v1134 修正：折扣必须锚定真实潜力上限 paAttrCap()，
        不能再传 paAttrCap()+2（那等于把潜力墙整体上移 2 级，
        PA 300 的球员 17 岁就能把单项练满 20）。
@@ -878,36 +1061,52 @@ function doTraining(lineId, natureId, days, picks){
         }
       }
     });
-    /* 24 岁后：强化训练可以把同线低权重属性的点数转移到重点属性上。
-       上限仍是真实潜力上限——重分配是「挪点」，不是「造点」，
-       不能靠着它绕过潜力墙去够 20 级。 */
-    if(isRespecAge(G.age) && module.nature==='intense' && target.length){
+    /* 巅峰平台期（27~30，1203）：训练不产生净成长，只能「重分配」——
+       把同线低权重属性的点数挪到重点属性上。
+       1203.5：专精删除后只剩两档 —— 专项 50%（更集中，挪得更狠）、
+       均衡 25%（更稳，适合保住形状）。
+       上限仍是真实潜力上限——重分配是「挪点」，不是「造点」。
+       这是平台期的核心玩法：CA 总量不变，但形状可以越磨越锋利。 */
+    if(isRespecAge(G.age) && target.length){
       const cap=paAttrCap();
+      const pRespec=module.nature==='focus'?RESPEC_P_FOCUS:RESPEC_P_BASIC;
       const donor=all.filter(k=>target.indexOf(k)<0 && G.attr[k]>3)
         .sort((a,b)=>(G.attr[a]-G.attr[b]))[0];
       const tk=target[0];
-      if(donor && G.attr[tk]<cap && rnd()<0.5){
+      if(donor && G.attr[tk]<cap && rnd()<pRespec){
         G.attr[donor]=Math.max(1,G.attr[donor]-1);
         G.attr[tk]=Math.min(cap,G.attr[tk]+1);
         respec=true;
-        ups.push({k:tk,level:G.attr[tk],respecFrom:donor});
+        ups.push({k:tk,level:G.attr[tk],respec:true,respecFrom:donor});
       }
     }
-    /* 年龄下滑：29 岁起自然退化（与训练无关，训练只能延缓） */
-    if(ageFactor(G.age)<0 && rnd()<0.25){
+    /* 年龄下滑（1203 五阶段）：31 岁起自然退化，与训练无关，训练只能延缓。
+       衰退顺序现实化：身体线（速度/耐力/弹跳）先掉且概率最高，
+       技术线次之，精神线（决断/站位）最抗老 —— 老将靠意识仍能踢。
+       1203.4：衰退概率吃年龄曲线 —— 31~33 缓慢（×0.12~0.20），
+       34+ 加速（×0.35~0.55）。旧版固定 0.25 导致 32 岁和 35 岁掉得一样快，
+       不符合「34~38 快速衰退」的设计。 */
+    const af=ageFactor(G.age);
+    if(af<0 && rnd()<Math.min(0.6,-af*1.1)){
       const keys=ATTRS_BY_POS[G.position]||[];
-      const k=pick(keys);
-      if(G.attr[k]>1) G.attr[k]--;
+      const byLine=l=>keys.filter(k=>ATTR_DOMAIN[k]===l&&G.attr[k]>1);
+      const body=byLine('body'), tech=byLine('tech'), mind=byLine('mind');
+      const pool=body.length&&rnd()<0.6?body:(tech.length&&rnd()<0.7?tech:(mind.length?mind:keys.filter(k=>G.attr[k]>1)));
+      if(pool.length){ const k=pick(pool); G.attr[k]--; }
     }
   }
   G.trainDays=days;
   G.trainLine=module.line;
   G.trainNature=module.nature;
   G.roundTrained=viewRound;
+  advanceTrainStreak(module.line,days);
 
   let msg=`${module.name} · 训练 ${days} 天 / 休息 ${prev.restDays} 天`;
-  if(days>0){
+  if(days>0 && isRespecAge(G.age)){
+    msg+=`：体能 ${prev.beforePct}% → ${prev.afterPct}%。巅峰期训练不再涨点，只能把状态磨向关键属性。`;
+  }else if(days>0){
     msg+=`：体能 ${prev.beforePct}% → ${prev.afterPct}%（恢复 +${prev.rec}、消耗 −${prev.spend}），成长 ×${fmt1(mul)}，学习 ×${fmt1(lm)}。`;
+    if(adapt<1) msg+=` 同线连续训练，适应度 ×${adapt.toFixed(2)}（换线可重置）。`;
   }else{
     msg+=`：休整一周，体能 ${prev.beforePct}% → ${prev.afterPct}%（+${prev.rec}）。`;
   }
@@ -948,16 +1147,33 @@ function genFixture(G_){
   return rounds;
 }
 
-/* 满场 90 分钟的体能消耗（点数，与耐力无关，只与联赛级别有关） */
-function matchFullCost(){ return matchCostPt(G.clubTier); }
+/* 满场 90 分钟的体能消耗（点数 = 联赛基准 × 位置系数，与耐力无关） */
+function matchFullCost(){ return matchCostPt(G.clubTier,G); }
 
-/* 比赛开场前的体能结算：本周没安排训练，就按 6 个休息日纯恢复 */
+/* 比赛开场前的体能结算（1203.10：按日走，与周日历同一套账）
+   ------------------------------------------------------------
+   三种情况：
+     ① 本周已训练（roundTrained===viewRound）：doTraining 已把体能写到
+        「下一场比赛开场前」（双赛周=周三杯赛 / 普通周=周六联赛），不动。
+     ② 本周杯赛已结算（cupRecoveredRound===viewRound）：cupLeagueRecovery
+        已按真实日历走完周四→周六，不动（否则重复计恢复）。
+     ③ 本周没训练也没杯赛：按真实周日历逐日纯恢复走到周六联赛开场前。
+        旧版一次性补 WEEK_DAYS(6) 天，与日历上的 5 个可练日对不上。 */
 function prepareMatchFitness(){
   if(!G) return;
-  if(G.roundTrained!==viewRound){
-    const max=fitMax(G);
-    G.fitness=clamp(G.fitness+max*FIT_RECOVER_REST/100*WEEK_DAYS,0,max);
-  }
+  if(weekTrained(G)) return;
+  if(G.cupRecoveredRound===viewRound && !shieldPending(G)) return;
+  const max=fitMax(G);
+  const dbl=isDoubleWeekNow(G);
+  /* 1203.11：揭幕周还没踢社区盾时，本周的「比赛」是周六揭幕战，
+     不是联赛 —— 但这个函数只在联赛开场前调用，揭幕周已经踢完
+     （shieldDone=true），所以这里按普通周走即可。
+     显式传 shield=false，避免 weekCalendar 再问一次已失效的状态。 */
+  const module=findTrainModule(G.trainLine||'tech',G.trainNature||'basic')
+               ||findTrainModule('tech','basic');
+  /* 没训练 → 0 个训练日，日历里周一~周五全是恢复日 */
+  const w=weekFitWalk(G,module,0,dbl,G.fitness,0,'league',false);
+  G.fitness=clamp(w.fit,0,max);
 }
 
 function pickWeighted(weights){
@@ -985,24 +1201,172 @@ function eventSuccessProb(need,isBig){
 /* 转化率（射正 → 进球 / 扑救成功）：看具体那几项属性 */
 /* 转化率：这里统计的是「已经形成机会的射门」，不是远射乱开火，
    所以基准比现实的总射门转化率（约 11%）要高。
-   斜率放大到 0.03，让 5★ 前锋和普通前锋拉开差距（23 球 vs 10 球）。 */
+   1203 攻防平衡：基准 0.26 → 0.23。旧值下顶级前锋单季 30+ 球过于常态，
+   进球的稀缺感被稀释。0.23 让「25 球 = 大杀四方」重新成立，
+   中游前锋回到 10~14 球/季；防守端评分/贡献同步提升（见 data.js），
+   攻防两端都有话语权，而不是只有数据栏好看的人赢。 */
 function conversionProb(keys_, weights){
   /* 传入权重时按权重算（射门以 finishing 为主），否则等权。
-     v1132：关键点总数从 16 降到 10 之后，单个点的分量必须提高，
-     否则赛季进球会掉到 6 球（实测 CA185 打英超只有 0.15 球/场）。
-     基准 0.19 → 0.26、斜率 0.022 → 0.026：
-     中游前锋回到 0.3~0.35 球/场（12~14 球/季），
-     顶级前锋（属性 17~18）能到 0.6+ 球/场（25 球左右），
-     与「25 球算大杀四方」的标尺对齐。 */
+     1203.16：属性不在本位置属性表里（中场/后卫没有 finishing、
+     composure）时按 0 计 —— 旧版同样按 0，把 5★ 前腰的射门转化
+     压到下限 0.06，一季 0.3 球（现实顶级前腰 8~15 球）。
+     现在给缺失属性一个「位置平均水准」兜底：非射手的终结能力
+     按联赛均值折算（不是 0 也不是满分），再乘位置折减系数。 */
   const w = weights || null;
+  const posAttrs=ATTRS_BY_POS[G.position]||[];
+  /* 非射手位置的终结折减：中场 0.85（前腰/全能中场有后插上得分能力，
+     现实兰帕德/杰拉德一季 10+ 球；他们的射门多是弧顶远射与后插上，
+     质量比射手低但不是零）、边后卫 0.55、后卫 0.45。
+     折减乘在最终转化上，低级别碾压局同样受约束。 */
+  const POS_FIN={前锋:1.00, 边锋:1.00, 中场:0.85, 边后卫:0.55, 后卫:0.45};
+  const finMul=POS_FIN[G.position]!=null?POS_FIN[G.position]:0.6;
+  const attrOf=k=>{
+    if(posAttrs.indexOf(k)>=0) return G.attr[k]||0;
+    /* 缺失属性 = 位置平均水准（联赛均值），不是 0 */
+    return leagueMean(k,G.clubTier);
+  };
   let v=0, sum=0;
   keys_.forEach((k,i)=>{
     const wt = w ? (w[i]!=null?w[i]:1) : 1;
-    v += (G.attr[k]||0) * wt;
+    v += attrOf(k) * wt;
     sum += wt;
   });
   const mean = sum ? v/sum : 10;
-  return clamp(0.26+(mean-8)*0.026,0.09,0.56);
+  /* 1203 三次校准：基准 0.20→0.17、斜率 0.026→0.018、封顶 0.44→0.40。
+     全 17 画像转化 ≈ 0.33（×good 成功率 ≈0.68 → 每脚 big 射门 ≈22% 进球），
+     配合 big 供给与定位球稀释，顶级前锋单季 22~26 球（25 球 = 大杀四方）。
+     斜率收窄同时压住低级别放大：英甲中游（13 vs 均值 10.3）转化 ≈0.22，
+     不再出现「低级别刷 33 球」；满属性天才的爆发季也被封顶约束在 30 球上下。 */
+  /* 1203.5 相对化：基准锚在「本联赛同项均值」而不是固定 8。
+     旧式 (mean-8) 只看属性绝对值 —— 全国联赛射术 13 已是碾压级
+     （联赛均值 7.2），却和英超射术 13（均值 13.1，刚及格）拿一样的
+     转化率 0.206。结果低级别天才被硬压成「7 球赛季」，
+     违背「水平远高于联赛就该大杀四方」。
+     现在按超出联赛均值的幅度给转化：低级别射手转化更高，
+     英超中游射手回到正常水平，跨级别手感差异真实存在。 */
+  const lmConv=(function(){
+    let v=0,s=0;
+    keys_.forEach((k,i)=>{
+      const wt=w?(w[i]!=null?w[i]:1):1;
+      v+=leagueMean(k,G.clubTier)*wt; s+=wt;
+    });
+    return s?v/s:8;
+  })();
+  /* 缺失属性兜底后 mean≈lmConv → 基准 0.20，再乘位置折减：
+     5★ 前腰运动战转化 ≈0.20×0.72≈0.14（×good 成功率 ≈0.65 →
+     每脚 big 射门 ≈9% 进球），配合 shot 供给回到一季 5~9 球。 */
+  return clamp((0.20+(mean-lmConv)*0.040)*finMul,0.04,0.50);
+}
+
+/* 助攻供给系数（1203 攻防平衡）：关键传球/传中 → 助攻的现实门槛。
+   旧实现全位置统一 +0.15，后腰/中卫刷助攻没有任何代价 ——
+   现实中助攻高度集中在进攻发起点（前腰/边锋/套边翼卫），
+   防守球员的助攻是偶发事件。这里按位置 × 角色给转化乘数，
+   与 RATING_RULES 的防守收益提升配套：防守球员靠零封/关键防守拿分，
+   而不是靠不该属于他的助攻。 */
+const ASSIST_SUPPLY_POS={前锋:1.00, 边锋:1.00, 中场:0.80, 边后卫:0.55, 后卫:0.30};
+/* 1203.17：角色体系重构（伪九并入拖后中锋、边前腰并入边锋）+ 助攻供给调整。
+   · 前腰 AM 1.00→1.15：助攻是前腰的招牌产出（用户反馈加强）
+   · 后腰 DM 0.30→0.45：现代后腰的长传调度是真实助攻来源（略加强）
+   · 边后卫 wingback 0.75→0.85 / fullback 0.40→0.55（略加强）
+   · 拖后中锋 target 0.85→1.00：球助双修，做球是中锋本职
+   · 边锋 winger 1.00→1.10：主助次球定位 */
+const ASSIST_SUPPLY_ROLE={
+  poacher:0.90, target:1.00,
+  insidef:1.00, winger:1.10,
+  AM:1.15, box2box:0.75, DM:0.45,
+  wingback:0.85, fullback:0.55,
+  stopper:0.20, ballplaying:0.25
+};
+function assistSupply(g){
+  const gg=g||G;
+  const p=ASSIST_SUPPLY_POS[gg.position]!=null?ASSIST_SUPPLY_POS[gg.position]:0.8;
+  const r=ASSIST_SUPPLY_ROLE[gg.fieldRoleId];
+  return r!=null?r:p;
+}
+/* 关键传球 → 助攻的转化概率（替代旧的 conversionProb+0.15）：
+   基础转化 × 供给系数 × 0.80。1203 三次校准：
+   顶级组织者（传球 17）转化 ≈ 0.35×1.0×0.80 ≈ 28%，单季 12~14 助攻；
+   后腰/中卫的直塞大多只是关键传球，助攻是偶发事件。 */
+function assistConvProb(keys_, weights){
+  /* 1203.5：助攻不能复用射门的相对化转化。
+     助攻成立与否取决于「队友能不能把这球打进」，那是班底的事，
+     不是你的射术相对联赛均值高多少。射门转化改成相对口径后，
+     传球/视野在低级别的均值差很小，助攻转化被一起压到下限 ——
+     实测赛季助攻跌到 0.0~0.4，组织者彻底失去价值。
+     这里保留原来的绝对口径（基准 0.17 / 斜率 0.018），
+     再乘位置×角色供给系数：后腰/中卫的直塞多半只是关键传球。 */
+  const w=weights||null;
+  let v=0,sum=0;
+  keys_.forEach((k,i)=>{
+    const wt=w?(w[i]!=null?w[i]:1):1;
+    v+=(G.attr[k]||0)*wt; sum+=wt;
+  });
+  const mean=sum?v/sum:10;
+  const base=clamp(0.17+(mean-8)*0.018,0.06,0.40);
+  return clamp(base*assistSupply()*0.80,0.02,0.50);
+}
+
+/* 个人进球份额（1203.4 平衡审计，结构性修正）。
+   ------------------------------------------------------------
+   问题：旧实现里「背景进球」按球队期望算（teamXG×0.86），
+   「你的关键点进球」再整个叠加上去 —— 个人产量被双计。实测：
+     · 同档位（ratio 1.00）AI 队赛季 GF 44.5，玩家队 GF 72.0，
+       多出的 27.5 球恰好等于个人 33.9 球；
+     · 个人进球只由「个人属性 vs 联赛均值」决定，与班底完全解耦：
+       升班马 atk/def 已削到保级档，球星照样 32 球把球队抬成冠军
+       （32 次升级 9 次立即夺冠）。
+   真实世界：射手的进球是球队进球的**一部分**（顶级射手约占 25~30%），
+   而且弱队创造的机会本来就少 —— 球星在保级队进 15 球，在豪门能进 30 球。
+   ------------------------------------------------------------
+   模型：persGoalExpect 估「你个人能产出多少」，再换算成
+   **占球队期望的份额** supply = persXG / teamXG（封顶 PERS_SHARE_MAX）。
+   射门/头球转化统一乘 supply，于是：
+     · 个人进球 ≈ teamXG × supply ≤ teamXG × 0.34（占比天然受控）；
+     · 班底弱 → teamXG 低 → 个人进球同步下降（弱队带不出统治级数据）；
+     · 背景球扣掉 persXG，球队总进球回到模型期望之内（不再虚高）。
+   纯确定性计算，**不消耗 RNG**（预览零随机原则）。 */
+const PERS_SHARE_MAX = 0.34;   /* 联赛平均水准（3★）球员：最多包办 34% */
+/* 1203.5：份额上限随「超出联赛的程度」放宽。
+   3★（联赛平均）→ 0.34；5★（远高于联赛）→ 0.62。
+   真实世界里低级别联赛的超级射手就是能包办球队大半进球
+   （英乙/全国联赛金靴 25~35 球很常见），而英超顶级射手约占 25~30%。
+   注意这只改「球队进球的内部分配」，球队总进球仍由 teamXG 锁定 ——
+   所以放宽份额不会让弱班底变强，升班马照样先保级。 */
+const PERS_SHARE_STAR = 0.62;
+/* 未封顶的个人产出估算（≈ 旧模型下你实际能进多少） */
+function persGoalRaw(g,oppDef,bigChance){
+  const gg=g||G;
+  const tier=gg.clubTier;
+  /* 射门类事件在 big 池里的权重占比（与 EVENT_BIAS.pos 同源口径）。
+     1203.16：中场 0.20→0.26 —— 前腰/全能中场的后插上射门是真实产出，
+     旧值把他们的进球估成 0.07/场，persScale 封顶时自我锁死。 */
+  const SHOT_SHARE={前锋:0.46, 边锋:0.32, 中场:0.26, 边后卫:0.08, 后卫:0.06};
+  const share=SHOT_SHARE[gg.position]!=null?SHOT_SHARE[gg.position]:0.20;
+  /* 成功率：与 eventSuccessProb 同一套（big 斜率 0.058），再吃对手防守 */
+  const need=(ATTRS_BY_POS[gg.position]||[]).indexOf('finishing')>=0
+    ? {finishing:6,composure:3,technique:1} : {technique:4,composure:3,decisions:3};
+  let ab=0,lm=0,tw=0;
+  for(const k in need){ ab+=(gg.attr[k]||0)*need[k]; lm+=leagueMean(k,tier)*need[k]; tw+=need[k]; }
+  ab=tw?ab/tw:0; lm=tw?lm/tw:10;
+  const succ=Math.max(0.07,Math.min(0.96,0.50+(ab-lm)*0.058));
+  const oppF=Math.max(0.70,Math.min(1.22,1-(1-(oppDef||1))*0.55));
+  const conv=conversionProb(['finishing','composure','technique'],[6,3,1]);
+  /* 定位球供给（1203.9）：主罚手不再打门（纯助攻），不给进球加成；
+     得分手的抢点头球仍是进球来源，保留少量额外供给 */
+  const spBoost=gg.spTask==='target'?1.05:1.0;
+  /* ×1.5 标定：解析式低估了实际关键点产出（实测 21 球 vs 估 14），
+     差额来自 ordinary 池的补射/二次进攻与定位球补点。 */
+  const raw=10*(bigChance||0.3)*share*succ*oppF*conv*spBoost*1.5;
+  return Math.max(0.01,raw);
+}
+/* 封顶后的个人预期进球：份额上限随星级（超出联赛程度）放宽 */
+function persGoalExpect(g,teamXG,oppDef,bigChance){
+  const gg=g||G;
+  const st=caStars(calcCA(gg),gg.clubTier);
+  const t=Math.max(0,Math.min(1,(st-3)/2));
+  const cap=PERS_SHARE_MAX+(PERS_SHARE_STAR-PERS_SHARE_MAX)*t;
+  return Math.min(persGoalRaw(gg,oppDef,bigChance),teamXG*cap);
 }
 
 /* ---------- 单场仿真 ----------
@@ -1014,7 +1378,14 @@ function conversionProb(keys_, weights){
    （1202.6：边缘球员已移除，三档定位都登场）
    每个关键点先判断「是否关键处理」（精神线决定比例）：
    关键处理走 big 事件池（进球/助攻/扑救），普通处理走 ordinary 池。 */
-function simMatch(G_, opp, isHome, tactic, h1Seed){
+function simMatch(G_, opp, isHome, tactic, h1Seed, opts){
+  /* opts（1203 Phase C，可选）：
+     · oppTeam  {atk,def,style,name,tier} —— 杯赛对手不在本级联赛表里，
+       必须显式传入，否则查不到会退化成 atk=def=1（均势），
+       跨级别杯赛就没有强弱可言了。
+     · planOverride  出场计划覆盖 —— 杯赛「轮换」用 CUP_ROTATE_PLAN。
+     · noGrowth      保留字段（杯赛成长在 settleCupMatch 里单独处理） */
+  opts=opts||{};
   /* 半场战术（只作用于下半场）：
      · tempo    加快节奏：关键点 5→7、成功率 ×0.93、体能消耗 ×1.12
      · cautious 保持耐心：关键点 5→3、成功率 ×1.10、体能消耗 ×0.86
@@ -1028,11 +1399,14 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
   /* 战术对体能与成功率的倍率（统一从 data.js 的 TAC_*_RATE 取） */
   const TAC_SUCC = TAC_SUCC_RATE[tac] || 1;
   const TAC_COST = TAC_COST_RATE[tac] || 1;
-  const plan=appearancePlan(G_);
+  const plan=opts.planOverride||appearancePlan(G_);
   const tier=G_.clubTier;
-  const costPerMin=matchCostPt(tier)/90;      /* 每分钟消耗点数 */
+  const costPerMin=matchCostPt(tier,G_)/90;      /* 每分钟消耗点数（含位置系数） */
   const maxFit=fitMax(G_);
   const fitBefore=G_.fitness;
+  /* 疲劳系数（1203）：开场体能不足 → 事件成功率打折 */
+  const fitPctBefore=fitPctOf(G_,fitBefore);
+  const fatigue=fatigueMul(fitPctBefore);
   const keys=ATTRS_BY_POS[G_.position]||ATTRS_BY_POS['中场'];
   const w=weightsOf(G_);
   let effCA=0; for(const k in w) effCA+=(G_.attr[k]||0)/20*w[k];
@@ -1051,8 +1425,43 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
     if(me){ myAtk=me.atk||1; myDef=me.def||1; myStyle=me.style||'balanced'; }
     if(op){ oppAtk=op.atk||1; oppDef=op.def||1; oppStyle=op.style||'balanced'; }
   }
+  /* 杯赛对手（1203）：跨级别球队不在本级联赛表里，按名字查必然落空。
+     显式传入的 oppTeam 优先 —— 否则英超队打全国联赛队会被当成均势。 */
+  if(opts.oppTeam){
+    oppAtk=opts.oppTeam.atk||1;
+    oppDef=opts.oppTeam.def||1;
+    oppStyle=opts.oppTeam.style||'balanced';
+  }
   /* 难度系数：对强防守，处理球的成功率下降；对弱防守上升 */
   const oppFactor=clamp(1-(1-oppDef)*0.55,0.70,1.22);
+
+  /* ---- 1203.6 球员当场发挥波动 ----
+     球队实力 = W_TEAM×定位 + W_PLAYER×球员质量，而球员那一份
+     每场兑现多少是随机的（详见 league.js playerFormRoll）。
+     · 续场（h1Seed）必须复用上半场抽到的因子，否则换战术后强度跳变。
+     · 疲劳压制：体能见底时球星的发挥上限被砍 —— 「跑不动了谈何超神」。
+     · 只有真正结算比赛才抽（消耗 RNG）；预览路径传 form=1。 */
+  let form;
+  const meTeam=(G_ && G_.league && G_.league.teams)
+    ? G_.league.teams.find(x=>x.idx===G_.clubIdx) : null;
+  if(h1Seed && typeof h1Seed.form==='number'){
+    form=h1Seed.form;
+  }else if(typeof opts.form==='number' && opts.form>0){
+    form=opts.form;                      /* 显式指定（测试/预览用） */
+  }else{
+    /* 惯性状态存在球队对象上，与 leaguePlayRound 的 AI 路径共用 */
+    const prev=meTeam?meTeam.pForm:undefined;
+    form=playerFormRoll(prev);
+    /* 体能对发挥的压制：满体能不衰减，空体能最多砍到 0.55 */
+    form=Math.max(PLAYER_FORM_MIN, form*(0.55+0.45*clamp(fitPctBefore,0,1)));
+    if(meTeam) meTeam.pForm=form;
+  }
+  /* 用当场因子重新混合我方攻防（对手是纯 AI 队，不吃波动）。
+     1203.7：球员发挥不分主客场，主客差由球队期望 BASE_H/A 承担。 */
+  if(meTeam && meTeam.plAtk!=null && meTeam.wPlayer){
+    const eff=matchAtkDef(meTeam, form);
+    myAtk=eff.atk; myDef=eff.def;
+  }
 
   /* 防守综合能力：只作为「个人对球队失球」的修正，平均值 = 1.0 */
   const defNeed=POS_DEF_NEED[G_.position]||POS_DEF_NEED['中场'];
@@ -1063,15 +1472,27 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
     defW+=defNeed[k];
   }
   defEff=defW?defEff/defW:10; defLm=defW?defLm/defW:10;
-  const defFactor=clamp(1.0-(defEff-defLm)*0.045,0.55,1.5);
+  /* 1203：斜率 0.045 → 0.065。防守型球员「守得住」必须真的改变比分：
+     属性高联赛均值 4 点的中卫，能把对手期望进球压掉约 26%（旧版只有 18%）。
+     上限同步放宽（0.50~1.55），顶级防守者面对弱攻队可以接近零封。 */
+  const defFactor=clamp(1.0-(defEff-defLm)*0.065,0.50,1.55);
   /* 主客场期望进球：强队打弱队的差距由 atk/def 指数体现，档位只用于文案 */
   const homeSide=isHome?{atk:myAtk,def:myDef,style:myStyle}:{atk:oppAtk,def:oppDef,style:oppStyle};
   const awaySide=isHome?{atk:oppAtk,def:oppDef,style:oppStyle}:{atk:myAtk,def:myDef,style:myStyle};
   const lam=leagueMatchLambda(homeSide,awaySide);
-  const teamXG=clamp(isHome?lam.h:lam.a,0.45,3.6);
+  /* 1203.5 战术语义：节奏是**双方共享**的。
+     加快节奏 = 攻防转换变快，双方机会都更容易打成（互捅）；
+     保持耐心 = 回合被拖慢，双方都更难打成。
+     所以 TAC_SUCC 同时乘到我方与对手的期望进球上。
+     战术只作用于下半场，整场期望按「半场权重 0.5」折算：
+       lam × (1 + (TAC_SUCC-1) × 0.5)
+     这样「加快节奏」真的会让比分变大（两边都涨），
+     而不是只有我方受益 —— 代价是体能，不是成功率。 */
+  const tacXG=1+(TAC_SUCC-1)*0.5;
+  const teamXG=clamp((isHome?lam.h:lam.a)*tacXG,0.45,3.6);
   /* 不登场的球员不该用自己的防守属性影响比分：场上是另外 11 个人。
      1202.6：边缘球员已移除，三档定位都登场，防守影响恒生效。 */
-  const oppXG=clamp((isHome?lam.a:lam.h)*defFactor,0.45,3.6);
+  const oppXG=clamp((isHome?lam.a:lam.h)*defFactor*tacXG,0.45,3.6);
 
   /* ---- 出场判定 ---- */
   const starter=plan.start;
@@ -1139,12 +1560,19 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
   let startMin=0, keyTimes=allKeyTimes;
   if(benchOn){
     const enterAfter=plan.from||45;
-    /* 登场节点：下半场第 1~3 个关键点随机选一个（不能早于 enterAfter） */
-    const candidates=allKeyTimes.filter(m=>m>=enterAfter).slice(0,3);
-    if(candidates.length){
-      startMin=candidates[ri(0,candidates.length-1)];
+    if(plan.fromExact){
+      /* 精确登场（杯赛「轮换」）：承诺 45' 登场就必须 45' 登场。
+         常规替补的随机登场时刻（45' 后前 3 个关键点里挑一个）会挑到 68',
+         实际只踢 22 分钟 —— 与出场选择面板承诺的「踢下半场」不符。 */
+      startMin=enterAfter;
     }else{
-      startMin=Math.max(46,enterAfter+1);
+      /* 登场节点：下半场第 1~3 个关键点随机选一个（不能早于 enterAfter） */
+      const candidates=allKeyTimes.filter(m=>m>=enterAfter).slice(0,3);
+      if(candidates.length){
+        startMin=candidates[ri(0,candidates.length-1)];
+      }else{
+        startMin=Math.max(46,enterAfter+1);
+      }
     }
     keyTimes=allKeyTimes.filter(m=>m>=startMin);
     if(!keyTimes.length){ startMin=Math.max(46,enterAfter); keyTimes=[startMin]; }
@@ -1156,12 +1584,63 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
      这样比分既会因为你而变，也不会全挤在你出场的那几十分钟。 */
   /* free 版：上半场已由战术版播放过，时间线只保留 46' 以后的事件——
      上半场的进球/关键点绝不能再算一遍（否则比分带幽灵进球、事件凭空出现） */
+  /* bigChance 前置：背景进球要扣掉个人预期进球，必须先知道 big 供给率 */
+  /* 精神线 → 关键处理比例 */
+  const mindKeys=keys.filter(k=>ATTR_DOMAIN[k]==='mind');
+  let mindAvg=0;
+  mindKeys.forEach(k=>{ mindAvg+=(G_.attr[k]||0); });
+  mindAvg=mindKeys.length?mindAvg/mindKeys.length:10;
+  const mindLm=leagueMean('decisions',tier);
+  /* 身体线 → 关键点的「密度」
+     身体的回报不该只是「多踢 15 分钟」，而该是「在场时也更难被换下、
+     镜头更密」。这里给耐力/速度一个正向加成：
+     同 CA 下身体型球员每分钟都在跑，关键时刻更容易出现在画面里。
+     配合前面「关键点按时长缩放」，身体线才有两条腿：
+     踢得久（时长加成）+ 在场时镜头也密（本加成）。 */
+  const bodyKeys=keys.filter(k=>ATTR_DOMAIN[k]==='body');
+  let bodyAvg=0;
+  bodyKeys.forEach(k=>{ bodyAvg+=(G_.attr[k]||0); });
+  bodyAvg=bodyKeys.length?bodyAvg/bodyKeys.length:10;
+  const bodyLm=leagueMean('stamina',tier);
+  const bodyHeat=clamp(1+(bodyAvg-bodyLm)*0.025,0.90,1.15);
+  /* 位置/角色差异：前锋/边锋更容易拿到关键处理，后卫低一些
+     角色偏置：进攻角色 ↑，防守角色 ↓ */
+  const bigBonus={
+    前锋:1.15, 边锋:1.15, 中场:1.05, 边后卫:0.95, 后卫:0.90
+  }[G_.position]||1.0;
+  /* 1203.17：伪九(.04)并入拖后中锋、边前腰(.06)并入边锋，取融合值 */
+  const roleBigAdj={poacher:.03,target:.03,insidef:.04,winger:.04,
+    AM:.06,box2box:.02,DM:-.03,
+    wingback:.03,fullback:-.04,stopper:-.05,ballplaying:-.02}[G_.fieldRoleId]||0;
+  /* 1203 三次校准：基准 0.26 → 0.23、斜率 0.028 → 0.020、封顶 0.62 → 0.52。
+     big 池是进球/助攻/关键防守的总供给。顶级画像（精神 17，联赛均值 ≈13.7）
+     big ≈ 0.44×10 节点 ≈ 4.4/场；配合转化率下调，前锋进球回到 22~26 球标尺。
+     斜率收窄同时压住低级别联赛的放大（均值低 → 差值大 → 旧斜率下 big 顶到封顶）。 */
+  const bigChance=clamp((0.23+(mindAvg-mindLm)*0.020)*bigBonus*bodyHeat+roleBigAdj,0.10,0.52);
+
   const tlFrom=h1Seed?46:1;
-  let teamBg=poisson(clamp(teamXG*0.86,0.05,2.8));
+  /* 1203.4 平衡审计（结构性修正）：个人进球必须算在球队期望**之内**。
+     旧实现 teamBg = teamXG×0.86，再把关键点进球整个叠加上去 ——
+     等于球队总进球 ≈ teamXG + 个人进球（双计）。后果实测：
+       · 同档位（ratio 1.00）AI 队赛季 GF 44.5，玩家队 GF 72.0，
+         多出的 27.5 球恰好等于个人 33.9 球；
+       · 班底再弱也拦不住个人产量 —— 升班马 atk/def 已被削到保级档，
+         球星照样 32 球把球队抬成冠军（32 次升级 9 次立即夺冠）。
+     真实世界里射手的进球是球队进球的**一部分**（顶级射手约占 25~30%），
+     不是额外附赠。这里先从球队期望里扣掉「你自己的预期进球」，
+     剩下的才交给背景进球：你强 → 你进的多、队友进的少；
+     班底弱 → 球队总期望低 → 你能进的也被压缩。 */
+  const persXG=persGoalExpect(G_,teamXG,oppDef,bigChance);
+  /* 个人产量缩放：封顶后 / 未封顶估算。班底弱 → teamXG 低 → 缩放小 →
+     你在保级队进 15 球而不是 32 球（真实顶级射手的处境差异）。
+     班底足够强时缩放 = 1，个人产量完全由能力决定（爽感保留）。 */
+  const persScale=clamp(persXG/persGoalRaw(G_,oppDef,bigChance),0.15,1);
+  const teamBgLam=clamp(teamXG-persXG,0.05,2.8);
+  let teamBg=poisson(teamBgLam);
   let oppBg=poisson(clamp(oppXG*0.82,0.08,3));
   if(h1Seed){
     /* 下半场背景进球重新随机，量按整场期望的剩余比例折算 */
-    teamBg=poisson(clamp(teamXG*0.86*0.5,0.05,1.6));
+    teamBg=poisson(clamp(teamBgLam*0.5,0.05,1.6));
     oppBg=poisson(clamp(oppXG*0.82*0.5,0.08,1.8));
   }
   const timeline=[];
@@ -1209,7 +1688,13 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
        free 版必须继承这个状态，否则下半场会「复活」一个已被换下的人 */
     subbed=!!h1Seed.h1Subbed; subMinute=h1Seed.h1SubMinute||0;
   }
-  const startRating=starter?6.5:6.4;
+  /* 1203.12：起步分真正读 RATING_RULES.start。
+     旧版硬编码 starter?6.5:6.4，表里后卫/边后卫写的 6.3 从来没生效（死值），
+     于是「按位置差异化起步」这个设计意图一直是空的。
+     现在五个位置统一 6.5 起步，位置差异全部交给事件杠杆与终场加成 ——
+     起步分不该替事件奖惩背锅。替补仍低 0.1（登场晚、样本少）。 */
+  const RRstart=(RATING_RULES[G_.position]||RATING_RULES['中场']).start||6.5;
+  const startRating=starter?RRstart:RRstart-0.1;
   /* free 版评分曲线直接从战术版上半场末值起步（不另行平移） */
   let rating=(h1Seed&&typeof h1Seed.h1EndRating==='number')?h1Seed.h1EndRating:startRating;
   const keyRatings=(h1Seed&&h1Seed.h1KeyRatings)?h1Seed.h1KeyRatings.slice():[];
@@ -1239,49 +1724,24 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
   const doSub=(min,why)=>{
     subbed=true; subMinute=min;
     minutes=Math.max(0,min-startMin);   /* 替补登场的人只算他上场后的分钟 */
+    /* 1203.8：分钟数交给 HUD，文案只写「为什么下场、什么感受」 */
     const txt= why==='体能不足'
-      ? `第 ${min} 分钟，教练做出换人调整：你体能见底，被换下。`
+      ? '你扶着膝盖喘了口气，场边已经举起换人牌——腿灌了铅，这场到此为止。'
       : why==='计划'
-      ? `第 ${min} 分钟，教练按计划把你换下，保存体能。`
-      : `第 ${min} 分钟，教练做出换人调整：你连续几次处理不佳，被提前换下。`;
+      ? '场边举起换人牌，教练拍了拍你的肩。按计划下场，把力气留给下一场。'
+      : '教练在场边摇了摇头，换人牌举起。你低着头走下场，今晚不属于你。';
     beats.push({type:'sub',minute:min,text:txt,why});
   };
 
   beats.push({type:'kickoff',minute:0,
-    text:starter?'比赛开始，你首发出场。':'比赛开始，你在替补席上等待机会。'});
-  if(benchOn) beats.push({type:'benchOn',minute:onMinuteText(startMin),text:`第 ${startMin} 分钟，教练示意你替补登场。`});
+    text:starter?'开场哨响。你踩了踩草皮，迎着看台的声浪跑向自己的位置。'
+                :'开场哨响。你裹着外套坐在替补席，眼睛一刻没离开场内。'});
+  if(benchOn) beats.push({type:'benchOn',minute:onMinuteText(startMin),text:'教练冲你点了点头。你扯掉外套跑向场边——属于你的时间开始了。'});
 
-  /* 精神线 → 关键处理比例 */
-  const mindKeys=keys.filter(k=>ATTR_DOMAIN[k]==='mind');
-  let mindAvg=0;
-  mindKeys.forEach(k=>{ mindAvg+=(G_.attr[k]||0); });
-  mindAvg=mindKeys.length?mindAvg/mindKeys.length:10;
-  const mindLm=leagueMean('decisions',tier);
-  /* 身体线 → 关键点的「密度」
-     身体的回报不该只是「多踢 15 分钟」，而该是「在场时也更难被换下、
-     镜头更密」。这里给耐力/速度一个正向加成：
-     同 CA 下身体型球员每分钟都在跑，关键时刻更容易出现在画面里。
-     配合前面「关键点按时长缩放」，身体线才有两条腿：
-     踢得久（时长加成）+ 在场时镜头也密（本加成）。 */
-  const bodyKeys=keys.filter(k=>ATTR_DOMAIN[k]==='body');
-  let bodyAvg=0;
-  bodyKeys.forEach(k=>{ bodyAvg+=(G_.attr[k]||0); });
-  bodyAvg=bodyKeys.length?bodyAvg/bodyKeys.length:10;
-  const bodyLm=leagueMean('stamina',tier);
-  const bodyHeat=clamp(1+(bodyAvg-bodyLm)*0.038,0.88,1.22);
-  /* 位置/角色差异：前锋/边锋更容易拿到关键处理，后卫低一些
-     角色偏置：进攻角色 ↑，防守角色 ↓ */
-  const bigBonus={
-    前锋:1.30, 边锋:1.25, 中场:1.10, 边后卫:0.95, 后卫:0.90
-  }[G_.position]||1.0;
-  const roleBigAdj={poacher:.06,target:.03,false9:.06,insidef:.06,winger:.04,wideAM:.08,
-    AM:.08,box2box:.02,DM:-.03,
-    wingback:.04,fullback:-.04,stopper:-.05,ballplaying:-.02}[G_.fieldRoleId]||0;
-  const bigChance=clamp((0.29+(mindAvg-mindLm)*0.028)*bigBonus*bodyHeat+roleBigAdj,0.10,0.62);
 
   const posEvents=MATCH_EVENTS[G_.position]||MATCH_EVENTS['中场'];
   const RR=RATING_RULES[G_.position]||RATING_RULES['中场'];
-  /* 定位球事件：主罚手/抢点者才有专属池；比赛里的事件权重占小比例。
+  /* 定位球事件：主罚手/得分手才有专属池；比赛里的事件权重占小比例。
      1202.6：「不参与」已移除，兜底默认主罚手。 */
   const spTask=G_.spTask||'taker';
   const spPool=(SETPIECE_EVENTS[spTask]&&SETPIECE_EVENTS[spTask].big)||null;
@@ -1294,30 +1754,38 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
        现在把「形成射门」压缩到合理频次，剩下的事件分给策应/对抗/跑位，
        进球数才落回 15~30 球的现实区间。 */
     pos:{
-      前锋:{shot:2.5,keypass:2.0,duel:1.8,offball:1.6},
+      前锋:{shot:2.5,keypass:1.4,duel:1.8,offball:1.6},
       边锋:{dribble:2.6,shot:1.9,keypass:2.2,cross:1.6,defend:0.9},
       中场:{keypass:2.4,pass:1.4,tackle:1.8,shot:1.3,defend:1.4},
-      边后卫:{tackle:2.4,cross:2.0,defend:1.6,keypass:1.2,shot:0.4},
-      后卫:{tackle:2.6,duel:2.2,header:1.8,keypass:1.0,shot:0.3}
+      边后卫:{tackle:1.8,cross:2.0,defend:1.6,keypass:0.8,shot:0.4},
+      后卫:{tackle:2.6,duel:2.2,header:1.8,keypass:0.5,shot:0.3}
     },
     /* 角色偏置：在位置基准上再乘一层 */
     role:{
-      /* 前锋 */
-      poacher:{shot:1.7,keypass:0.75}, target:{duel:2.2,shot:0.9,keypass:1.2},
-      false9:{keypass:2.2,shot:0.6,dribble:1.4,offball:1.4},
-      /* 边锋：内锋吃内切射门 / 边锋吃下底传中 / 边前腰吃肋部组织 */
+      /* 前锋（1203.17：伪九号并入拖后中锋）
+         突前前锋吃射门；拖后中锋球助双修 —— 背身对抗保留，
+         并入伪九的做球戏份（keypass/pass），射门不再压到 0.9 */
+      poacher:{shot:1.7,keypass:0.75}, target:{duel:1.9,shot:1.1,keypass:2.0,pass:1.2,offball:1.2},
+      /* 边锋（1203.17：边前腰并入边锋）：内锋吃内切射门；
+         边锋主助次球 —— 并入边前腰的肋部组织（keypass/pass），
+         传中抬权重，射门从 1.4 收到 0.8 */
       insidef:{dribble:1.8,shot:1.5},
-      winger:{dribble:1.8,shot:1.4,keypass:0.8},
-      wideAM:{keypass:2.2,pass:1.4,shot:0.5},
-      /* 中场：前腰吃进攻输出 / 后腰吃扫荡 */
-      AM:{keypass:2.0,shot:1.3,pass:1.4,tackle:0.6},
-      box2box:{tackle:1.6,shot:1.1},
-      DM:{tackle:2.4,defend:1.5,keypass:0.5,shot:0.4},
+      winger:{dribble:1.6,shot:0.8,keypass:2.0,cross:1.8,pass:1.3},
+      /* 中场：前腰吃进攻输出 / 后腰吃扫荡
+         1203：AM keypass 2.0→1.6（组织核心助攻 26→13 的供给端），
+         DM/wingback/fullback tackle 同步收（抢断回到现实频次）
+         1203.16：AM/box2box shot 抬到 3.2/2.6 —— 三线等概率机制下
+         tech 线里 keypass 条目多（5 条 vs shot 3 条），射门被稀释到
+         每场 0.4 次，5★ 前腰一季只有 1 球（现实 8~15 球）。
+         抬权重后 shot 占 tech 线 ≈30%，回到每场 ~1 次后插上打门。 */
+      AM:{keypass:2.2,shot:5.0,pass:1.2,tackle:0.6},
+      box2box:{tackle:1.3,shot:4.0,keypass:1.6},
+      DM:{tackle:1.7,defend:1.5,keypass:0.5,shot:0.4},
       /* 边后卫 / 后卫 */
-      wingback:{cross:2.2,pass:1.3,tackle:0.8},
-      fullback:{tackle:1.8,defend:1.6,cross:0.6},
-      stopper:{tackle:1.9,duel:1.8,header:1.3},
-      ballplaying:{defend:1.6,duel:1.5,tackle:0.9,keypass:1.2}
+      wingback:{cross:2.2,pass:1.3,tackle:0.6},
+      fullback:{tackle:1.2,defend:1.6,cross:0.6},
+      stopper:{tackle:1.6,duel:1.8,header:1.3},
+      ballplaying:{defend:1.6,duel:1.5,tackle:0.8,keypass:1.2}
     }
   };
   const posBias=EVENT_BIAS.pos[G_.position]||{};
@@ -1352,7 +1820,7 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
       drainTo(45); halftimeDone=true;
       beats.push({type:'halftime',minute:45,score:[score[0],score[1]],rating,fit,
         fitPct:fitPctOf(G_,fit),
-        text:`半场结束，比分 ${scoreTxt()}，你的实时评分 ${rating.toFixed(1)}。`});
+        text:`半场结束，比分 ${scoreTxt()}。${score[0]>score[1]?'带着领先回更衣室，脚步都轻快了些。':score[0]<score[1]?'落后着走进球员通道，更衣室里没人说话。':'平分秋色，下半场才是见真章的时候。'}`});
       /* 半场只处理「表现太差」的换人。
          体能换人交给后面的 fitCheck（62 分钟后）——体能模型下半场只剩约 49%，
          若半场就按 50% 门槛执行，先发球员 100% 在 46 分钟被换下、下半场
@@ -1377,8 +1845,10 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
 
       /* 是否关键处理（下半场吃战术倍率） */
       /* 上下半场关键处理率一致（数量增减由节点数负责，成功率由 TAC_SUCC 负责） */
+      /* 1203：基准 0.29 → 0.26。big 池是进球/助攻/关键防守的总供给，
+         旧值下顶级前锋单季 48 球、组织核心 33 助攻，远超现实标尺。 */
       const isBig=rnd()<bigChance;
-      /* big 池 = 位置事件 + 定位球任务事件（主罚手/抢点者专属） */
+      /* big 池 = 位置事件 + 定位球任务事件（主罚手/得分手专属） */
       let poolRoot=isBig?posEvents.big:posEvents.ordinary;
       if(isBig && spPool){
         poolRoot={};
@@ -1390,7 +1860,10 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
          不会出现「只练技术就能通吃」的局面 */
       /* 事件权重 = 位置基准 × 角色偏置 × 分布偏置；
          数量增减由 nodesH2（下半场节拍数）控制，权重只管分布
-         定位球事件（setpiece/setpieceHeader）低权重（真实比赛定位球机会有限） */
+         定位球事件低权重（真实比赛一场的直接定位球攻门机会很有限）。
+         1203 三次校准：setpiece 1.1→0.45、点球 0.22→0.07、抢点 1.1→0.55 ——
+         旧权重下主罚手每场能拿到 1.5+ 次定位球 big 事件，单季点球/任意球
+         进球 10+，是进球虚高的最大隐形供给。 */
       const inH2=item.minute>45 && tac!=='normal';
       const evWeight=(t,e)=>{
         let w=posBias[t]||1;
@@ -1400,8 +1873,8 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
           if(t==='shot'||t==='keypass'||t==='cross'||t==='dribble'||t==='header') w*=TAC_DIR_A;
           else w*=TAC_DIR_D;
         }
-        if(t==='setpiece') return w*(e.kind==='penalty'?0.22:1.1);
-        if(t==='setpieceHeader') return w*1.1;
+        if(t==='setpiece') return w*(e.kind==='penalty'?0.05:0.30);
+        if(t==='setpieceHeader') return w*0.40;
         if(t==='header') return Math.max(0.4,w);
         return w;
       };
@@ -1427,27 +1900,19 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
       const chosen=lineKey?pickW(byLine[lineKey]):pickW(flat);
       const type0=chosen.type;
       const ev0=chosen.ev;
-      /* 主罚手事件：先决定「打门」还是「传球」——两类事件各占一半，
-         点球永远是打门，其余在 shoot/pass 分支事件池里随机 */
+      /* 主罚手事件（1203.9）：不再打门 —— 定位球专司助攻。
+         池里全部是传球事件，选中哪条就用哪条，不再掷「打门/传球」骰。
+         点球大战的主罚仍归主罚手（见 cups.js cupPenalties）。 */
       let type=type0, ev=ev0;
       if(type0==='setpiece' && spTask==='taker'){
         const pool=(SETPIECE_EVENTS.taker.big.setpiece)||[];
-        const shootPool=pool.filter(e=>e.shoot), passPool=pool.filter(e=>e.pass);
-        const mode=setpieceShootOrPass();
-        const sub=(mode==='shoot'?shootPool:passPool).filter(e=>e.kind!=='penalty');
-        /* 点球单独处理：只有打门分支，必为 penalty */
-        if(mode==='shoot' && rnd()<0.20){
-          ev=pool.find(e=>e.kind==='penalty')||ev0; type='setpiece';
-        }else if(sub.length){
-          ev=sub[ri(0,sub.length-1)]; type='setpiece';
-        }else{
-          ev=ev0; type='setpiece';
-        }
+        if(pool.length){ ev=pool[ri(0,pool.length-1)]; type='setpiece'; }
       }
       /* 面对强防守，处理球更难；面对漏勺防线，机会更多 */
       /* 战术成功率倍率：加快节奏 ×0.93（仓促），保持耐心 ×1.10（稳） */
+      /* 疲劳倍率（1203）：开场体能 <60% 时处理质量下降 */
       const tacFactor=(item.minute>45 && tac!=='normal')?TAC_SUCC:1;
-      const p=clamp(eventSuccessProb(ev.need,isBig)*oppFactor*tacFactor,0.05,0.97);
+      const p=clamp(eventSuccessProb(ev.need,isBig)*oppFactor*tacFactor*fatigue,0.05,0.97);
       const good=rnd()<p;
       let delta=0, outcome='', highlight='';
       const ruleKey=type;
@@ -1458,25 +1923,31 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
         const kind=ev.kind||'open';
         const isPass=(ev.pass===true);   /* 主罚传球分支：fkpass / corner 走传球逻辑 */
         if(isPass){
-          /* 定位球传球：按 keypass 规则结算（助攻/关键传球/被断） */
+          /* 定位球传球：按 keypass 规则结算（助攻/关键传球/被断）
+             1203.9：助攻转化看 传球+技术+决断（偏技术与精神，不看射门） */
           const passRules=RR.keypass||{assist:.36,created:.12,bad:0};
           if(good){
-            if(rnd()<conversionProb(['passing','technique','vision'],[5,3,2])+0.15){
+            if(rnd()<assistConvProb(['passing','technique','decisions'],[5,3,2])){
               assists++; score[0]++; delta=passRules.assist||.36; highlight='assist';
               outcome=pick([
                 '你把定位球开进禁区，队友前点甩头攻门得手！',
                 '定位球吊到中路，队友包抄推射入网！',
-                '你把球送到后点，队友铲射破门！']);
+                '你把球送到后点，队友铲射破门！',
+                '你的角球旋向门前，队友高高跃起把球砸进网窝！']);
             }else{
               keyPasses++; delta=passRules.created||.12; highlight='good';
-              outcome='这脚球的落点极佳，可惜队友包抄慢了半步！';
+              outcome=pick([
+                '这脚球的落点极佳，可惜队友包抄慢了半步！',
+                '球旋向小禁区，门将出击抢在队友之前把球击远！',
+                '你的传球找到后点，队友的头球却擦着立柱偏出！']);
             }
           }else{
             delta=passRules.bad||0; highlight=delta<0?'bad':'good';
             outcome=pick([
               '定位球被对方前点顶出了禁区。',
               '这脚球开得太靠近门将，直接被摘走。',
-              '你的传球意图被看穿，防守球员提前卡位。']);
+              '你的传球意图被看穿，防守球员提前卡位。',
+              '球开得又平又急，第一点被对方解围出边线。']);
           }
         }else{
         const convKeys=kind==='header'?['heading','jumping','composure']
@@ -1489,54 +1960,79 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
         const convW=kind==='penalty'?[3,5,2]:kind==='fk'?[4,3,3]
           :kind==='header'?[5,3,2]:[6,3,1];
         /* 每种射门方式各有自己的说法：点球不会出现「被后卫封堵」这种荒唐描述 */
-        /* 每种射门方式各有一套完整说法（v1201.13 重写）。
+        /* 每种射门方式各有一套完整说法（v1201.13 重写，1203.8 扩池）。
            旧版的 goal 是「半句话」——'皮球应声入网'、'头球势大力沉，直窜网窝'，
            靠外面拼一个「！」收尾。读起来像解说词被掐掉一半：
            「皮球应声入网」缺主语、「任意球绕过人墙，直挂死角」缺动作的落点。
            现在每条 goal 都是**独立成句**的（自带标点），外面不再拼感叹号。
            同时给每种方式补了「球门位置 / 门将反应」这类具体信息 ——
-           点球说门将判断方向、头球说起跳、远射说下坠。 */
+           点球说门将判断方向、头球说起跳、远射说下坠。
+           1203.8：goal/saved 改为多句池，同一个赛季不会反复读同一句。 */
         const T={
           penalty:{
-            goal:'你把点球推进右下角，门将扑向了另一边！',
-            saved:'门将赌对了方向，单掌把你的点球挡出！',
+            goal:['你把点球推进右下角，门将扑向了另一边！',
+                  '你骗过门将的重心，把球轻轻推向反方向！',
+                  '助跑，停顿，推射中路——门将已经倒向一侧！'],
+            saved:['门将赌对了方向，单掌把你的点球挡出！',
+                   '你射门的角度太正，门将用腿把球挡了出来！',
+                   '门将扑对了方向，指尖蹭到皮球，球偏出立柱！'],
             miss:['点球砸在立柱外侧弹了出来，你抱头站在原地。',
                   '门将横身扑了出去，把你的点球按在门线上。',
-                  '这脚点球推得太偏，皮球从门柱边滑出底线。']
+                  '这脚点球推得太偏，皮球从门柱边滑出底线。',
+                  '你发力过猛，点球高出横梁飞进了看台。']
           },
           fk:{
-            goal:'任意球越过人墙后突然下坠，直挂球门右上角！',
-            saved:'门将腾空而起，单掌把任意球托出横梁！',
+            goal:['任意球越过人墙后突然下坠，直挂球门右上角！',
+                  '你兜出一记弧线，皮球绕开人墙钻进近角！',
+                  '这脚任意球贴着草皮穿过人墙缝隙，窜入网窝！'],
+            saved:['门将腾空而起，单掌把任意球托出横梁！',
+                   '门将飞身侧扑，指尖把球拨出了立柱！',
+                   '门将站位极佳，稳稳把任意球抱在怀里。'],
             miss:['任意球高出横梁，皮球一路飞向了看台。',
                   '球撞在人墙上弹了回来，这个机会就没了。',
-                  '任意球擦着立柱外侧飞出，就差了那么一点。']
+                  '任意球擦着立柱外侧飞出，就差了那么一点。',
+                  '弧线兜得太大，皮球绕着球门转出了底线。']
           },
           header:{
-            goal:'你甩开盯防，头球直窜球门死角！',
-            saved:'门将反应极快，单掌把球托出横梁！',
+            goal:['你甩开盯防，头球直窜球门死角！',
+                  '你高高跃起，把球狠狠砸进网窝！',
+                  '你抢在门将之前轻轻一蹭，皮球变向滚进球门！'],
+            saved:['门将反应极快，单掌把球托出横梁！',
+                   '你顶得太正，门将原地把球挡了出来！',
+                   '门将出击抢先一步，把球从你头顶摘走。'],
             miss:['头球顶偏了方向，皮球从远门柱一侧滑出底线。',
                   '头球高出横梁，你落地时双手抱住了头。',
-                  '起跳时机差了半拍，皮球擦着你的发梢飞过去。']
+                  '起跳时机差了半拍，皮球擦着你的发梢飞过去。',
+                  '你顶到了球，但角度太刁，砸在边网上。']
           },
           open:{
-            goal:'你大力抽射，皮球窜进球门远角！',
-            saved:'门将飞身扑出，把球挡在门线之外！',
+            goal:['你大力抽射，皮球窜进球门远角！',
+                  '你冷静推射近角，门将扑救不及！',
+                  '你起脚兜射远角，皮球划着弧线钻进网窝！',
+                  '你一脚低射穿过人缝，皮球贴着立柱滚进球门！'],
+            saved:['门将飞身扑出，把球挡在门线之外！',
+                   '门将下地极快，用腿把球挡出底线！',
+                   '你射得太正，门将双拳把球击出禁区！'],
             miss:['射门擦着立柱外侧偏出，你自己都不敢相信。',
                   '这脚射门稍稍高出横梁，皮球飞向看台。',
-                  '后卫在门线上伸腿把球挡了出来。']
+                  '后卫在门线上伸腿把球挡了出来。',
+                  '支撑脚打滑，这脚射门软绵绵地偏出了球门。',
+                  '你想打个上角，皮球却重重砸在横梁上弹出。']
           }
-        }[kind]||{goal:'皮球滚进球门！',saved:'门将把球扑出！',
+        }[kind]||{goal:['皮球滚进球门！'],saved:['门将把球扑出！'],
                   miss:['射门偏出了球门，机会就这么过去。','这次机会没能把握住，你摇着头往回走。']};
+        /* 1203 三次校准：点球固定 0.75×good ≈ 0.51 净命中（含主罚压力），
+           不再随射术无限放大。任意球/运动战走 conversionProb。 */
         if(good){
-          if(rnd()<conversionProb(convKeys,convW)+(kind==='penalty'?0.32:0)){
+          if(rnd()<(kind==='penalty'?0.75:conversionProb(convKeys,convW))*persScale){
             goals++; score[0]++; delta=(rules.goal||.5); highlight='goal';
-            outcome=T.goal;
+            outcome=pick(T.goal);
           }else{
             const big=rnd()<(RR.missBigChance||0);
             if(!big) m_idx_shotOn++;
             delta=big?(rules.missBig!=null?rules.missBig:rules.created):(rules.created!=null?rules.created:rules.good);
             highlight=delta<0?'bad':'good';
-            outcome=big?pick(T.miss):T.saved;
+            outcome=big?pick(T.miss):pick(T.saved);
           }
         }else{
           delta=rules.bad!=null?rules.bad:-.08; highlight='bad';
@@ -1545,69 +2041,88 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
         }   /* ← end of !isPass branch */
       }else if(type==='keypass'){
         if(good){
-          /* 关键传球 = 已经撕开防线的一脚，转化成助攻的概率要高于普通射门转化，
-             否则组织核心一个赛季只有 4~5 次助攻 */
-          if(rnd()<conversionProb(['passing','vision','technique'])+0.15){
+          /* 关键传球 = 已经撕开防线的一脚；转化吃位置/角色供给系数
+             （1203：组织核心仍是助攻大户，后腰/中卫的直塞大多只是关键传球） */
+          if(rnd()<assistConvProb(['passing','vision','technique'])){
             assists++; score[0]++; delta=rules.assist||.35; highlight='assist';
             outcome=pick([
               '你的直塞撕开了防线，队友单刀推射破门！',
               '队友前点包抄，一脚把球撞进网窝！',
               '队友接球后冷静推射远角，球进了！',
               '你把球挑过防线，队友跟上把球捅进球门！',
-              '你的传球落点极佳，队友头球顶进！']);
+              '你的传球落点极佳，队友头球顶进！',
+              '你手术刀般的直塞，队友顺势一抹推射得手！',
+              '你脚后跟一磕，插上的队友迎球怒射入网！']);
           }else{
             keyPasses++; delta=rules.created||.12; highlight='good';
-            outcome='球从两名后卫之间穿过，队友拿到就是单刀！';
+            outcome=pick([
+              '球从两名后卫之间穿过，队友拿到就是单刀！',
+              '你的直塞恰到好处，可惜队友的射门被门将扑出！',
+              '这脚传球撕开了防线，队友却把球停大了一步！',
+              '你送出致命一传，队友的推射擦着立柱偏出！']);
           }
         }else{
           delta=rules.bad||0; highlight=delta<0?'bad':'good';
           outcome=pick([
             '传球被对手提前判断，一脚断了下来。',
             '这脚球传得太平，被对方中场截走了。',
-            '你和队友跑位没对上，球权交了出去。']);
+            '你和队友跑位没对上，球权交了出去。',
+            '你想打身后，球却被出击的门将抢先拿到。',
+            '直塞的力量大了，皮球直接滚出了底线。']);
         }
       }else if(type==='cross'){
-        /* 边后卫传中：成功 = 直接形成助攻机会 */
+        /* 边后卫传中：成功 = 直接形成助攻机会（翼卫供给高、稳妥边后卫低） */
         if(good){
-          if(rnd()<conversionProb(['passing','technique','vision'])+0.12){
+          if(rnd()<assistConvProb(['passing','technique','vision'])){
             assists++; score[0]++; delta=rules.assist||.36; highlight='assist';
             outcome=pick([
               '你的传中落点极佳，队友前点甩头攻门得手！',
               '你下底回敲，队友中路包抄推射入网！',
-              '球越过门将飞向后点，队友铲射破门！']);
+              '球越过门将飞向后点，队友铲射破门！',
+              '你的传中绕过前点，后点队友凌空垫射入网！']);
           }else{
             keyPasses++; delta=rules.created||.14; highlight='good';
-            outcome='这脚传中又快又平，可惜队友包抄慢了半步！';
+            outcome=pick([
+              '这脚传中又快又平，可惜队友包抄慢了半步！',
+              '你的传中找到队友，头球却顶得太正被门将没收！',
+              '球旋向门前，混战中队友的捅射被后卫挡出！']);
           }
         }else{
           delta=rules.bad||-.10; highlight='bad';
           outcome=pick([
             '传中被对方前点顶了出来。',
             '这脚球传得太靠近门将，被直接摘走。',
-            '传中力量大了，球直接飞出底线。']);
+            '传中力量大了，球直接飞出底线。',
+            '封堵的球员伸腿一挡，球弹出边线。']);
         }
       }else if(type==='dribble'){
         if(good){ delta=rules.good||.08; highlight='good';
           outcome=pick([
             '你一个变向摆脱了防守球员，把球带出包围圈。',
             '你护住皮球转身，甩开了贴在你身后的那个人。',
-            '球从防守球员两腿间漏过，你继续向前推进。']); }
+            '球从防守球员两腿间漏过，你继续向前推进。',
+            '你一个急停再启动，防守的人扑了个空。',
+            '你把球往回一扣，晃开角度继续向前。']); }
         else{ delta=rules.bad||-.1; highlight='bad';
           outcome=pick([
             '球被对手从侧面捅走，这次进攻就此中断。',
             '你被一路挤出边线，球权易主。',
-            '身体对抗中你没站稳，皮球被抢了去。']); }
+            '身体对抗中你没站稳，皮球被抢了去。',
+            '你趟大了一步，补防的人把球断下。',
+            '对手且战且退，突然下脚把球捅走。']); }
       }else if(type==='pass'){
         if(good){ keyPasses++; delta=rules.good||.05; highlight='good';
           outcome=pick([
             '球权稳稳转移过去，进攻继续向前推进。',
             '这脚球处理得很干净，队友接得舒服。',
-            '队友顺利接应，球队重新把节奏握在手里。']); }
+            '队友顺利接应，球队重新把节奏握在手里。',
+            '你一脚出球分去弱侧，对方的防线被扯动了。']); }
         else{ delta=rules.bad||-.1; highlight='bad';
           outcome=pick([
             '传球被断下，对手就地发起反击。',
             '球出了边线，这次进攻被打断。',
-            '你和接应的队友没对上点，球权丢了。']); }
+            '你和接应的队友没对上点，球权丢了。',
+            '这脚球传得拖泥带水，被上抢的人截走。']); }
       }else if(type==='offball'){
         if(good) m_idx_offballGood++;
         delta=good?(rules.good||.06):(rules.bad||-.06);
@@ -1615,36 +2130,53 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
         outcome=good
           ?pick(['你的跑动带走一名后卫，队友那边空了出来。',
                  '你突然前插，为持球的队友拉出了传球线路。',
-                 '你在边路扯开宽度，球队的进攻有了出口。'])
+                 '你在边路扯开宽度，球队的进攻有了出口。',
+                 '你一个折线跑甩开盯防，接球面前一片开阔。'])
           :pick(['盯防的人始终贴着你，一整段跑动都没拿到球。',
                  '你伸手要球，但队友把球传去了另一边。',
-                 '你跑出了空当，可传球慢了半拍，机会过去了。']);
-      }else if(type==='defend'||type==='tackle'){
+                 '你跑出了空当，可传球慢了半拍，机会过去了。',
+                 '你刚启动，边裁的旗子已经举了起来。']);
+      }else       if(type==='defend'||type==='tackle'){
         if(good){
-          const keyDef=rnd()<0.6;
+        /* 1203：关键防守比例 0.6 → 0.35。旧值下顶级中卫单季抢断 67+、
+           边后卫 63，现实中卫约 40~55、边后卫 40~50 次拦截/抢断。
+           其余成功防守是干扰/补位（低杠杆），评分靠零封+防守支柱兜底。 */
+          const keyDef=rnd()<0.35;
           if(keyDef){ tackles++; m_idx_block++; }
           delta=keyDef?(rules.block||.22):(rules.good||.06);
           highlight=keyDef?'block':'good';
           outcome=keyDef
             ?pick(['你抢先一步把球断下，对手的进攻就此终止！',
                    '你卡住位置，把球从对方脚下捅走！',
-                   '你一次干净的铲断，皮球滚到队友脚下！'])
+                   '你一次干净的铲断，皮球滚到队友脚下！',
+                   '你看准出球线路，半路把球截了下来！',
+                   '你贴身一挤，对方脚下踉跄，球权易主！'])
             :pick(['你贴上去干扰，对方的传球线路被压窄了。',
                    '你补到位置上，对手只能把球回传。',
-                   '你封住了正面，对手被迫横传重新组织。']);
+                   '你封住了正面，对手被迫横传重新组织。',
+                   '你且退且防，把对手逼去了边路。']);
         }else{
-          if(rnd()<clamp(0.22-(defEff-defLm)*0.02,0.08,0.35)){
+          /* 1203.5：个人失误丢球也要吃战术节奏（互捅的另一半）。
+             加快节奏 = 双方都更容易打成，你被打穿的概率同样上升；
+             保持耐心 = 回合拖慢，双方都更难打成。
+             旧实现这里是固定 0.22，完全不看战术 —— 于是「加快节奏」
+             只让我方期望涨、对手实际进球反而降，互捅成了一句空话。 */
+          const defTac=(item.minute>45 && tac!=='normal')?TAC_SUCC:1;
+          if(rnd()<clamp((0.22-(defEff-defLm)*0.02)*defTac,0.08,0.40)){
             score[1]++; concededPersonal++; delta=rules.concede||-.3; highlight='conceded';
             outcome=pick([
               '你被对手一步过掉，对方直接把球送进球门。',
               '你伸腿去拦却扑了个空，对手从容推射得分。',
-              '你的防区被撕开，对手抓住这次机会攻入一球。']);
+              '你的防区被撕开，对手抓住这次机会攻入一球。',
+              '你上抢冒了顶，对手长驱直入把球打进。',
+              '你盯的人突然前插，你跟丢了，对方一蹴而就。']);
           }else{
             delta=rules.bad||-.18;
             outcome=pick([
               '对手抢先一步出脚，好在队友及时补了上来。',
               '你被过了，但队友回追把球破坏出边线。',
-              '这次防守没顶住，好在后卫把球挡了出去。']);
+              '这次防守没顶住，好在后卫把球挡了出去。',
+              '你脚下慢了半拍，幸亏门将出击化解了险情。']);
           }
         }
       }else if(type==='duel'){
@@ -1654,10 +2186,12 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
         outcome=good
           ?pick(['你顶住对方的冲撞，抢先一步把球控住。',
                  '你在空中赢得这次争顶，把球顶向队友。',
-                 '身体对抗里你占了上风，皮球落到了你脚下。'])
+                 '身体对抗里你占了上风，皮球落到了你脚下。',
+                 '你卡住身位把对方倚在身后，从容把球领走。'])
           :pick(['对方的重心压得更稳，你被顶开，球权易主。',
                  '这次争顶你起跳晚了，球被对手顶走。',
-                 '你在对抗中失去平衡，皮球被对手抢了去。']);
+                 '你在对抗中失去平衡，皮球被对手抢了去。',
+                 '对方肩膀一沉把你挤开，抢先捅到了球。']);
       /* v1201.19：删掉 claim / save 两个分支。
          ------------------------------------------------------------
          玩家问：「现在已经没有门将角色了，检查一下这些扑救标签是给谁用的」。
@@ -1674,31 +2208,36 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
       }else if(type==='setpieceHeader'){
         /* 定位球抢点：good = 抢到点；随后掷头球转化 */
         if(good){
-          if(rnd()<conversionProb(['heading','jumping','composure'],[5,3,2])){
+          if(rnd()<conversionProb(['heading','jumping','composure'],[5,3,2])*persScale){
             goals++; score[0]++; delta=(rules.goal||rules.header&&rules.header.goal||.5); highlight='goal';
             outcome=pick(['你压着后卫起跳，头球砸进球门！',
                           '你在人群中高高跃起，把球顶进死角！',
-                          '你抢在前点甩头，皮球擦着门柱进网！']);
+                          '你抢在前点甩头，皮球擦着门柱进网！',
+                          '你后点包抄到位，一头把球顶进空门！']);
           }else{
             delta=.10; highlight='good';
             outcome=pick(['你抢到了第一点，可惜头球顶偏，球滑出底线。',
-                          '你在空中把球顶向球门，可它擦着立柱飞出。']);
+                          '你在空中把球顶向球门，可它擦着立柱飞出。',
+                          '你顶到了球，门将却神奇地把它托出横梁。']);
           }
         }else{
           delta=rules.bad!=null?rules.bad:-.08; highlight='bad';
           outcome=pick(['对手把你卡在身后，你连起跳的空间都没抢到。',
                         '你被两个人夹住，皮球从头顶飞了过去。',
-                        '你被推得失去平衡，这次抢点完全没碰到球。']);
+                        '你被推得失去平衡，这次抢点完全没碰到球。',
+                        '对方中卫抢先起跳，把球顶出了禁区。']);
         }
       }else{
         delta=good?.05:-.05;
         outcome=good
           ?pick(['你把这次处理做得很干净，球队顺利过渡。',
                  '你做出了正确的选择，进攻继续推进。',
-                 '这脚处理得很合理，没有给对手留下机会。'])
+                 '这脚处理得很合理，没有给对手留下机会。',
+                 '你稳稳把球领到空当，节奏没有断。'])
           :pick(['这次处理不够果断，机会从你脚下溜走了。',
                  '你犹豫了一下，对手已经贴了上来。',
-                 '这脚球处理得有些草率，球权交了出去。']);
+                 '这脚球处理得有些草率，球权交了出去。',
+                 '你想得太多，出球慢了，被对手围了上来。']);
       }
 
       /* 兜底：任何异常数值都不要污染评分 */
@@ -1760,7 +2299,10 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
         const RRbg=RR;
         if(!offPitch){
           if(item.side===1){
-            const defRules=RRbg.defend||RRbg.save||{concede:-.15};
+            /* 1203.12：清掉 RRbg.save 死代码（门将角色早已移除，
+               没有任何位置有 save 条目）。无 defend 条目的位置（前锋）
+               走 −.15 兜底：象征性回防责任，不是主要责任人。 */
+            const defRules=RRbg.defend||{concede:-.15};
             rating=clamp(rating+(defRules.concede!=null?defRules.concede*0.4:-0.10),RRbg.min||4.5,9.9);
           }else{
             rating=clamp(rating+0.05,RRbg.min||4.5,9.9);
@@ -1819,16 +2361,45 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
   else if(assists>=2) addBonus(0.34,'两次助攻');
   else if(assists===1 && (goals===0)) addBonus(0.12,'送出助攻');
 
-  /* 关键防守：后卫/后腰的价值不在数据栏里 */
-  if(tackles>=5) addBonus(0.30,'多次关键防守');
-  else if(tackles>=3) addBonus(0.14,'关键防守');
+  /* 关键防守：后卫/后腰的价值不在数据栏里（1203 重做，1203.12 校准）。
+     · 防守支柱：关键防守 ≥DEF_PILLAR_COUNT(2) 次 +DEF_PILLAR_BONUS
+     · 零封：防守位置/角色出场 ≥60' 且球队没丢球 +DEF_CLEAN_SHEET_BONUS
+     防守球员从此有一条不依赖进球助攻的 8 分之路。 */
+  if(tackles>=DEF_PILLAR_COUNT) addBonus(DEF_PILLAR_BONUS,'防守支柱');
+  /* 1203.16 防守统治：关键防守 ≥3 次再叠一层大奖（与支柱不互斥）。
+     进攻端有帽子戏法 +0.85 / 梅开二度 +0.45 的跳分通道，防守端
+     原来只有 +0.24/+0.32 的小杠杆 —— DM/box2box 踢得再好均分也
+     停在 6.8。这一条给「一己之力守住比赛」一个对标的大奖。
+     门槛 3：实测 ≥4 只有 0.3% 场次（形同虚设），≥3 约 3~4%，
+     与帽子戏法的稀有度同量级。 */
+  if(tackles>=DEF_DOMINATE_COUNT) addBonus(DEF_DOMINATE_BONUS,'防守统治');
+  const isDefRole=DEF_CS_POSITIONS.indexOf(G_.position)>=0||DEF_CS_ROLES.indexOf(G_.fieldRoleId)>=0;
+  const cleanSheet=isDefRole && minutes>=DEF_CLEAN_SHEET_MIN && score[1]===0;
+  /* 1203.12：零封只补「赛果修正没给到的那部分」。
+     零封必然不败，resultRatingAdj 已经按净胜球给过 +0.2/+0.5，
+     再无条件叠满额零封加成就是双重奖励 —— 实测 4.5★ 边翼卫
+     （零封率 34%）均分反超顶级射手 0.20 分，方向反了。
+     现在取 max(0, 零封额 − 已得赛果分)：大胜零封不再额外加，
+     0-0 闷平（赛果 0 分）才拿满额 —— 那正是防守球员最硬的产出。 */
+  if(cleanSheet){
+    const csNet=Math.max(0,DEF_CLEAN_SHEET_BONUS-Math.max(0,resultRatingAdj(score[0],score[1])));
+    addBonus(Math.round(csNet*100)/100,'零封');
+  }
 
   /* 旧实现在这里统一 -0.18「整体压分」，那是 10 个关键点全盛期留下的补丁，
      目的是压住噪声、避免「什么都做了一点」也能上 7 分。
      现在低杠杆事件已经收窄到 ±0.045，再统一压分只会把整条曲线往下拽，
      让 27 球的赛季也停在 6.7 —— 所以去掉。
-     只保留一个极轻的基线修正：无任何产出且球队也没赢，才轻微拉低。 */
-  if(goals===0 && assists===0 && !win) rating -= 0.10;
+     只保留一个极轻的基线修正：无任何产出且球队也没赢，才轻微拉低。
+
+     1203.12：「无产出」必须按位置判定本职。旧版一律看 goals/assists，
+     而中卫本来就不进球 —— 实测这条压分对中卫 68% 的场次生效、
+     对前锋 51%，等于额外给防守端加了一道税。
+     现在防守位置/角色看「关键防守 + 零封」，进攻位置仍看球/助。 */
+  const noOutput=isDefRole
+    ? (tackles===0 && !cleanSheet)
+    : (goals===0 && assists===0);
+  if(noOutput && !win) rating -= 0.10;
 
   rating=clamp(Math.round(rating*10)/10,RR.min||4.2,9.9);
   const motm=rating>=8.2 && rnd()<0.75;
@@ -1846,50 +2417,55 @@ function simMatch(G_, opp, isHome, tactic, h1Seed){
     ftAdjust.push({v:adj>0?mag:-mag, label:adj>0?(Math.abs(adj)>=3?'大胜加成':'小胜加成'):(Math.abs(adj)>=3?'大败扣分':'小负扣分')});
   }
   bonus.forEach(b=>ftAdjust.push({v:b.v, label:b.label}));
-  if(goals===0 && assists===0 && !win) ftAdjust.push({v:-0.10, label:'整体压分'});
+  if(noOutput && !win) ftAdjust.push({v:-0.10, label:'整体压分'});
   beats.push({
     type:'fulltime',minute:90,score:[score[0],score[1]],rating,motm,
     minutes,goals,assists,keyPasses,tackles,subbed,subMinute,win,draw,
     preRating:preFullRating, adjust:ftAdjust
   });
 
-  /* 三维贡献：进攻（球/助/射正）/ 策应（关键传球/对抗/跑位）/ 防守（抢断/封堵/丢球责任）
-     评分本身不再折进贡献——评分已经反映在评分栏，这里只看硬产出与失误 */
+  /* 三维贡献：进攻（球/助/射正）/ 策应（关键传球/对抗/跑位）/ 防守（抢断/封堵/零封/丢球责任）
+     评分本身不再折进贡献——评分已经反映在评分栏，这里只看硬产出与失误。
+     1203：防守权重上调（tackles .30→.45 / block .20→.30），
+     零封按场计入 —— 顶级防守赛季的贡献不再天然低于进攻赛季。 */
   const contribution={
     atk: goals*1.0 + (m_idx_shotOn||0)*0.15,
     org: assists*0.8 + keyPasses*0.25 + (m_idx_duelWin||0)*0.08 + (m_idx_offballGood||0)*0.10,
-    def: tackles*0.30 + (m_idx_block||0)*0.20 - concededPersonal*0.45
+    def: tackles*0.55 + (m_idx_block||0)*0.30 - concededPersonal*0.45 + (cleanSheet?DEF_CS_CONTRIB:0)
   };
   contribution.atk=Math.round(contribution.atk*10)/10;
   contribution.org=Math.round(contribution.org*10)/10;
   contribution.def=Math.round(contribution.def*10)/10;
   return {
     played:true,starter,benchOn,onMinute:startMin,goals,assists,keyPasses,tackles,
-    concededPersonal,contribution,rating,motm,startRating,score,win,draw,opp,isHome,
+    concededPersonal,cleanSheet,contribution,rating,motm,startRating,score,win,draw,opp,isHome,
     rawCA,effCA,fitBefore,fitAfter:fit,fitCost:Math.max(0,Math.round(fitBefore-fit)),
-    minutes,subbed,subMinute,roleId:plan.roleId,beats,bonus
+    minutes,subbed,subMinute,roleId:plan.roleId,beats,bonus,
+    /* 1203.6：本场球员发挥因子。续场必须复用，否则换战术后球队强度跳变。 */
+    form,
+    /* 1203 Phase C：本场双方期望进球。杯赛加时赛按 1/3 场复用同一套强度，
+       不重跑 simMatch（重跑会把 90 分钟的数据再算一遍）。 */
+    xg:{my:teamXG,opp:oppXG}
   };
 }
 function onMinuteText(m){ return m; }
 
 /* ---------- 比赛成长（按三线权重分配） ----------
-   v1132：比赛成长不再吃年龄系数。
-   设计：训练随年龄而衰减（越老越练不动），比赛收益与年龄无关、
-   只由「联赛级别 × 评分 × 出场时间」决定。
-   理由：旧实现 `if(ageFactor(age)<=0) return []` 让 27 岁以后比赛成长
-   直接归零，球员在最强的时候恰好停止进步 —— 这意味着「26~28 岁在英超
-   打到 5★」这条路线在数值上不可能存在。
-   现在年龄只影响训练，想继续变强就必须继续打高水平比赛：
-   低级别联赛踢到 30 岁也突破不了，英超踢一个赛季抵得上英乙三个赛季。 */
+   1203：比赛成长吃年龄曲线（matchAgeFactor）。
+   17~26 全额：年轻时比赛是第二引擎；27~30 平台期比赛只维持不增长；
+   31+ 递减：老将通过高水平比赛延缓衰退，但不再净增长。
+   收益仍由「联赛级别 × 评分 × 出场时间」决定 ——
+   想变强必须往上爬：低级别踢到 30 岁也摸不到英超 5★。 */
 function matchGrowth(m){
   if(!m.played || !(m.minutes>0)) return [];
+  const af=matchAgeFactor(G.age);
+  if(af<=0) return [];
   const tierMul=MATCH_GROWTH_BY_TIER[G.clubTier]||1;
   const keys=ATTRS_BY_POS[G.position]||ATTRS_BY_POS['中场'];
-  /* 评分越高、踢得越久，学得越多；赛季末的退化（30+）由训练模块单独处理 */
   const base=MATCH_GROWTH_BASE
     *(m.rating/(MATCH_RATING_BASE||6.0))
     *(m.minutes/90)
-    *tierMul*learnMul(G);
+    *tierMul*learnMul(G)*af;
   const ups=[];
   keys.forEach(k=>{
     gainXP(k,base*potMul(k),false,'match').forEach(u=>ups.push(u));
@@ -1911,16 +2487,55 @@ function recordMatch(m){
   G.seasonStats.tackles=(G.seasonStats.tackles||0)+(m.tackles||0);         /* 赛季打分用：防守贡献 */
   G.seasonStats.ratings.push(m.rating);
   if(m.motm) G.seasonStats.motm=(G.seasonStats.motm||0)+1;
+  /* 1203.1：联赛独立统计（杯赛走 settleCupMatch 的 cupApps/cupGoals/cupAssists）。
+     recordMatch 只被联赛路径（applyWeekResult）与杯赛路径共用，
+     这里用 m.cupId 区分：有 cupId = 杯赛，不计入联赛小计。 */
+  if(!m.cupId){
+    const S=G.seasonStats;
+    S.lgApps=(S.lgApps||0)+1;
+    S.lgGoals=(S.lgGoals||0)+m.goals;
+    S.lgAssists=(S.lgAssists||0)+m.assists;
+    S.lgMinutes=(S.lgMinutes||0)+(m.minutes||0);
+    if(!Array.isArray(S.lgRatings)) S.lgRatings=[];
+    S.lgRatings.push(m.rating);
+    if(m.motm) S.lgMotm=(S.lgMotm||0)+1;
+  }
   G.careerStats.apps++;
   G.careerStats.goals+=m.goals;
   G.careerStats.assists+=m.assists;
   if(m.motm) G.careerStats.motm++;
   G.careerStats.ratings.push(m.rating);
+  /* 1203.13：零封与高光场次逐场维护，供休赛期「上赛季回顾」。
+     零封只对防守位置/角色有意义（cleanSheet 已在 simMatch 里按
+     DEF_CS_POSITIONS/ROLES + 出场 ≥60' 判定），进攻位置恒 false。 */
+  if(m.cleanSheet) G.seasonCleanSheets=(G.seasonCleanSheets||0)+1;
+  /* 高光场次 = 整季评分最高的那场。模拟玩家没看过任何一场比赛，
+     回顾里能给他一个具体画面的只有这一场：对手、比分、他干了什么。
+     同分取更早的那场（先达成的纪录更值得记住）。
+     联赛轮次：simMatch 返回对象里没有 round 字段（只有杯赛在 settleCupMatch
+     前被写入 cupId/cupName/cupRound），所以联赛场次由调用方在 m 上补
+     m.round（见 applyWeekResult 的 roundIdx）。这里读不到就留 null，
+     回顾面板会退化成「联赛」而不是编一个轮次。 */
+  if(m.played && (!G.seasonBest || rt>G.seasonBest.rating)){
+    G.seasonBest={
+      rating:rt, opp:m.opp||'—', home:!!m.isHome,
+      score:[m.score?m.score[0]:0,m.score?m.score[1]:0],
+      goals:m.goals||0, assists:m.assists||0,
+      tackles:m.tackles||0, minutes:m.minutes||0,
+      motm:!!m.motm, cleanSheet:!!m.cleanSheet,
+      cupId:m.cupId||null, cupName:m.cupName||null, cupRound:m.cupRound||null,
+      round:m.round||null
+    };
+  }
 }
 
 /* 周结算：只负责记录比赛、写入体能、清空本周训练标记（状态系统已移除） */
 function applyWeekResult(m, daysTrained){
   if(m.played){
+    /* 1203.13：先把联赛轮次挂到比赛对象上，recordMatch 里的「整季高光」
+       才记得住这是第几轮（杯赛场次由 cups.js 挂 cupName/cupRound）。
+       与下方 leaguePlayRound 用同一个 roundIdx，不会出现两张皮。 */
+    if(typeof viewRound==='number' && !m.cupId) m.round=viewRound;
     recordMatch(m);
     G.perfAvg=(G.perfAvg>0)?perfAvgOf(G)*0.55+m.rating*0.45:m.rating;
     G.idleWeeks=0;
@@ -1962,6 +2577,11 @@ function applyWeekResult(m, daysTrained){
     const roundIdx=viewRound-1;
     if(roundIdx>=G.league.round) leaguePlayRound(G.league, roundIdx, m.score);
   }
+  /* 1203 Phase C：杯赛 AI 半区后台推进。
+     玩家已出局的杯赛仍要踢完（产生冠军 → 下季社区盾资格）。
+     只推进「周次已到」的轮次；玩家还在签表里的轮次由杯赛路径结算，这里不碰。
+     注意：绝不能走 leaguePlayRound —— 杯赛比分不进联赛积分榜。 */
+  if(typeof viewRound==='number') cupAdvanceAI(viewRound,G);
   if(!G.month) initMonth();
   if(!G.seasonLog) initSeasonLog();
   G.month.days+=(typeof daysTrained==='number'?daysTrained:0);
@@ -2133,8 +2753,10 @@ function takePendingReport(){
    玩家在弹窗里定一份「预制目标」（simPlan），引擎从当前轮次
    自动跑到赛季结束。策略只接管「周循环」：
      · 训练：方向（平均=逐周轮换三线 / 偏重某线）× 体能档位
-       （全力=6 天 / 平衡=4 天且开场留 60% / 养生=2 天且留 80%），
-       天数取「档位上限」与「weekFitnessPreview 反解」的较小值，
+       （1203.10 三档重定义）
+         全力     = 练满本周可练天数（普通周 5 / 双赛周 3）
+         平衡     = 休息 1 天（普通周 4 / 双赛周 2）
+         专注比赛 = 保持赛前 100% 体能的最大训练量（逐日反解）
        性质固定均衡（basic）。
      · 定位：1202.7 起纯表现驱动（checkRoleChange），模拟期间与手动
        完全同规则自动升降，不再有意愿选项；变动记入事件日志，
@@ -2143,25 +2765,106 @@ function takePendingReport(){
        （落后→tempo / 领先→cautious / 平局→normal）。
    赛季命运（升降级/转会/退役）仍由玩家亲手决定，模拟不接管。
    ============================================================ */
-const SIM_FIT_RESERVE={full:0, balance:60, rest:80};
-/* 每档的训练天数上限：必须显式给，不能只靠体能预留反解。
-   原因（实测）：basic 性质单日净体能 +12%（训练日基础恢复 9% >
-   消耗 1%+1.2%×i），训练本身是回血的。只要开场体能 ≥60%，
-   「全力/平衡/养生」反解出来全是 6 天 —— 旋钮完全失效，
-   只有体能掉到 50% 以下才开始分化。
-   现在：天数上限决定「练多少」（始终生效、直接体现在成长上），
-   体能预留退化为保底線（低体能周再往下砍）。 */
-const SIM_FIT_DAYS={full:WEEK_DAYS, balance:4, rest:2};
+/* 1203.10：体能分配三档重定义（玩家原话）
+     「全力：最多的训练日；平衡：休息1天；专注比赛：保持赛前100%体能的训练量」
+   ------------------------------------------------------------
+   旧版三档是「全力5天 / 平衡4天留60% / 养生2天留80%」——
+   预留线（60/80）是拍脑袋的体能百分比，与「休息几天」没有直接关系，
+   玩家看不懂旋钮到底在调什么。
+
+   新版三档都锚定在**周日历**上，语义一眼可懂：
+     · full（全力）    = 练满本周可练天数（普通周 5 / 双赛周 3）
+     · balance（平衡） = 固定休息 1 天 → 普通周练 4 / 双赛周练 2
+     · focus（专注比赛）= 逐日反解「开场体能仍 ≥100%」的最大训练量
+   focus 档不再是固定天数：体能充裕时它可能练满，连轴转掉血后自动减天数，
+   保证每场都满血开场 —— 这正是「专注比赛」的字面意思。
+
+   SIM_FIT_RESERVE 只保留 focus 的 100% 目标线；full/balance 由天数直接决定。
+   旧档的 rest（养生）迁移到 focus。 */
+const SIM_FIT_RESERVE={full:0, balance:0, focus:100};
+/* 每档休息天数（focus 不固定，靠体能反解）。
+   双赛周可练日只有 3 个（周一二五），休息 1 天 → 练 2 天。 */
+const SIM_FIT_REST_DAYS={full:0, balance:1};
 const SIM_LINES=['tech','mind','body'];
 
+/* ---------- 1203.1 关键战判定 ----------
+   四类关键战（赛程打标 + 模拟赛季可在此停下）：
+     ① 杯赛半决赛/决赛/四分之一决赛 —— 一场定生死
+     ② 德比 —— 真实同城死敌（leagues.js DERBY_PAIRS）
+     ③ 争冠/保级关键战 —— 第 30 轮起，玩家自己在争冠区/降级区
+     ④ 升级区卡位战 —— 第 30 轮起，英冠及以下玩家自己在直升区边缘
+   1203.3：关键战只看**玩家自己的处境**，不看对手 ——
+   对手在保级/争冠与我无关，不能把对手的生死战算成我的关键战。
+   区域口径与真实升降级线一致（前 3 升 / 后 3 降，见 advanceSeason）：
+     争冠区 = 前 4（含第 4 追赶者）；保级区 = 后 4（含第 17 悬崖边）；
+     升级区 = 前 4（前 3 直升 + 第 4 追赶者，仅 tier>1）。
+   返回 null = 普通比赛；否则 {kind,label,desc}。
+   只读判定，不掷骰、不改状态 —— 面板反复调用不会污染随机流。 */
+function keyMatchOf(g){
+  const gg=g||G;
+  if(!gg||!gg.league) return null;
+  const week=viewRound+1;
+  /* ① 杯赛关键轮：本周待打的杯赛若是 1/4 决赛及以后 */
+  const pend=cupPendingThisWeek(gg);
+  if(pend&&!pend.bye){
+    const def=CUP_DEFS[pend.cupId];
+    const rd=def.rounds[pend.roundIdx];
+    if(rd&&(rd.key==='f'||rd.key==='sf'||rd.key==='qf')){
+      const label=rd.key==='f'?'杯赛决赛':rd.key==='sf'?'杯赛半决赛':'杯赛八强战';
+      return {kind:'cup',label,desc:`${def.name}${rd.name} · 一场定生死`};
+    }
+  }
+  /* 联赛对手信息 */
+  const L=gg.league;
+  if(viewRound>=L.schedule.length) return null;
+  const pm=leaguePlayerMatch(L,viewRound);
+  if(!pm) return null;
+  const me=L.teams[L.clubIdx], op=L.teams[pm.oppIdx];
+  if(!me||!op) return null;
+  /* ② 德比 */
+  if(isDerby(me.name,op.name)){
+    return {kind:'derby',label:'德比战',desc:'同城死敌，整座城市的口水都押在这九十分钟里'};
+  }
+  /* ③④ 赛季末段的关键战（第 30 轮起才有意义）。
+     只看玩家自己的名次：对手在哪个区不影响判定。 */
+  if(week>=KEY_MATCH_WEEK){
+    const sorted=leagueSort(L.teams);
+    const posOf=t=>sorted.findIndex(x=>x.idx===t.idx)+1;
+    const myPos=posOf(me), opPos=posOf(op);
+    const N=L.teams.length;
+    /* 争冠：玩家自己在前 4。低级别只有榜首报争冠（联赛冠军是真实荣誉），
+       第 2~4 名报升级卡位 —— 那才是低级别球队真正的赛季目标。 */
+    if(myPos<=4&&(L.tier===1||myPos===1)){
+      return {kind:'title',label:'争冠关键战',desc:'争冠集团的直接对话，赢下来就把命运攥在自己手里'};
+    }
+    /* 升级区卡位：英冠及以下，玩家自己在第 2~4（前 3 直升 + 第 4 追赶） */
+    if(L.tier>1&&myPos<=4){
+      return {kind:'promo',label:'升级卡位战',desc:'直升区就在眼前，每一分都可能决定下赛季在哪踢球'};
+    }
+    /* 保级：玩家自己在后 4（后 3 降级 + 第 17 悬崖边）。
+       最低级别（tier5）没有降级，不报保级关键战。 */
+    if(myPos>N-4&&L.tier<5){
+      return {kind:'releg',label:'保级关键战',desc:'降级区的生死战，输不起，也平不起'};
+    }
+  }
+  return null;
+}
+
 /* 校验/归一化策略对象（弹窗与存档迁移共用）。
-   1202.7：role（定位意愿）已移除，旧档里的 role 字段直接丢弃。 */
+   1202.7：role（定位意愿）已移除，旧档里的 role 字段直接丢弃。
+   1203.9：cup（杯赛态度）已移除 —— 杯赛出场一视同仁按球员定位，
+   与联赛同一套规则，旧档里的 cup 字段直接丢弃。 */
 function normalizeSimPlan(p){
   p=p||{};
+  /* 1203.10：旧档 rest（养生）→ focus（专注比赛）。
+     两者语义最接近（都是「保体能」），迁移后玩家不会突然被切到全力。 */
+  let fit=p.fit;
+  if(fit==='rest') fit='focus';
   return {
     line: (p.line==='avg'||SIM_LINES.indexOf(p.line)>=0)?p.line:'avg',
-    fit:  (p.fit in SIM_FIT_RESERVE)?p.fit:'balance',
-    half: (['normal','tempo','cautious','adaptive'].indexOf(p.half)>=0)?p.half:'normal'
+    fit:  (fit in SIM_FIT_RESERVE)?fit:'balance',
+    half: (['normal','tempo','cautious','adaptive'].indexOf(p.half)>=0)?p.half:'normal',
+    stop: !!p.stop
   };
 }
 
@@ -2171,20 +2874,32 @@ function simTrainLine(plan, round){
   return SIM_LINES[round%SIM_LINES.length];
 }
 
-/* 本周训练天数 = min(该档天数上限, 体能预留反解出的天数)。
-   上限保证三档在任何体能状态下都真的不同（成长速度差异）；
-   预留保证低体能周不会把开场体能压到目标线以下。
-   全力（预留 0）直接练满可练天数。 */
+/* 本周训练天数（1203.10 三档重定义）
+   ------------------------------------------------------------
+     · full（全力）    = 练满本周可练天数（currentTrainCap：普通 5 / 双赛 3）
+     · balance（平衡） = 可练天数 − 1（固定休息 1 天）
+     · focus（专注比赛）= 逐日反解「联赛开场体能仍 ≥100%」的最大训练量
+   focus 用 weekFitnessPreview 的按日账本（stopAt='league'）从高到低试，
+   找到第一个开场仍满血的天数；体能已经不满时退回 1 天（最低训练量）。
+   三档都钳在 [TRAIN_DAYS_MIN, currentTrainCap]，双赛周自动缩到 3。 */
 function simTrainDays(plan, line){
-  const reserve=SIM_FIT_RESERVE[plan.fit]||0;
-  const capDays=(plan.fit in SIM_FIT_DAYS)?SIM_FIT_DAYS[plan.fit]:WEEK_DAYS;
+  const cap=currentTrainCap(G);
   const module=findTrainModule(line,'basic');
-  if(!module) return 0;
-  if(reserve<=0) return capDays;
-  for(let d=capDays;d>=0;d--){
-    if(weekFitnessPreview(module,d).afterPct>=reserve) return d;
+  if(!module) return TRAIN_DAYS_MIN;
+  /* 1203.11：揭幕周（社区盾）的比赛排在周六，本周没有联赛 ——
+     focus 档要反解的是「揭幕战开场满血」，检查点必须跟着改成 cup，
+     否则 stopAt='league' 在揭幕周日历里根本走不到，反解永远落空。 */
+  const stopAt=(isDoubleWeekNow(G)||shieldPending(G))?'cup':'league';
+  if(plan.fit==='focus'){
+    /* 从高到低找「开场仍满血」的最大天数 */
+    for(let d=cap;d>=TRAIN_DAYS_MIN;d--){
+      const pv=weekFitnessPreview(module,d,{stopAt});
+      if(pv && pv.afterPct>=SIM_FIT_RESERVE.focus) return d;
+    }
+    return TRAIN_DAYS_MIN;
   }
-  return 0;
+  const restDays=(plan.fit in SIM_FIT_REST_DAYS)?SIM_FIT_REST_DAYS[plan.fit]:1;
+  return clamp(cap-restDays,TRAIN_DAYS_MIN,cap);
 }
 
 /* 半场战术偏好：非核心没有话语权，一律 normal。
@@ -2207,6 +2922,7 @@ function simH1Seed(mT){
   const lastStatBeat=mT.beats.filter(b=>b.minute<=45&&typeof b.goals==='number').pop();
   const halfFit=(halfBeat&&typeof halfBeat.fit==='number')?halfBeat.fit:mT.fitBefore;
   return {h1KeyTimes,h1BgTimes,h1EndScore:halfScore,
+    form:mT.form,
     h1EndRating:h1EndRatingBeat?h1EndRatingBeat.rating:6.5,
     h1Stats:lastStatBeat?{goals:lastStatBeat.goals,assists:lastStatBeat.assists,
       keyPasses:lastStatBeat.keyPasses,tackles:lastStatBeat.tackles,
@@ -2282,6 +2998,7 @@ function advanceSeason(){
     season:G_.season, age:G_.age+1,
     club:myClubName(G_), tier:G_.clubTier,
     position:G_.position,   /* 赛季打分按位置分化贡献满额 */
+    role:G_.fieldRoleId||null,   /* 1203.16：中场满额按角色细分（AM/box2box/DM） */
     apps:G_.seasonStats.apps, goals:G_.seasonStats.goals, assists:G_.seasonStats.assists,
     keyPasses:G_.seasonStats.keyPasses||0, tackles:G_.seasonStats.tackles||0,
     avgRating:G_.seasonStats.ratings.length?
@@ -2297,6 +3014,51 @@ function advanceSeason(){
   seasonSummary.impactOrg=Math.round((G_.seasonStats.impactOrg||0)*10)/10;
   seasonSummary.impactDef=Math.round((G_.seasonStats.impactDef||0)*10)/10;
   seasonSummary.teamPts=G_.league?G_.league.teams[G_.clubIdx].pts:0;
+  /* 1203 Phase C：杯赛战绩带入赛季总结（成绩单要显示杯赛走到哪一轮）。
+     必须在 advanceSeason 重建签表之前取，否则读到的是下季的空签表。 */
+  seasonSummary.cups=cupSeasonSummary(G_);
+  seasonSummary.cupApps=G_.seasonStats.cupApps||0;
+  seasonSummary.cupGoals=G_.seasonStats.cupGoals||0;
+  seasonSummary.cupAssists=G_.seasonStats.cupAssists||0;
+  /* 1203.13 休赛期「上赛季回顾」补齐快照。
+     必须在 advanceSeason 清空 seasonStats 之前取（见本函数末尾），
+     否则休赛期打开回顾时数据栏已经是一片 0。
+     模拟赛季的玩家没看过任何一场比赛，他进休赛期只想知道四件事：
+       我踢得怎么样 / 球队成了什么事 / 我变强了吗 / 值不值得再来一季
+     所以这里除了基础数据，还要留「高光场次」和「赛季间成长」。 */
+  seasonSummary.motm=G_.seasonStats.motm||0;
+  seasonSummary.minutes=G_.seasonStats.minutes||0;
+  seasonSummary.cleanSheets=G_.seasonCleanSheets||0;
+  /* 高光场次：整季评分最高的那一场（模拟玩家唯一能记住的具体画面）。
+     seasonBest 由 recordMatch 逐场维护，这里只做归档。 */
+  if(G_.seasonBest) seasonSummary.best=G_.seasonBest;
+  /* 赛季间成长：与上一季对比（首季没有上一季，留 null 让 UI 写「生涯首季」）。
+     能力用星级而不是 CA 绝对值 —— 跨级别时 CA 没变但星级会掉，
+     那正是玩家真实感受到的「升上来就不够看了」。 */
+  {
+    const prev=G_.history.length?G_.history[G_.history.length-1]:null;
+    const caNow=calcCA(G_);
+    seasonSummary.ca=caNow;
+    seasonSummary.stars=caStars(caNow,G_.clubTier);
+    seasonSummary.value=G_.marketValue;
+    if(prev){
+      seasonSummary.growth={
+        stars:Math.round((seasonSummary.stars-(prev.stars!=null?prev.stars:seasonSummary.stars))*10)/10,
+        ca:caNow-(prev.ca!=null?prev.ca:caNow),
+        rating:Math.round(((seasonSummary.avgRating||0)-(prev.avgRating||0))*10)/10,
+        goals:(seasonSummary.goals||0)-(prev.goals||0),
+        assists:(seasonSummary.assists||0)-(prev.assists||0),
+        /* 防守位置的产量看关键防守，不是进球（中卫一季 0 球是正常的，
+           拿进球做同比等于告诉他「你退步了」）。老存档没存 tackles 就留 null。 */
+        tackles:(typeof prev.tackles==='number')
+          ?(seasonSummary.tackles||0)-prev.tackles:null,
+        /* 上一季的能力星级是「上季所属级别」下的星级，跨级别要说明 */
+        tierChanged:prev.tier!==G_.clubTier
+      };
+    }else{
+      seasonSummary.growth=null;
+    }
+  }
   G_.history.push(seasonSummary);
   /* 生涯数据已在每场比赛后同步（recordMatch），此处不再重复累加 */
   G_.careerStats.seasons=G_.history.length;
@@ -2315,8 +3077,19 @@ function advanceSeason(){
     const trophy={year:2026+G_.season-1, name:tierName(G_.clubTier)+'冠军'};
     G_.trophies.push(trophy);
     G_.rep=clamp(G_.rep+8+ri(0,6),0,100);
+    /* 1203 Phase C：双冠王 —— 同季联赛冠军 + 任一国内杯赛冠军。
+       杯赛夺冠时置了 cupDoublePending，这里联赛也夺冠才成立。 */
+    if(G_.cupDoublePending && !G_.achievements.cup_double){
+      G_.achievements.cup_double=true;
+      if(!Array.isArray(G_.pendingCupAchv)) G_.pendingCupAchv=[];
+      const d=ACHIEVEMENTS.find(a=>a.id==='cup_double');
+      if(d) G_.pendingCupAchv.push(d);
+    }
   } else if(standing<=3) G_.rep=clamp(G_.rep+4,0,100);
   else G_.rep=clamp(G_.rep+1,0,100);
+  G_.cupDoublePending=false;
+  /* 杯赛归档：本季各项冠军 + 玩家走到哪一轮（下季社区盾资格要读它） */
+  cupArchiveSeason(G_);
 
   /* 命运结算（1202.6：租借已移除，全部走转会）：
      升降级直接由积分榜名次决定：前 3 升、后 3 降。
@@ -2376,13 +3149,22 @@ function advanceSeason(){
     });
     if(!Object.keys(groupRanks).length) groupRanks=null;
   }
-  G_.league=createLeague(G_.clubTier, G_.clubIdx, groupRanks, calcCA(G_));
+  G_.league=createLeague(G_.clubTier, G_.clubIdx, groupRanks, calcCA(G_), seasonSummary.promoted);
   const myName=G_.clubName||clubName(G_.clubTier,G_.clubIdx);
   G_.clubName=myName;
   if(G_.league.teams[G_.clubIdx]){
     G_.league.teams[G_.clubIdx].name=myName;
     G_.league.teams[G_.clubIdx].ca=Math.round(calcCA(G_)*0.95);
   }
+  /* 1203 Phase C：新赛季重建杯赛签表。
+     必须在联赛重建之后（签表读玩家队的真实攻防），
+     且 cupArchiveSeason 已把上季冠军存进 cupHistory（社区盾资格要读）。 */
+  G_.cupLog=[];
+  initCups(G_);
+  /* 1203.11：新赛季揭幕战（社区盾）重新待踢 */
+  G_.shieldDone=false;
+  G_.doubleWeekCache=-1; G_.doubleWeekValue=false;
+  G_.cupRecoveredRound=-1; G_.weekFitPlan=null;
   /* newClub 只在真正换队（升降级 = 换了俱乐部实体）时标记，
      一人一城成就靠它区分「原地踏步」和「随队升降级」 */
   if(seasonSummary.promoted||seasonSummary.relegated) seasonSummary.newClub=myName;
@@ -2390,7 +3172,9 @@ function advanceSeason(){
   G_.age++; G_.season++;
   /* 新赛季联赛平均水平小幅波动 ±3%（大幅波动会让星级乱跳） */
   G_.seasonMeanMul=0.97+rnd()*0.06;
-  G_.seasonStats={apps:0,goals:0,assists:0,keyPasses:0,tackles:0,ratings:[],motm:0,impact:0,impactAtk:0,impactOrg:0,impactDef:0};
+  G_.seasonStats={apps:0,goals:0,assists:0,keyPasses:0,tackles:0,ratings:[],motm:0,impact:0,impactAtk:0,impactOrg:0,impactDef:0,cupApps:0,cupGoals:0,cupAssists:0};
+  /* 1203.13：回顾用的逐场累计也随赛季清零（快照已存进 history） */
+  G_.seasonCleanSheets=0; G_.seasonBest=null;
   G_.fitness=fitMax(G_); G_.month=1; G_.roundTrained=-1;
   /* 新赛季（1202.7）：定位保留 —— 你没换队，地位不重置。
      近 5 场评分窗与冷却清零，新赛季从头攒表现。 */
@@ -2404,15 +3188,28 @@ function advanceSeason(){
   initSeasonLog();
   /* 休赛期：彻底休整 */
 
-  /* 29 岁起自然退化：先掉非核心属性，32 岁后核心属性也开始下滑 */
-  if(G_.age>=29){
-    const decay=G_.age>=34?ri(1,2):1;
+  /* 赛季末自然退化（1203 五阶段）：31~33 每季掉 1 点（身体优先），
+     34~38 每季掉 1~2 点且核心属性也开始下滑。
+     精神线最抗老：决断/镇定/站位在 34 岁前不掉。 */
+  if(G_.age>=31){
+    const fast=G_.age>=34;
+    const decay=fast?ri(1,2):1;
     const keys=ATTRS_BY_POS[G_.position]||ATTRS_BY_POS['中场'];
     const core=POS_CORE_ATTR[G_.position];
-    const pool=keys.filter(k=>k!==core);
-    const k=pick(pool);
-    G_.attr[k]=clamp(G_.attr[k]-decay,1,20); G_.xp[k]=0;
-    if(rnd()<0.45 && core){ G_.attr[core]=clamp(G_.attr[core]-1,1,20); G_.xp[core]=0; }
+    const body=keys.filter(k=>ATTR_DOMAIN[k]==='body'&&k!==core&&G_.attr[k]>1);
+    const other=keys.filter(k=>ATTR_DOMAIN[k]!=='body'&&k!==core&&G_.attr[k]>1);
+    const pool=body.length&&(rnd()<0.65||!other.length)?body:other;
+    if(pool.length){
+      const k=pick(pool);
+      G_.attr[k]=clamp(G_.attr[k]-decay,1,20); G_.xp[k]=0;
+    }
+    /* 34+：核心属性也开始掉（45% 概率），但精神核心（决断/镇定）豁免到 36 */
+    if(fast && core && rnd()<0.45){
+      const mindCore=ATTR_DOMAIN[core]==='mind';
+      if(!mindCore || G_.age>=36){
+        G_.attr[core]=clamp(G_.attr[core]-1,1,20); G_.xp[core]=0;
+      }
+    }
   }
   /* 强制退役（v1202.9）：门槛从 32 岁放宽到 36 岁。
      36~37 岁每季 50%，38 岁 80%，39 岁起 95% —— 想多踢两年可以，
@@ -2490,8 +3287,11 @@ function retire(G_){
   else if(score>=80) grade='C 主力球员';
   else grade='D 平凡生涯';
   G_.legacy={score:Math.round(score),grade};
-  /* 传奇退役成就：统计获得 S 级评价的赛季数（>5 个赛季，用 seasonRating 字段） */
-  G_.legacy.sSeasons=G_.history.filter(h=>h.seasonRating>=7.3).length;
+  /* 传奇退役成就：统计获得 S 级评价的赛季数（>5 个赛季）。
+     1203.16：改用 seasonGradeScore 同口径（旧版 seasonRating>=7.3
+     在本作标尺下几乎不可达，且与成绩单 S 判定两张皮）。
+     老存档 summary 缺 impact/role 时自然回退，不会误判。 */
+  G_.legacy.sSeasons=G_.history.filter(h=>isSGradeSeason(h)).length;
 }
 
 /* ---------- 赛季命运（升降级 + 球队事件） ----------
@@ -2656,12 +3456,24 @@ function offerRole(G_,tier,clubIdx){
 
 /* 赛季评级得分（与成绩单 seasonGrade 同口径：贡献 40% + 场均评分 60%，
    不含荣誉/出场）。满额表 GRADE_TARGET 在 data.js，全站单一来源。
-   S ≥0.82 / A ≥0.64 / B ≥0.45 / C ≥0.26 / 其余 D。 */
+   S ≥0.82 / A ≥0.64 / B ≥0.45 / C ≥0.26 / 其余 D。
+
+   1203 Phase C：杯赛让一季最多踢到 48 场（38 联赛 + 10 杯赛）。
+   GRADE_TARGET 是按「38 场联赛」标定的，若直接用总贡献除以它，
+   杯赛走得远的球队会白拿评级 —— 评级衡量的是「每场踢得多好」，
+   不是「踢了多少场」。所以出场超过 38 场时把贡献折算回 38 场基准。
+   出场 ≤38 场（含轮换/轮休导致的少出场）保持原口径不变，
+   既有回归基线与低出场赛季的判定完全不受影响。 */
 function seasonGradeScore(s){
   if(!s || s.apps===0) return 0;
-  const tgt=(GRADE_TARGET[s.position]||GRADE_TARGET['中场']).impact;
-  const impScore=clamp(Math.max(0,s.impact||0)/tgt,0,1);
-  const ratingScore=clamp(((s.avgRating||5.5)-6.0)/1.6,0,1);
+  const tgt=gradeTargetOf(s).impact;
+  const apps=s.apps||0;
+  const impact=(apps>38)?(s.impact||0)*38/apps:(s.impact||0);
+  const impScore=clamp(Math.max(0,impact)/tgt,0,1);
+  /* 1203.16：评分分满额 7.6 → 7.4。实测 5★ 顶级画像均分 6.9~7.0，
+     旧满额下评分分最高只有 0.60，S（0.82）对中场数学上不可达。
+     7.4 = 本作标尺下「整季持续高光」的合理上限，S 可达但不廉价。 */
+  const ratingScore=clamp(((s.avgRating||5.5)-6.0)/1.4,0,1);
   return impScore*0.4+ratingScore*0.6;
 }
 function isSGradeSeason(s){ return seasonGradeScore(s)>=0.82; }
@@ -2870,17 +3682,69 @@ function buildTransferNews(o, mode){
   const who=G.name;
   const lines=[];
 
-  lines.push({who:'俱乐部官方', text:`${club}正式宣布签下${who}，合同 ${o.years} 年，周薪 €${Math.round(o.salary)}k。`});
+  lines.push({who:'俱乐部官方', text:`${club}官方宣布：${who}正式加盟，双方签下一份长约。体检、签字、举起球衣——从今天起，他是这里的人。`});
   /* 主教练与球迷：方向基调 + 定位热度各出一半概率，
      核心球员时热度线必出（极积极），有用一员时基调线本身已平淡 */
   lines.push({who:'主教练', text:pick(roleId==='key'?rolePool.coach:(rnd()<0.5?rolePool.coach:pool.coach))});
   lines.push({who:'球迷', text:pick(roleId==='key'?rolePool.fans:(rnd()<0.5?rolePool.fans:pool.fans))});
   lines.push({who:who, text:pick(ROLE_SELF[roleId]||ROLE_SELF.squad)});
+  /* Phase D 报纸排版：刊头要摆「旧东家 → 新东家」队徽对照。
+     本函数在 acceptOffer 之后调用，G.clubTier 已是新级别 ——
+     旧东家从 transferHistory 最后一条拿（acceptOffer 刚 push 的）。 */
+  const hist=(G.transferHistory&&G.transferHistory.length)?G.transferHistory[G.transferHistory.length-1]:null;
   return {
     kind:o.kind||'contract',
     kicker:'转会快讯',
     title:`${who}加盟${club}`,
-    sub:`${tier} · 定位 ${o.role||'—'} · 周薪 €${Math.round(o.salary)}k`,
+    sub:`${tier} · 球队承诺${o.role||'常规轮换'}定位`,
+    fromClub:hist?hist.from:null,
+    toClub:club, toTier:o.tier,
+    lines
+  };
+}
+
+/* ---------- 开档签约新闻（1203.9） ----------
+   进入游戏先来一条「号外」：你的第一份职业合同。
+   复用转会新闻的报纸卡结构（kicker/title/sub/lines），
+   文案按出身区分——天才少年是刮彩票，豪门弃子是憋着劲，
+   临门一脚是即插即用。随机取自开档流，同 seed 同文案。 */
+function buildDebutNews(g){
+  const gg=g||G;
+  const club=myClubName(gg), tier=tierName(gg.clubTier);
+  const who=gg.name, pos=gg.position;
+  const role=(ROLE_PLAN[gg.roleId]&&ROLE_PLAN[gg.roleId].name)||'常规先发';
+  const lines=[];
+  const story={
+    genius:{
+      official:`${club}官方宣布：${who}签下生涯第一份职业合同。${gg.age} 岁，${pos}——球探报告里那句「不属于这个级别」，从今天起由他自己来证明。`,
+      coach:['这孩子眼睛里有一种东西，是教不出来的。','我们看过他所有的比赛录像，越看越觉得该早点下手。','别急着把他捧上天，先让他踢上球。'],
+      fans:['听说青训营出了个怪物，就是签的这个？','这么年轻就敢给职业合同，管理层有点眼光。','先看看再说，别又是伤仲永。']
+    },
+    youth:{
+      official:`${club}官方宣布：${who}正式加盟，双方签下一份长约。曾被豪门青训放弃的名字，如今在${tier}重新写下。`,
+      coach:['被放弃不代表踢不出来，我们要的就是他这口气。','他训练里的狠劲，正是这支球队缺的。','过去的事翻篇了，在这里他从零开始。'],
+      fans:['豪门不要的人，我们捡来看看。','这种憋着劲的球员，往往最能拼。','希望他能把那口气变成进球。']
+    },
+    hometown:{
+      official:`${club}官方宣布：${who}正式加盟，双方签下一份长约。${gg.age} 岁的成熟${pos}，射术早已在低级别联赛验过货——体检、签字、举起球衣，从今天起他是这里的人。`,
+      coach:['他不需要适应期，来了就能用。','我们缺的就是一个能把机会变成进球的人。','他的跑位和射术，正是这套打法要的。'],
+      fans:['终于来了个会进球的！','这签约实在，即插即用。','看过他的集锦，门前那一下真冷静。']
+    }
+  }[gg.origin]||{
+    official:`${club}官方宣布：${who}正式加盟，双方签下一份长约。`,
+    coach:['他会得到机会，位置得靠自己抢。'],
+    fans:['先看看再说。']
+  };
+  lines.push({who:'俱乐部官方', text:story.official});
+  lines.push({who:'主教练', text:pick(story.coach)});
+  lines.push({who:'球迷', text:pick(story.fans)});
+  lines.push({who, text:pick(ROLE_SELF.starter)});
+  return {
+    kind:'debut',
+    kicker:'签约快讯',
+    title:`${who}加盟${club}`,
+    sub:`${tier} · ${pos} · 球队承诺${role}定位`,
+    toClub:club, toTier:gg.clubTier,
     lines
   };
 }
@@ -2906,12 +3770,13 @@ function acceptOffer(idx){
       kind:'renew',
       kicker:'续约快讯',
       title:`${G.name}与${o.club}续约`,
-      sub:`${tierName(o.tier)} · 定位 ${ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:o.role} · 周薪 €${Math.round(o.salary)}k`,
+      sub:`${tierName(o.tier)} · ${ROLE_PLAN[G.roleId]?ROLE_PLAN[G.roleId].name:o.role}定位不变`,
+      toClub:o.club, toTier:o.tier,
       lines:[
-        {who:'俱乐部官方', text:`${o.club}宣布与${G.name}完成续约，新合同 ${o.years} 年。`},
-        {who:'主教练', text:pick(['他在这里待得舒服，这是好事。','我们需要他留下来，位置也留给他。'])},
-        {who:'球迷', text:pick(['留下就好。','别再传转会了。','这份合同值。'])},
-        {who:G.name, text:pick(['我想在这里继续。','还有没打完的仗。'])}
+        {who:'俱乐部官方', text:`${o.club}官方宣布与${G.name}完成续约。谈判很顺利——双方都想把这段故事继续写下去。`},
+        {who:'主教练', text:pick(['他在这里待得舒服，这是好事。','我们需要他留下来，位置也留给他。','续约不是终点，是我们计划的一部分。'])},
+        {who:'球迷', text:pick(['留下就好。','别再传转会了。','这份合同值。','官宣比什么都强，安心了。'])},
+        {who:G.name, text:pick(['我想在这里继续。','还有没打完的仗。','这里的人配得上我再拼几年。'])}
       ]
     };
     return;
@@ -2933,6 +3798,10 @@ function acceptOffer(idx){
     G.league.teams[G.clubIdx].name=G.clubName;
     G.league.teams[G.clubIdx].ca=Math.round(calcCA(G)*0.95);
   }
+  /* 1203 Phase C：换队后重建杯赛签表 —— 你代表新东家踢杯赛，
+     旧签表里那支队已经和你无关。社区盾资格按新东家判定。 */
+  G.cupLog=[];
+  initCups(G);
   /* 1202.7：起始定位 = 报价承诺的定位（谈判层已移除，承诺即起点）。
      之后的升降纯靠在新球队的表现（checkRoleChange）。 */
   if(o.role) G.roleId=Object.keys(ROLE_PLAN).find(k=>ROLE_PLAN[k].name===o.role)||G.roleId;
@@ -3028,6 +3897,10 @@ function restoreSeason(){
   fixtures=genFixture(G);
   const saved=(typeof G.viewRound==='number')?G.viewRound:(G.league?G.league.round:0);
   viewRound=clamp(Math.round(saved),0,fixtures.length);
+  /* 1203 Phase C：杯赛进度追平。旧档刚迁移出的新签表 roundIdx=0，
+     但赛季可能已踢到第 20 轮 —— 把「已经过去的周」自动补完，
+     否则玩家会在第 20 轮被要求补打第 2 周的资格赛。 */
+  cupCatchUp(G);
 }
 function loadGame(slot){
   try{
@@ -3154,9 +4027,12 @@ function migrateSave(S){
      · setpiece 数值并入 technique
      · 场上角色：老档没有 → 按属性结构推断；旧角色 id 一律重命名
      · 定位球任务：老档没有 → 默认「不参与」 */
-  /* 旧角色 id → 新角色 id（角色重命名，所有版本的老档都要跑） */
-  const ROLE_RENAME={creator9:'false9',playmaker:'wideAM',defensiveW:'winger',
-    orchestrator:'AM',destroyer:'DM'};
+  /* 旧角色 id → 新角色 id（角色重命名，所有版本的老档都要跑）
+     1203.17：伪九号并入拖后中锋、边前腰并入边锋（13→11 角色）。
+     注意 creator9/playmaker 直接指向最终 id —— 这是单级映射，
+     若仍指向 false9/wideAM 会因目标角色已删除而失效。 */
+  const ROLE_RENAME={creator9:'target',playmaker:'winger',false9:'target',wideAM:'winger',
+    defensiveW:'winger',orchestrator:'AM',destroyer:'DM'};
   if(S.fieldRoleId && ROLE_RENAME[S.fieldRoleId]) S.fieldRoleId=ROLE_RENAME[S.fieldRoleId];
   if(!S.attrVersion || S.attrVersion<5){
     const avg=(LEAGUE_QUALITY[S.clubTier||3]||LEAGUE_QUALITY[3]).mean/15;
@@ -3196,8 +4072,11 @@ function migrateSave(S){
       const top=keys.slice().sort((a,b)=>(w[b]||0)-(w[a]||0)).slice(0,3);
       const best=top.reduce((a,b)=>(S.attr[b]||0)>(S.attr[a]||0)?b:a, top[0]);
       const GUESS={
-        前锋:{finishing:'poacher',heading:'target',offball:'poacher',passing:'false9',dribbling:'false9',flair:'false9',strength:'target',jumping:'target'},
-        边锋:{dribbling:'insidef',pace:'insidef',finishing:'insidef',passing:'wideAM',flair:'wideAM',stamina:'winger'},
+        /* 1203.17：technique 补进推断表 —— GUESS 只在权重前三
+           （finishing/pace/technique）里查表，技术型前锋正是融合后的
+           拖后中锋画像（旧表 passing/flair 权重进不了前三，等于死条目） */
+        前锋:{finishing:'poacher',heading:'target',offball:'poacher',passing:'target',dribbling:'target',flair:'target',technique:'target',strength:'target',jumping:'target'},
+        边锋:{dribbling:'insidef',pace:'insidef',finishing:'insidef',passing:'winger',flair:'winger',stamina:'winger'},
         中场:{passing:'AM',finishing:'AM',stamina:'box2box',strength:'box2box',tackling:'DM',decisions:'DM',workrate:'box2box',teamwork:'AM'},
         边后卫:{pace:'wingback',stamina:'wingback',tackling:'fullback',decisions:'fullback',positioning:'fullback'},
         后卫:{passing:'ballplaying',composure:'ballplaying',tackling:'stopper',strength:'stopper',pace:'stopper',jumping:'stopper',positioning:'ballplaying',aggression:'stopper'}
@@ -3235,10 +4114,15 @@ function migrateSave(S){
   delete S.coachRoleStale; delete S.roleDemoted;
   if(typeof S.roleChangeCd!=='number') S.roleChangeCd=0;
   if(!('roleTalk' in S)) S.roleTalk=null;
-  if(!S.seasonStats) S.seasonStats={apps:0,goals:0,assists:0,keyPasses:0,tackles:0,ratings:[],motm:0,impact:0,impactAtk:0,impactOrg:0,impactDef:0};
-  ['impactAtk','impactOrg','impactDef','keyPasses','tackles'].forEach(k=>{ if(typeof S.seasonStats[k]!=='number') S.seasonStats[k]=0; });
+  if(!S.seasonStats) S.seasonStats={apps:0,goals:0,assists:0,keyPasses:0,tackles:0,ratings:[],motm:0,impact:0,impactAtk:0,impactOrg:0,impactDef:0,cupApps:0,cupGoals:0,cupAssists:0};
+  ['impactAtk','impactOrg','impactDef','keyPasses','tackles','cupApps','cupGoals','cupAssists'].forEach(k=>{ if(typeof S.seasonStats[k]!=='number') S.seasonStats[k]=0; });
   if(!S.careerStats) S.careerStats={apps:0,goals:0,assists:0,cleanSheets:0,motm:0,ratings:[],seasons:0};
   if(!Array.isArray(S.careerStats.ratings)) S.careerStats.ratings=[];
+  /* 1203.13：休赛期回顾用的逐场累计。老存档没有这两个字段，
+     补 0/null 即可 —— 回顾面板对缺失的高光场次会写「没有留下记录」，
+     不会报错，也不会伪造一场不存在的比赛。 */
+  if(typeof S.seasonCleanSheets!=='number') S.seasonCleanSheets=0;
+  if(!('seasonBest' in S)) S.seasonBest=null;
 
   /* 移除已废弃字段：伤病 / 士气 / 状态 / 训练强度 */
   ['morale','trainInt','form','injuredWeeks','injuryWeeks','injuryName','injuryLevel','injuryRisk','matchInjury']
@@ -3247,8 +4131,27 @@ function migrateSave(S){
   /* 训练选择：新版是「方向_性质」 */
   if(typeof S.trainLine!=='string') S.trainLine='tech';
   if(typeof S.trainNature!=='string') S.trainNature='basic';
-  if(typeof S.trainDays!=='number') S.trainDays=3;
-  S.trainDays=clamp(Math.round(S.trainDays),0,WEEK_DAYS);
+  /* 1203.5：专精（intense）已移除 —— 旧档选过专精的迁移到专项，
+     否则 findTrainModule 返回 null，训练面板会整块失效。 */
+  if(S.trainNature==='intense') S.trainNature='focus';
+  if(S.trainNature!=='basic'&&S.trainNature!=='focus') S.trainNature='basic';
+  if(typeof S.trainDays!=='number') S.trainDays=TRAIN_DAYS_DEFAULT;
+  /* 天数收窄到 1~5：旧档的 0 天抬到 1，6 天压到 5 */
+  S.trainDays=clamp(Math.round(S.trainDays),TRAIN_DAYS_MIN,TRAIN_DAYS_MAX);
+  /* 训练计划里也可能存着 intense / 越界天数，一并迁移 */
+  if(S.trainPlan&&typeof S.trainPlan==='object'){
+    if(S.trainPlan.nature==='intense') S.trainPlan.nature='focus';
+    if(typeof S.trainPlan.days==='number'){
+      S.trainPlan.days=clamp(Math.round(S.trainPlan.days),TRAIN_DAYS_MIN,TRAIN_DAYS_MAX);
+    }
+  }
+  /* 训练适应度已移除（1203.5）：字段保留仅为兼容，不参与任何计算 */
+  if(!S.trainStreak||typeof S.trainStreak!=='object'){
+    S.trainStreak={line:null,n:0};
+  }else{
+    if(typeof S.trainStreak.line!=='string') S.trainStreak.line=null;
+    if(typeof S.trainStreak.n!=='number'||S.trainStreak.n<0) S.trainStreak.n=0;
+  }
 
   if(typeof S.seasonMeanMul!=='number') S.seasonMeanMul=1;
   /* 模拟赛季策略：旧档没有则补空。
@@ -3326,6 +4229,70 @@ function migrateSave(S){
       S.league.teams[S.clubIdx].name=S.clubName||clubName(S.clubTier,S.clubIdx);
       S.clubName=S.league.teams[S.clubIdx].name;
     }
+  }
+  /* 1203 Phase C：杯赛存档迁移。
+     旧档没有 cups → 建一份新签表，然后把「已经过去的周」自动补完
+     （cupCatchUp），保证读档后周历不卡住、也不会让已踢半季的档
+     突然多出十场没打过的杯赛。
+     结构校验：签表池必须是数组、roundIdx 合法，否则重建。 */
+  if(!Array.isArray(S.cupLog)) S.cupLog=[];
+  if(!S.cupHistory||typeof S.cupHistory!=='object') S.cupHistory={};
+  if(typeof S.cupDoublePending!=='boolean') S.cupDoublePending=false;
+  /* 1203.1：双赛周缓存与恢复标记。读档后必须重算（周次可能已变）。
+     旧档的 trainCapWeek/trainCapValue（训练上限缓存）已废弃 ——
+     双赛周不再锁训练天数，这两个字段直接丢弃。 */
+  S.doubleWeekCache=-1;
+  S.doubleWeekValue=false;
+  if(typeof S.cupRecoveredRound!=='number') S.cupRecoveredRound=-1;
+  delete S.trainCapWeek; delete S.trainCapValue;
+  /* 1203.11：揭幕战（社区盾）标记。旧档没有这个字段 —— 按「已踢」处理，
+     否则读一个进行到第 20 轮的旧档会突然冒出一场社区盾要补踢。
+     只有确实还停在揭幕周（viewRound 0 且社区盾未结算）才置 false。 */
+  if(typeof S.shieldDone!=='boolean'){
+    const sh=S.cups&&S.cups.shield;
+    const vr=(typeof S.viewRound==='number')?S.viewRound:0;
+    S.shieldDone=!(sh&&sh.involved&&sh.alive&&sh.roundIdx<=0&&vr===0);
+  }
+  /* 1203.10：按日体能账本的「本周已入账计划」。
+     杯赛结算后 cupLeagueRecovery 要从周四续走到周六，必须知道
+     本周原本练了几天、练的哪条线 —— 旧档没有这个字段，置 null，
+     续走时退回 G.trainDays / G.trainLine（见 cupLeagueRecovery 的兜底）。
+     round 用 -1 表示「不属于任何一周」，避免误认成第 0 轮的计划。 */
+  if(!S.weekFitPlan||typeof S.weekFitPlan!=='object') S.weekFitPlan=null;
+  else if(typeof S.weekFitPlan.round!=='number') S.weekFitPlan=null;
+  /* 1203.9：抽签动画已播周标记（旧档没有 → -1，下次双赛周前会补播）。
+     drawnRound 是整轮抽签缓存，结构不对就丢弃（结算时重抽）。 */
+  if(typeof S.cupDrawShownWeek!=='number') S.cupDrawShownWeek=-1;
+  if(S.cups&&typeof S.cups==='object'){
+    CUP_ORDER.forEach(id=>{
+      const st=S.cups[id];
+      if(!st||typeof st!=='object') return;
+      const dr=st.drawnRound;
+      if(dr&&(!Array.isArray(dr.pairs)||typeof dr.rIdx!=='number')) st.drawnRound=null;
+    });
+  }
+  const cupsBad=!S.cups||typeof S.cups!=='object'||CUP_ORDER.some(id=>{
+    const st=S.cups[id];
+    if(st===null) return false;                      /* 无资格 = 合法的 null */
+    if(!st||typeof st!=='object') return true;
+    if(!Array.isArray(st.pool)||!Array.isArray(st.survivors)) return true;
+    if(typeof st.roundIdx!=='number'||st.roundIdx<0) return true;
+    if(!Array.isArray(st.log)) return true;
+    return false;
+  });
+  if(cupsBad){
+    const savedG=G;
+    G=S;
+    initCups(S);
+    G=savedG;
+  }
+  /* 进度追平：无论签表是新建的还是旧档带的，都要按存档已踢轮数补齐。
+     显式传 S.viewRound —— 此刻全局 viewRound 还没恢复。 */
+  {
+    const savedG=G;
+    G=S;
+    cupCatchUp(S, typeof S.viewRound==='number'?S.viewRound:0);
+    G=savedG;
   }
   return S;
 }

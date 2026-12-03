@@ -94,40 +94,36 @@ const ATTR_GROUPS_BY_POS={
    不锁事件、不锁行为：抢点中锋也能传球，只是传球权重低、CA 占比小。 */
 const ROLES_BY_POS={
   前锋:[
-    {id:'poacher',  name:'抢点型', tag:'终结',
-     desc:'禁区里的猎手：<b>射门、头球、无球跑动</b>是吃饭本事，第一时间出现在球该到的地方。'},
-    {id:'target',   name:'支点型', tag:'对抗',
-     desc:'前场的轴：<b>力量、弹跳、头球</b>扛住中卫，背身做球、争顶头球都是你的戏份。'},
-    {id:'false9',   name:'伪九号', tag:'回撤',
-     desc:'假装是中锋的组织者：<b>才华、传球、盘带</b>回撤到中场拿球，把对方中卫拉出禁区，进球助攻两开花。'}
+    {id:'poacher',  name:'突前前锋', tag:'终结',
+     desc:'顶在最前的猎手：<b>射门、速度</b>是吃饭本事，第一时间出现在球该到的地方，进球是唯一使命。'},
+    {id:'target',   name:'拖后中锋', tag:'做球',
+     desc:'回撤接应的进攻轴：<b>力量、传球</b>扛住中卫背身做球，自己抢点得分，也给插上的队友喂饼——进球助攻两开花。'}
   ],
   边锋:[
     {id:'insidef',  name:'内锋', tag:'爆点',
-     desc:'逆足边锋：<b>盘带、速度、射门</b>内切打门，从边路杀进禁区完成最后一击。'},
-    {id:'winger',   name:'边锋', tag:'下底',
-     desc:'传统边锋：<b>速度、盘带、传中</b>沿边路走廊下底起球，把炮弹送到中锋头上。'},
-    {id:'wideAM',   name:'边前腰', tag:'内收',
-     desc:'边路组织者：<b>才华、传球、技术</b>内收到肋部接球，用直塞和转移调度全场。'}
+     desc:'逆足边锋：<b>盘带、速度</b>撕开边路，内切打门，从边线杀进禁区完成最后一击。'},
+    {id:'winger',   name:'边锋', tag:'组织',
+     desc:'边路进攻发起点：<b>传球、技术</b>在肋部拿球做文章，下底起球、内收直塞，助攻是主要产出，见缝插针自己来一脚。'}
   ],
   中场:[
     {id:'AM',       name:'组织核心', tag:'大脑',
-     desc:'球队节拍器：<b>传球、视野、技术</b>掌控节奏，进攻从他脚下发起，助攻是主要产出。'},
+     desc:'球队节拍器：<b>传球、视野</b>掌控节奏，进攻从他脚下发起，助攻是主要产出。'},
     {id:'box2box',  name:'全能中场', tag:'B2B',
-     desc:'禁区到禁区：<b>工作投入、团队合作、耐力</b>两头跑，攻防两端都有你的身影。'},
+     desc:'禁区到禁区：<b>工作投入、耐力</b>两头跑，攻防两端都有你的身影。'},
     {id:'DM',       name:'后腰', tag:'屏障',
-     desc:'中场屏障：<b>抢断、决断、工作投入</b>断球扫荡，把危险掐死在萌芽里。'}
+     desc:'中场屏障：<b>抢断、力量</b>断球扫荡，把危险掐死在萌芽里。'}
   ],
   后卫:[
     {id:'stopper',  name:'上抢后卫', tag:'绞杀',
-     desc:'防线上的獒犬：<b>抢断、力量、速度</b>主动上压逼抢，在对方拿球转身前下脚。'},
+     desc:'防线上的獒犬：<b>抢断、力量</b>主动上压逼抢，在对方拿球转身前下脚。'},
     {id:'ballplaying',name:'拖后后卫', tag:'兜底',
-     desc:'防线最后一道闸：<b>盯人、决断、冷静</b>沉在防线身后兜底，靠站位和判断化解单刀。'}
+     desc:'防线最后一道闸：<b>防守站位、镇定</b>沉在防线身后兜底，靠站位和判断化解单刀。'}
   ],
   边后卫:[
     {id:'wingback', name:'边翼卫', tag:'套边',
-     desc:'边路走廊：<b>速度、耐力、传球</b>套上套下，传中落点是主要输出，防守靠队友补位。'},
+     desc:'边路走廊：<b>速度、传球</b>套上套下，传中落点是主要输出，防守靠队友补位。'},
     {id:'fullback', name:'边后卫', tag:'稳妥',
-     desc:'防守优先：<b>抢断、决断、盯人</b>先守好后脚，进攻见缝插针，永远不丢自己的位置。'}
+     desc:'防守优先：<b>盯人、镇定</b>先守好后脚，进攻见缝插针，永远不丢自己的位置。'}
   ]
 };
 /* 任意位置兜底「全能」：老档迁移用（新开档不提供全能） */
@@ -159,29 +155,33 @@ const BASE_WEIGHTS={
   边后卫:{tackling:.13,marking:.13,passing:.14,technique:.11,positioning:.12,workrate:.11,decisions:.12,composure:.11,pace:.15,strength:.09,jumping:.08,stamina:.13}
 };
 /* 角色偏置：+0.05 = 关键属性（加），−0.03 = 用不上的（减）
-   每个角色的关键属性（用户拍板）：
-   抢点：射门/速度(原头球)/决断(原镇定)；支点：力量/决断(原无球)+射门头球各 12%；
-   伪九号：射门10%/决断8%/传球10%/技术12%；内锋不变(盘带/速度/射门)；
-   边锋不变；边前腰：决断12%/传球14%/盘带10%/速度10%；
-   前腰：传球12%/技术12%/决断10%/射门9%；全能：团队合作8%/传球10%/力量10%/工作投入12%；
-   后腰：传球10%/力量12%/镇定；上抢：力量12%/侵略性10%；拖后：站位15%/力量12%/抢断10%；
-   边翼卫：工作投入15%/决断8%；边后卫：盯人↔抢断互换/镇定12%/速度10% */
+   1203.17 角色体系重构（13→11）：伪九号并入拖后中锋、边前腰并入边锋。
+   1203.18 描述-权重对齐：每个角色描述只写 2 个关键属性，且必须正好是
+   keyAttrsOf 权重前二（确认页绿色高亮）—— 文案与高亮同一口径。
+   关键前二：突前=射门/速度；拖后=力量/传球；内锋=盘带/速度；边锋=传球/技术；
+   前腰=传球/视野；全能=工作投入/耐力；后腰=抢断/力量；
+   上抢=抢断/力量；拖后后卫=站位/镇定；边翼卫=速度/传球；边后卫=盯人/镇定 */
 const ROLE_WEIGHT_ADJ={
   /* 前锋 */
   poacher:{finishing:+.05,pace:+.05,decisions:+.04,heading:-.04,composure:-.02,offball:+.03,strength:-.03,jumping:-.03},
-  target:{strength:+.06,heading:+.08,decisions:+.01,offball:-.05,jumping:+.04,stamina:-.03,flair:-.04,finishing:+.02,pace:-.02,passing:-.03},
-  false9:{technique:+.05,passing:+.06,decisions:+.02,offball:+.05,flair:+.03,finishing:-.06,heading:-.05,jumping:-.04,composure:+.03},
+  /* 拖后中锋 = 旧支点型 + 伪九号融合：对抗轴（力量）+ 做球轴（传球）顶前二，
+     头球/技术/决断/才华留作优势档，射门不再削 —— 球助双修 */
+  target:{strength:+.10,passing:+.07,heading:+.04,technique:+.02,decisions:+.02,flair:+.02,jumping:+.02,finishing:-.04,offball:-.04,pace:-.05,stamina:-.03},
   /* 边锋 */
   insidef:{dribbling:+.06,pace:+.05,finishing:+.05,technique:+.03,passing:-.03,workrate:-.03,teamwork:-.04},
-  winger:{pace:+.06,dribbling:+.04,passing:+.05,workrate:+.03,teamwork:+.03,composure:-.03,technique:-.03},
-  wideAM:{technique:+.06,passing:+.06,decisions:+.05,teamwork:+.04,dribbling:+.02,pace:+.02,workrate:-.04,finishing:-.04,strength:-.03},
+  /* 边锋 = 旧下底边锋 + 边前腰融合：组织轴（传球/技术）顶前二，
+     速度/盘带留作优势档（边路爆点手段），射门微削 —— 主助次球 */
+  winger:{passing:+.10,technique:+.07,pace:+.03,dribbling:+.02,decisions:+.03,teamwork:+.03,workrate:+.01,finishing:-.03,composure:-.03,strength:-.02},
   /* 中场：越靠前越偏策应（组织核心=纯策应，后腰=纯防守） */
-  AM:{passing:+.06,vision:+.07,technique:+.05,decisions:+.04,teamwork:+.03,dribbling:-.02,tackling:-.06,strength:-.04,jumping:-.03,stamina:-.02},
-  box2box:{workrate:+.06,teamwork:+.04,passing:+.02,stamina:+.05,strength:+.05,tackling:+.03,technique:-.03,vision:-.03},
-  DM:{tackling:+.07,strength:+.06,workrate:+.05,decisions:+.03,vision:-.05,technique:-.04,dribbling:-.04,jumping:-.03,passing:-.02},
-  /* 后卫 */
-  wingback:{workrate:+.07,passing:+.05,pace:+.05,tackling:+.02,decisions:+.01,positioning:-.05,strength:-.04,jumping:-.03},
-  fullback:{marking:+.05,tackling:-.02,composure:+.06,pace:+.04,decisions:-.03,aggression:-.03,passing:-.02},
+  AM:{passing:+.06,vision:+.09,technique:+.03,decisions:+.04,teamwork:+.03,dribbling:-.02,tackling:-.06,strength:-.04,jumping:-.03,stamina:-.02},
+  /* 全能中场：跑动轴（工作投入/耐力）顶前二，传球/团队合作/力量留优势档 */
+  box2box:{workrate:+.10,stamina:+.08,teamwork:+.04,passing:-.02,strength:+.05,tackling:+.03,technique:-.03,vision:-.03},
+  /* 后腰：绞杀轴（抢断/力量）顶前二 —— 力量 +.08 压过传球，屏障定位 */
+  DM:{tackling:+.09,strength:+.12,workrate:+.03,decisions:+.01,vision:-.05,technique:-.04,dribbling:-.04,jumping:-.03,passing:-.04},
+  /* 边后卫：边翼卫速度/传球顶前二（工作投入退优势档）；
+     边后卫盯人/镇定顶前二（速度退优势档，稳妥不靠冲） */
+  wingback:{pace:+.07,passing:+.06,workrate:+.05,tackling:+.02,decisions:+.01,positioning:-.05,strength:-.04,jumping:-.03},
+  fullback:{marking:+.07,composure:+.07,pace:+.02,tackling:-.02,decisions:-.03,aggression:-.03,passing:-.02},
   stopper:{strength:+.05,tackling:+.06,aggression:+.05,heading:+.03,marking:-.03,composure:-.02},
   ballplaying:{positioning:+.07,composure:+.06,passing:+.04,decisions:+.03,aggression:-.05,tackling:-.02,heading:-.03}
 };
@@ -197,15 +197,17 @@ function roleWeights(pos, roleId){
 }
 
 /* ---------- 定位球任务（开档可选，替代原「定位球属性」） ----------
-   · taker 主罚手：角球/任意球/点球都归你，直接打门或传给队友（随机），吃 射门+传球+技术+决断
-   · target 抢点者：有人主罚时你冲禁区，吃 弹跳+头球+无球跑动
+   1203.9：职责二分，要么想进球，要么想助攻 ——
+   · taker 主罚手：角球/任意球都归你主罚，但你不起脚打门，
+     专司把球送到最危险的地方，吃 传球+技术+决断（技术与精神）
+   · target 得分手：有人主罚时你冲禁区抢点，吃 弹跳+头球+力量（身体素质）
    1202.6：「不参与」选项已移除 —— 定位球时间站外场毫无存在感，
    每个球员都必须在这两种任务里选一个。 */
 const SETPIECE_TASKS=[
-  {id:'taker',  name:'主罚手', tag:'出球',
-   desc:'角球、任意球、点球<b>都归你主罚</b>：射门好可以直接打门，传球好可以送进禁区——每个定位球在<b>打门与传球</b>之间随机选择。质量看射门、传球、技术、决断。'},
-  {id:'target', name:'抢点者', tag:'轰炸',
-   desc:'定位球开进禁区时<b>你去抢点</b>。质量看弹跳、头球、无球跑动——高中锋和铁闸中卫的最佳刷分途径。'}
+  {id:'taker',  name:'主罚手', tag:'助攻',
+   desc:'角球、任意球<b>都归你主罚</b>，但你不起脚打门——你专司把球送到队友的头上、脚下。质量看<b>传球、技术、决断</b>：落点刁不刁、时机对不对，全在这一脚里。<b>想刷助攻，选这个。</b>'},
+  {id:'target', name:'得分手', tag:'进球',
+   desc:'定位球开进禁区时<b>你去抢点</b>——前点甩头、后点包抄、混战里先碰到球。质量看<b>弹跳、头球、力量</b>，纯粹的身体素质比拼。<b>想进球，选这个。</b>'}
 ];
 
 /* ---------- 旧属性重定向（存档迁移用） ----------
@@ -260,14 +262,16 @@ const ATTR_NORM={
 const FIRST_NAMES=['小','阿','李','王','张','刘','陈','杨','赵','黄','周','吴','徐','孙','马','朱','林','郭','何','高'];
 const GIVEN_NAMES=['磊','强','军','伟','勇','杰','峰','涛','斌','超','辉','鹏','宇','晨','阳','风','龙','翔','轩','泽','俊','凯','浩','子墨','天翼','明轩','博文','思远','志豪','嘉禾'];
 
-/* ---------- 位置选择（英文缩写在文件头 POS_SHORT） ----------
+/* ---------- 出身选择（1203.9 重排：起点级别从低到高） ----------
    1202.6 身份重做：右侧说明只写「所在级别 + 球员定位」的身份描写，
-   不再讲窗口/租借等机制。租借逻辑已整体移除，失意青训不再带母队。 */
+   不再讲窗口/租借等机制。租借逻辑已整体移除，豪门弃子不再带母队。
+   1203.9 改名：天才少年→天才少年（tier5）/ 豪门弃子→豪门弃子（tier3）/
+   临门一脚保留（tier2）。id 不动，存档与测试引用全部兼容。 */
 const ORIGIN_OPTIONS=[
-  {id:'youth', name:'失意青训', tag:'青训', tier:3,
-   desc:'20 岁，英格兰足球甲级联赛（第 3 级别）球队的<b>常规先发</b>。曾被豪门青训放弃，如今在低级别联赛重新证明自己。'},
-  {id:'genius', name:'天才球员', tag:'潜力', tier:5,
-   desc:'17 岁，英格兰全国联赛（第 5 级别）球队的<b>常规先发</b>。天赋出众的少年，从最低级别联赛起步。'},
+  {id:'genius', name:'天才少年', tag:'潜力', tier:5,
+   desc:'17 岁，英格兰全国联赛（第 5 级别）球队的<b>常规先发</b>。天赋出众的少年，从最低级别联赛起步，所有人都说他属于更大的舞台。'},
+  {id:'youth', name:'豪门弃子', tag:'重新证明', tier:3,
+   desc:'20 岁，英格兰足球甲级联赛（第 3 级别）球队的<b>常规先发</b>。曾被豪门青训放弃，如今在低级别联赛重新证明自己——憋着一口气要让老东家后悔。'},
   {id:'hometown', name:'临门一脚', tag:'即战', tier:2,
    desc:'24 岁，英格兰足球冠军联赛（第 2 级别）中游球队的<b>常规先发</b>。射术已成，即插即用的成熟得分手。'}
 ];
@@ -329,27 +333,42 @@ const TRAIN_LINES=[
   {id:'mind', name:'精神', desc:'视野 / 决断 / 镇定 / 无球跑动 / 才华 / 工作投入 / 团队合作'}
 ];
 /* plus = 面板上显示的「+」个数（越高越集中）
-   xp = 每轮每项属性的经验倍率。总经验 = xp × picks：
-     均衡 1.00×4 = 4.00   专项 1.90×2 = 3.80   专精 2.10×1 = 2.10
-   v1134 定案（连扫 6 组曲线参数后的结论）：
-     专精的价值必须是「集中」而不是「总量」。
-     曾经给到 4.80，结果是 17 岁就把射门练满 20 —— 比均衡早 8 岁，
-     潜力上限、成熟期、年龄曲线三条设计同时失效。
-     降到 2.10 后：单点供给是均衡的 2.1 倍（练一项确实明显更快），
-     但总经验只有均衡的一半（所以必须靠「溢出」把满级后的力气
-     转投别处，才不会整体偏弱）。这正好把玩家的取舍摆到台面上：
-     「要一个 20 的射门，还是要一堆 18」。 */
+   xp = 每轮每项属性的经验倍率。总经验 = xp × picks。
+   ------------------------------------------------------------
+   1203.5 训练重做（玩家反馈，取代 1203 的三性质表）：
+   ① 去掉「专精」。只练 1 项在实战里是鸡肋 —— 撞潜力墙后经验大半溢出，
+      手机端还要多点一层选择，收益却和专项差不多。删繁就简。
+   ② 均衡与专项**体能消耗拉平**（cost 都是 3）。
+      旧表 1 / 4 / 9 的价差让「均衡」变成无脑最优（最便宜还总量最高），
+      性质选择形同虚设。现在两者一样累，区别只在**收益分布**：
+        均衡 = 4 项均分（每项 0.85）—— 打基础、补短板
+        专项 = 2 项高权重（每项 1.70）—— 磨尖刀、练绝活
+      总经验完全相等（3.4），所以这是纯粹的「宽 vs 尖」取舍，
+      不存在哪个更划算，只有哪个更适合你现在的需要。
+   ③ 去掉「训练适应度」衰减。连续练同线不再打折 ——
+      衰减会让模拟赛季和补短板都变得难受（想补的短板越补越慢），
+      而「三线轮转」本来就该由角色权重和潜力墙自然引导，不需要额外惩罚。
+   ④ 训练天数 0~6 改为 1~5，掐掉两端极端：
+      0 天（整周不练）和 6 天（练满不休息）都不是真实球队的安排。 */
 const TRAIN_NATURES=[
-  {id:'basic',   name:'均衡', cost:1, xp:1.00, picks:4, plus:1},
-  {id:'focus',   name:'专项', cost:4, xp:1.90, picks:2, plus:2},
-  {id:'intense', name:'专精', cost:9, xp:2.10, picks:1, plus:4}
+  {id:'basic', name:'均衡', cost:3, xp:0.85, picks:4, plus:1},
+  {id:'focus', name:'专项', cost:3, xp:1.70, picks:2, plus:2}
 ];
+/* U22 均衡加成：青年期打基础（全线均摊）额外效率 */
+const TRAIN_YOUTH_BASIC_MUL=1.15;
+const TRAIN_YOUTH_BASIC_AGE=22;
 /* 经验溢出率：某一项练到潜力上限后，这份训练量有多少比例转投别的属性。
    · 0    = 不溢出（练满就彻底浪费）
    · 1    = 全额溢出（练满等于没损失，潜力墙形同虚设）
-   设计取舍：专精只练 1 项，撞墙后如果经验全废，玩家会得出「别练专精」；
-   但全额溢出又让潜力上限失去意义。取中间值：专注有代价，但不会被惩罚。 */
+   取中间值：专注有代价，但不会被惩罚。 */
 const TRAIN_OVERFLOW_RATE=0.30;
+/* 1203.5：两种性质都能小幅突破潜力上限（幅度相同）。
+   旧版只有专精能突破，专精一删这条就没了 —— 于是「练出绝活」的爽感消失。
+   现在均衡/专项一视同仁：潜力墙是软约束，练得够久总能磨过去一点。 */
+const TRAIN_BREAKTHROUGH=true;
+/* 27~30 平台期的重分配概率（挪点不造点）：专项更集中，挪得更狠。 */
+const RESPEC_P_BASIC=0.25;
+const RESPEC_P_FOCUS=0.50;
 /* 训练模块 id 形如 body_basic；由「方向 × 性质」实时拼装 */
 function findTrainModule(lineId,natureId){
   const line=TRAIN_LINES.find(l=>l.id===lineId);
@@ -360,18 +379,28 @@ function findTrainModule(lineId,natureId){
     cost:nature.cost, xp:nature.xp, picks:nature.picks, plus:nature.plus};
 }
 
-/* ---------- 周期训练（天数制 0~6） ----------
+/* ---------- 周期训练（天数制 1~5） ----------
    一周 = 6 天（一周一赛）：训练 d 天 + 休息 (6-d) 天。
    收益「递增」：练得越多，单日收益越高（DAY_XP_GAIN），
    但体能消耗也在递增（第 d 天额外消耗 FIT_TRAIN_DAY_EXTRA × d），
-   所以长训练必须靠好耐力与后面的休息周来支撑。 */
+   所以长训练必须靠好耐力与后面的休息周来支撑。
+   1203.5：可选天数收窄到 1~5（TRAIN_DAYS_MIN/MAX）。
+   0 天（整周不练）与 6 天（练满不休息）都是极端安排，真实球队不会这么干，
+   掐掉两端后体能账更好算，手机端滑条也不会误触到「白练一周」。
+   WEEK_DAYS 仍是「一周可训练日预算 = 6」，用于休息日与体能恢复计算。 */
 const WEEK_DAYS=6;
+const TRAIN_DAYS_MIN=1;
+const TRAIN_DAYS_MAX=5;
+const TRAIN_DAYS_DEFAULT=3;
 /* v1131：单日训练经验基准从 5 降到 3 —— 旧值下单季 CA 能涨 24，
    三个赛季就到英冠/英超水平，而球队每两年才升一级，能力与联赛脱节
    导致数据爆炸（英乙 42 球）。降到 3 后单季约 +13 CA，
    让「熬出头」的过程回到 6~8 个赛季。 */
 const TRAIN_DAY_XP=3;                        /* 单日训练经验基准系数 */
-const DAY_XP_GAIN=[1,1.25,1.5,1.8,2.15,2.55,3.0]; /* 第 n 天的收益倍率（递增） */
+/* 第 n 天的收益倍率（递增）。索引 0 占位不用（天数从 1 起）。
+   1203.5：去掉 0 天与 6 天两端，倍率表按 1~5 天重新标定，
+   3 天（默认）的累计收益与旧表 3 天基本持平，保证生涯曲线不被推快。 */
+const DAY_XP_GAIN=[1,1.25,1.5,1.8,2.15,2.55];
 const FOCUS_BOOST=1.8;                          /* 重点属性额外权重 */
 const TRAIN_COST_MUL=1;                         /* 训练消耗全局倍率 */
 /* 练「本角色用不上的那条线」时的效率下限。
@@ -393,6 +422,29 @@ const TRAIN_WEAK_LINE_EFF=0.72;
    体能只决定「还能踢多久」，不再影响发挥（发挥只由属性决定）。 */
 const FIT_CAP_PER_STAMINA=10;
 const FIT_MATCH_COST_PT={1:65, 2:50, 3:35, 4:35, 5:35}; /* 英超/英冠/英甲/英乙/全国联赛 满场消耗点数 */
+/* ---------- 位置化比赛消耗（1203 体能管理） ----------
+   满场消耗 = 联赛基准 × 位置/角色系数。现实跑动距离：
+   边翼卫/全能中场 11~12km > 边锋/前锋 10~11km > 中卫 9~9.5km。
+   旧版全位置一个消耗值，CB 和 WB 一样累 —— 位置差异不存在。
+   现在 WB/B2B 一周双赛必须轮换，CB 可以连轴转：
+   「控制真正影响比赛位置的出场时间」的数值基础。 */
+const POS_FIT_COST={前锋:1.00, 边锋:1.08, 中场:1.00, 边后卫:0.95, 后卫:0.72};
+const ROLE_FIT_COST={
+  wingback:1.18, box2box:1.15, fullback:0.95,
+  /* 1203.4：后腰是防守型中场 —— 覆盖面积大但高强度冲刺少，
+     消耗应低于进攻型中场/前锋（真实跑动数据：DM 冲刺距离约为 ST 的 60%） */
+  DM:0.92, AM:0.95,
+  stopper:0.75, ballplaying:0.70
+};
+/* ---------- 疲劳影响发挥（1203） ----------
+   旧版体能只决定「踢多久」，不影响发挥 —— 耐力收益单一。
+   现在开场体能低于 60% 后，事件成功率线性下滑（60%→20% 降到 ×0.88）：
+   高耐力 = 踢得久 + 全场状态稳定；低体能硬撑 = 关键时刻掉链子。
+   注意用的是「开场体能百分比」（fitBefore），不是场上实时值 ——
+   否则所有人下半场都被惩罚，等于变相全局降成功率。 */
+const FIT_FRESH_PCT=60;      /* 高于此值无疲劳惩罚 */
+const FIT_TIRED_PCT=20;      /* 低于此值惩罚封顶 */
+const FIT_FATIGUE_MIN=0.88;  /* 最大疲劳惩罚（成功率 ×0.88） */
 const FIT_RECOVER_REST=11;                      /* 休息日恢复（容量%） */
 const FIT_RECOVER_TRAIN=9;                      /* 训练日基础恢复（容量%） */
 const FIT_TRAIN_DAY_EXTRA=1.2;                  /* 第 d 个训练日的额外消耗（容量% × d） */
@@ -402,6 +454,139 @@ const FIT_KEY_SUB_PCT=20;                       /* 核心球员：跌破此值�
    不加这个栅栏的话先发球员会在 46~48 分钟（下半场第一个关键点）就被换下，
    下半场一个镜头都播不出来。真实比赛因体能换人普遍在 60 分钟后。 */
 const FIT_SUB_EARLIEST=60;
+
+/* ============================================================
+   杯赛系统（1203 Phase C）
+   ------------------------------------------------------------
+   三项国内杯赛，完全现实化的参赛资格：
+     · 足总杯 FA Cup     —— 全 5 级（第 5 级先打资格赛）
+     · 联赛杯 League Cup —— 仅 1~4 级（全国联赛没有联赛杯）
+     · 社区盾 Community Shield —— 仅英超，揭幕战（联赛冠军 vs 足总杯冠军）
+
+   设计要点：
+     · 单场淘汰，平局 → 加时 30 分钟 → 点球大战（不设重赛，保证周历可排）
+     · 杯赛插在联赛周中 → 形成「一周双赛」，该周训练天数上限 6 → 3
+     · 玩家手动决定每场杯赛的出场方式：出场 / 轮换（替补）/ 轮休（不登场）
+       —— 体能管理的核心决策点：WB/B2B 连轴转必须轮换，CB 可以连踢
+     · AI 半区用泊松模型模拟（与 league.js 同一套 leagueMatchLambda）
+     · 淘汰赛内核是通用结构（pool + rounds + ties），未来欧战挂同一接口
+
+   ---- 签表数学（必须自洽，否则轮次会抽空） ----
+   每级 20 队。足总杯可用 100 队，联赛杯 80 队。
+   每轮 field = 该轮参赛队数，winners = ceil(field/2)（奇数队有轮空，现实足总杯同样有轮空）。
+   足总杯：资格赛 20(第5级) → 10；第一轮 50(10+20第4级+20第3级) → 25；
+           第二轮 25 → 13；第三轮 53(13+20英超+20英冠) → 27；
+           第四轮 27 → 14；第五轮 14 → 7；1/4决赛 7 → 4；半决赛 4 → 2；决赛 2 → 1。
+           合计 20+20+20+20+20 = 100 队，恰好全部用完。
+   联赛杯：第一轮 40(第3+4级) → 20；第二轮 40(20+20英冠) → 20；
+           第三轮 40(20+20英超) → 20；第四轮 20 → 10；第五轮 10 → 5；
+           1/4决赛 5 → 3；半决赛 3 → 2；决赛 2 → 1。合计 80 队。
+   轮次名由「倒数第几轮」决定（决赛/半决赛/1/4决赛），其余按序号叫第N轮 ——
+   这样无论奇偶轮空都能正确命名，不需要 field 恰好是 2 的幂。
+
+   entryTier：该级别球队从哪一轮开始参赛（索引指向 rounds，-1 表示不参赛）。
+   英超/英冠踢足总杯第三轮才进场（现实如此），英甲/英乙第一轮，全国联赛资格赛。
+   ============================================================ */
+const CUP_DEFS={
+  fa:{
+    id:'fa', name:'足总杯', short:'足总杯', en:'FA Cup',
+    tiers:[1,2,3,4,5],
+    /* rounds 按「全体赛事」的轮次列出；week = 该轮所在的联赛轮（1-based） */
+    rounds:[
+      {key:'qual', name:'资格赛',       week:2,  field:20, from:[5]},
+      {key:'r1',   name:'第一轮',       week:4,  field:50, from:[3,4]},
+      {key:'r2',   name:'第二轮',       week:8,  field:25, from:[]},
+      {key:'r3',   name:'第三轮',       week:13, field:53, from:[1,2]},
+      {key:'r4',   name:'第四轮',       week:18, field:27, from:[]},
+      {key:'r5',   name:'第五轮',       week:23, field:14, from:[]},
+      {key:'qf',   name:'四分之一决赛', week:28, field:7,  from:[]},
+      {key:'sf',   name:'半决赛',       week:33, field:4,  from:[]},
+      {key:'f',    name:'决赛',         week:37, field:2,  from:[]}
+    ],
+    /* 各级别从哪一轮进场（rounds 索引） */
+    entry:{1:3, 2:3, 3:1, 4:1, 5:0},
+    repWin:6, repFinal:2,
+    /* 早期轮次更容易抽到低级别对手（足总杯的「巨人杀手」土壤） */
+    drawBias:'early'
+  },
+  lc:{
+    id:'lc', name:'联赛杯', short:'联赛杯', en:'League Cup',
+    tiers:[1,2,3,4],
+    rounds:[
+      {key:'r1', name:'第一轮',       week:3,  field:40, from:[3,4]},
+      {key:'r2', name:'第二轮',       week:7,  field:40, from:[2]},
+      {key:'r3', name:'第三轮',       week:12, field:40, from:[1]},
+      {key:'r4', name:'第四轮',       week:17, field:20, from:[]},
+      {key:'r5', name:'第五轮',       week:22, field:10, from:[]},
+      {key:'qf', name:'四分之一决赛', week:26, field:5,  from:[]},
+      {key:'sf', name:'半决赛',       week:31, field:3,  from:[]},
+      {key:'f',  name:'决赛',         week:35, field:2,  from:[]}
+    ],
+    entry:{1:2, 2:1, 3:0, 4:0},
+    repWin:4, repFinal:1,
+    drawBias:'early'
+  },
+  shield:{
+    id:'shield', name:'社区盾', short:'社区盾', en:'Community Shield',
+    tiers:[1],
+    /* 1203.11：社区盾是新赛季揭幕战，在联赛第一场**之前**踢。
+       玩家原话：「社区盾杯有一个问题，这个是在联赛第一场之前发生的，
+       对应调整一下逻辑」。
+       week:0 = 揭幕周（联赛第 1 周之前那一周），不是联赛第 1 周。
+       现实里社区盾就是英超开赛前一周末的独立赛事，不与任何联赛轮同周，
+       所以它**不构成双赛周** —— 那一周只有这一场比赛。
+       引擎用 cupRoundsAtWeek(0) 命中它，isDoubleWeek 从 week>=1 起算，
+       天然把揭幕周排除在双赛周之外（见 cups.js）。 */
+    rounds:[{key:'f', name:'决赛', week:0, field:2, from:[1]}],
+    entry:{1:0},
+    repWin:2, repFinal:0,
+    /* 社区盾是表演赛性质：平局直接点球，不加时（现实规则） */
+    noExtraTime:true,
+    /* 参赛资格另行判定：上季联赛冠军 vs 上季足总杯冠军（见 cupShieldTeams） */
+    invitational:true
+  }
+};
+const CUP_ORDER=['shield','lc','fa'];   /* 展示顺序 */
+/* ---------- 1203.1 周日历模型 ----------
+   真实世界的双赛周：周中杯赛（周三）+ 周末联赛（周六），
+   中间隔 2~3 天恢复，而不是「杯赛终场哨响立刻踢联赛」。
+   一周 7 天：周一~周日；WEEK_DAYS=6 仍是可训练日预算（周一~周六），
+   周日固定休息。杯赛日/联赛日不安排训练。 */
+const WEEK_DAY_LABELS=['周一','周二','周三','周四','周五','周六','周日'];
+const CUP_MATCH_DAY=2;                 /* 周三（0-based） */
+const LEAGUE_MATCH_DAY=5;              /* 周六（0-based） */
+/* 1203.11 揭幕周（社区盾）：联赛第 1 轮之前那一周，week 编号 0。
+   它只有一场比赛（周六的社区盾），没有联赛，所以不是双赛周 ——
+   训练照常最多 5 天，日历上周六是「杯赛日」而不是联赛日。
+   SHIELD_WEEK 用于杯赛周次匹配，SHIELD_MATCH_DAY 是它在日历上的位置。 */
+const SHIELD_WEEK=0;
+const SHIELD_MATCH_DAY=5;              /* 揭幕战排在周六（与联赛日同位） */
+/* 1203.9：双赛周训练上限自动缩到 3 天（周一/周二/周四），
+   恢复日固定排在杯赛之后（周五）。不再用 ×1.6 消耗惩罚 ——
+   取舍由「可练天数」直接体现，体能账不再暗中加倍。
+   常量保留为 1（weekTrainCostMul 恒等 1），旧引用兼容。 */
+const CUP_WEEK_TRAIN_COST_MUL=1;
+const CUP_WEEK_TRAIN_CAP=3;            /* 双赛周训练天数上限 */
+/* 关键战判定阈值：第 30 轮起，涉及争冠区（前 4）/保级区（后 4）/
+   升级区（前 3）/降级区（后 3）的对阵算关键战（见 engine.keyMatchOf） */
+const KEY_MATCH_WEEK=30;
+/* 杯赛出场方式（1203.9：出场由教练按球员定位决定，与联赛同一套规则，
+   不再让玩家手选。三个 id 保留 —— 日志/战绩/旧档仍引用；
+   手动流程里只会用到 play（按定位出战），rotate/rest 仅内部兜底。 */
+const CUP_APPEARANCE={
+  play:  {id:'play',   name:'出场', desc:'按当前定位正常出战'},
+  rotate:{id:'rotate', name:'轮换', desc:'替补登场只踢下半场，省一半体能'},
+  rest:  {id:'rest',   name:'轮休', desc:'本场不登场，完整休息'}
+};
+/* 轮换模式的出场计划：45 分钟替补登场，踢到终场（不因体能/评分提前换下）。
+   fromExact：精确在 45' 登场，不走「45' 后前 3 个关键点随机挑一个」——
+   否则可能挑到 68'，实际只踢 22 分钟，与面板承诺的「踢下半场」不符。 */
+const CUP_ROTATE_PLAN={name:'轮换出场', roleId:'rotate', start:false, from:45, fromExact:true, subAt:0, subByFit:0, subByRating:0};
+/* 加时赛：30 分钟，额外体能消耗按满场的 1/3 计，额外 1~2 个关键点 */
+const CUP_ET_MINUTES=30;
+const CUP_ET_COST_RATIO=1/3;
+/* 点球大战：双方各 5 轮，之后突然死亡 */
+const CUP_PEN_ROUNDS=5;
 
 /* ---------- 比赛通用成长 ----------
    v1132 重新设计：训练与比赛走两条独立的成长线。
@@ -436,17 +621,26 @@ const KEY_NODES_BY_TIER={1:5, 2:5, 3:5, 4:5, 5:5};
    engine 会根据剩余体能把撒点窗口压到「你还在场上的那段时间」，
    否则提前下场会让后半段的点全部作废，选加快节奏反而镜头更少。 */
 const TAC_NODES={normal:5, tempo:7, cautious:3};
-/* 战术对关键处理成功率的倍率：仓促 vs 稳。
-   v1132：tempo 0.90 → 0.93。原来 -10% 成功率正好抵消了 +25% 的事件量，
-   实测加快节奏的进球收益完全蒸发（0.20 vs 0.20），成了「只有代价没有收益」
-   的死选项。0.93 让「多打 2 次门」真正换来更多进球，同时保留「失误变多、
-   评分变低」的代价——有得有失才叫选择。 */
-const TAC_SUCC_RATE={normal:1, tempo:0.93, cautious:1.10};
-/* 战术对下半场体能消耗的倍率。
-   v1132：1.25/0.75 → 1.12/0.86。原倍率下「加快节奏」多消耗 25% 体能，
-   导致提前 5~9 分钟被换下，多余的关键点还没播完人就下场了——
-   事件 +20% 的收益被上场时间缩短完全吃掉，变成纯亏损的死选项。 */
-const TAC_COST_RATE={normal:1, tempo:1.12, cautious:0.86};
+/* 战术对关键处理成功率的倍率 —— 1203.5 语义重做（玩家反馈）。
+   ------------------------------------------------------------
+   旧语义：加快节奏 = 镜头+ 但「我自己」成功率−、体能−−。
+   代价叠了两层（成功率降 + 体能降），收益只有镜头，玩家算下来是亏的。
+   新语义（用户口径）：**用体能换节奏**，成功率是**双方共享**的：
+     · 加快节奏：阵线前压、攻防转换变快 → 双方机会都变多、都更容易打成
+       （互捅）。我方镜头+、双方成功率+，代价只有体能−−。
+     · 保持耐心：回收阵线、拖慢回合 → 双方机会都变少、都更难打成。
+       我方镜头−、双方成功率−，回报是体能++（省下来踢下一场）。
+   于是三个选项各有清晰的一句话：
+     加快节奏 = 拿体能赌进球（双方都涨，比分容易变大）
+     保持现状 = 什么都不换
+     保持耐心 = 拿节奏换体能（双方都降，比分容易变小）
+   成功率同时作用于对手期望进球（见 engine.js 的 oppXG × TAC_SUCC），
+   这样「互捅」是真的互捅，不是只有我方受益。 */
+const TAC_SUCC_RATE={normal:1, tempo:1.10, cautious:0.90};
+/* 战术对下半场体能消耗的倍率 —— 体能是这次交换的唯一筹码。
+   1203.5：1.12/0.86 → 1.22/0.74，把「体能换节奏」的价差拉开，
+   让双赛周的取舍真的有分量（加快节奏踢完这场，下一场就吃力）。 */
+const TAC_COST_RATE={normal:1, tempo:1.22, cautious:0.74};
 
 /* ---------- 背景进球 / 背景射门（队友与对手，不经过你的关键点）----------
    v1201.2：从「一句比分播报」改成「两步式」——
@@ -494,7 +688,11 @@ const BG_EVENTS={
     {narrative:'队友反越位成功，独自杀入禁区',goal:'面对出击的门将一脚挑射，皮球越过他落进门。'},
     {narrative:'左路连续两个假动作晃开防守，队友带到了底线',goal:'倒三角回敲到点球点，跟上的队友推射破门。'},
     {narrative:'后卫一脚长传直接找到前场，队友卡住身位',goal:'转身就是一脚抽射，皮球从门将腋下钻了进去。'},
-    {narrative:'替补登场的前锋第一次触球就在禁区里',goal:'没有任何调整，直接一脚把球捅进球门。'}
+    {narrative:'替补登场的前锋第一次触球就在禁区里',goal:'没有任何调整，直接一脚把球捅进球门。'},
+    {narrative:'对方后场出球失误，队友在弧顶截下皮球',goal:'顺势一脚低射，皮球穿过人缝滚进网窝。'},
+    {narrative:'队友在禁区里背身拿球，突然一个脚后跟磕传',goal:'插上的队友迎球怒射，皮球直挂上角。'},
+    {narrative:'界外球掷进禁区，第一点被顶得又高又远',goal:'队友在弧顶迎着落点凌空抽射，球应声入网。'},
+    {narrative:'对方门将开球失误，皮球直接落到队友脚下',goal:'面对大半个空门，队友稳稳把球推进去。'}
   ],
   /* 我方（side 0）射门未果 */
   teamMiss:[
@@ -507,7 +705,11 @@ const BG_EVENTS={
     {narrative:'快速反击，前场三打二，队友在中路带球',miss:'最后一传重了半拍，皮球滚到门将脚下。'},
     {narrative:'队友在二十五米外尝试远射',miss:'门将没有脱手，把球稳稳收进怀里，随即开球。'},
     {narrative:'队友从底线附近强行内切，闪开一人',miss:'这一脚打在补防球员的小腿上，皮球弹出底线。'},
-    {narrative:'一脚斜长传找到后点，队友头球摆渡回中路',miss:'跟上的队友一脚推射，皮球高出横梁。'}
+    {narrative:'一脚斜长传找到后点，队友头球摆渡回中路',miss:'跟上的队友一脚推射，皮球高出横梁。'},
+    {narrative:'队友晃过出击的门将，面前已是空门',miss:'角度太小，皮球打在边网上，看台一片叹息。'},
+    {narrative:'禁区混战，皮球在人群里蹦了两下',miss:'队友抢先捅射，被门线上的人用腿挡了出来。'},
+    {narrative:'队友在点球点附近迎球怒射',miss:'门将下意识抬手，皮球被托了一下砸中横梁。'},
+    {narrative:'一次流畅的团队配合，最后一传恰到好处',miss:'队友的射门却打在立柱上，弹回了场内。'}
   ],
   /* 对手（side 1）进球 */
   oppGoal:[
@@ -520,7 +722,11 @@ const BG_EVENTS={
     {narrative:'对手连续两脚传递就打到了禁区前沿',goal:'一脚抽射打在立柱内侧，皮球弹进球门。'},
     {narrative:'门前一片混乱，谁也没能第一时间解围',goal:'对手抢先一步伸脚，把球从人堆里捅进了球门。'},
     {narrative:'对手在我方半场抢断，立刻把球分到边路',goal:'边路一路带到禁区角，一脚兜射送进远角。'},
-    {narrative:'对手的中卫压到中场，一脚过顶球吊向身后',goal:'对方前锋反越位成功，挑射越过门将落入球门。'}
+    {narrative:'对手的中卫压到中场，一脚过顶球吊向身后',goal:'对方前锋反越位成功，挑射越过门将落入球门。'},
+    {narrative:'对方前场逼抢奏效，后卫的出球被直接截下',goal:'就地一脚捅射，门将连反应的时间都没有。'},
+    {narrative:'对手在弧顶获得任意球，人墙排得仓促',goal:'皮球从人墙缝隙里钻过去，贴着立柱进网。'},
+    {narrative:'对方边锋一个变向就甩开了防守',goal:'下底传中，中路包抄的人把球垫进了球门。'},
+    {narrative:'对手耐心倒了几十脚，突然一脚斜插身后',goal:'前锋顺势一抹，小角度把球送进远角。'}
   ],
   /* 对手（side 1）射门未果 */
   oppMiss:[
@@ -533,18 +739,26 @@ const BG_EVENTS={
     {narrative:'对手打出一脚穿透力极强的直塞',miss:'接球的人慢了半步，边裁举旗示意越位。'},
     {narrative:'对手在二十五米外尝试远射',miss:'门将没有脱手，把球稳稳抱在怀里，进攻结束。'},
     {narrative:'对手在禁区左侧强行内切，后卫被晃了一下',miss:'这脚射门打在人墙上，皮球弹出了边线。'},
-    {narrative:'对手抢到第二落点，直接一脚抽射',miss:'皮球擦着立柱偏出，进攻球员抱头站在原地。'}
+    {narrative:'对手抢到第二落点，直接一脚抽射',miss:'皮球擦着立柱偏出，进攻球员抱头站在原地。'},
+    {narrative:'对方前锋挤开中卫，迎球就是一记头槌',miss:'门将站在原地没动，皮球正好砸进他怀里。'},
+    {narrative:'对手打出快速反击，禁区前沿形成多打少',miss:'最后一脚传大了，皮球直接滚出底线。'},
+    {narrative:'对方边锋内切后拔脚怒射',miss:'皮球被补防的后卫用身体挡出，角球。'},
+    {narrative:'对手在混战中觅得空隙，近距离捅射',miss:'门将在门线上把球压住，逃过一劫。'}
   ],
   /* 你已被换下时的进球（此时你是旁观者，视角要退到场边） */
   teamGoalOff:[
     {narrative:'你已经在场边，球队继续压上',goal:'队友在前场再下一城，替补席一片欢腾。'},
     {narrative:'你在场边看着球队打出一次反击',goal:'替补登场的人补射破门，你起身鼓掌。'},
-    {narrative:'换人之后球队的攻势反而更猛',goal:'又一次传中，队友头球把比分改写。'}
+    {narrative:'换人之后球队的攻势反而更猛',goal:'又一次传中，队友头球把比分改写。'},
+    {narrative:'你裹着外套站在场边，球队获得角球',goal:'皮球开进禁区，队友抢点把球顶进网窝。'},
+    {narrative:'终场前球队还在向前压',goal:'替补前锋抓住机会锁定胜局，教练挥了挥拳。'}
   ],
   oppGoalOff:[
     {narrative:'你已经离场，只能在场边看着',goal:'对手抓住机会攻入一球，教练在场边皱眉。'},
     {narrative:'换人之后防线明显松了',goal:'对手扳回一城，你在替补席上一言不发。'},
-    {narrative:'对手把攻势推到了禁区前沿',goal:'一脚射门穿过人堆，皮球窜进网窝。'}
+    {narrative:'对手把攻势推到了禁区前沿',goal:'一脚射门穿过人堆，皮球窜进网窝。'},
+    {narrative:'你在场边热身，眼睛却离不开场内',goal:'对手一次反击得手，替补席安静了下来。'},
+    {narrative:'球队少一人应战，防线越收越深',goal:'对手还是找到了缝隙，把球送进了球门。'}
   ]
 };
 /* 背景射门未果的条数（相对背景进球）。真实比赛里一次进攻失败的次数
@@ -564,7 +778,7 @@ const ROLE_PLAN={
      常规先发的 subAt 只作开关：实际换人分钟由 appearancePlan 在 65~80 随机 */
   key:    {name:'核心球员', brief:'每场首发，体能见底才下场',
            start:true,  subByFit:FIT_KEY_SUB_PCT, subByRating:0, from:0,  subAt:0},
-  starter:{name:'常规先发', brief:'每场首发，65~80 分钟按计划换下',
+  starter:{name:'常规先发', brief:'每场首发，踢到下半场后段按计划换下',
            start:true,  subByFit:FIT_LOW_SUB_PCT, subByRating:3, from:0,  subAt:75},
   squad:  {name:'有用一员', brief:'下半场第一个关键节点替补登场',
            start:false, subByFit:0,               subByRating:2, from:45, subAt:0}
@@ -580,14 +794,34 @@ const BAND_ROLE_REQ={title:0.5, upper:0.25, safe:0, releg:-0.30};
 
 /* ---------- 赛季评级满额表：全站唯一来源 ----------
    ui.js seasonGrade（成绩单 D~S 分级）与 engine.js isSGradeSeason（S 级判定）
-   共用此表。impact = 该位置顶级球员一季的合理三维贡献合计。 */
+   共用此表。impact = 该位置顶级球员一季的合理三维贡献合计。
+   1203 攻防平衡 + 三次校准：满额按校准后的真实产出重新定价 ——
+   顶级前锋 ≈54（25 球+射正+策应）、顶级中卫 ≈71（35 抢断+11 零封+争顶），
+   防守与进攻的满额各自对齐自己的顶级赛季，S 级对两条路都可达。 */
 const GRADE_TARGET={
-  前锋: {impact:26, tip:'球+助+射正',        detail:{goals:15, assists:6}},
-  边锋: {impact:24, tip:'球+助+关键传球',    detail:{goals:10, assists:10}},
-  中场: {impact:22, tip:'助+关键传球+对抗',  detail:{goals:6,  assists:10}},
-  边后卫:{impact:18, tip:'关键防守+传中助攻', detail:{goals:3,  assists:6}},
-  后卫: {impact:16, tip:'关键防守+定位球',   detail:{goals:4,  assists:2}}
+  前锋: {impact:50, tip:'球+助+射正',        detail:{goals:15, assists:6}},
+  边锋: {impact:42, tip:'球+助+关键传球',    detail:{goals:10, assists:10}},
+  中场: {impact:52, tip:'助+关键传球+对抗',  detail:{goals:6,  assists:10}},
+  边后卫:{impact:66, tip:'零封+关键防守+传中', detail:{goals:2,  assists:5}},
+  后卫: {impact:70, tip:'零封+关键防守+定位球', detail:{goals:4,  assists:1}}
 };
+/* 1203.16：中场满额按角色细分。旧版三角色共用 52 ——
+   DM 靠零封贡献（+1.6/场）轻松顶满，box2box 三条产出路都漏，
+   同一个满额对 DM 是地板、对 box2box 是天花板。
+   实测 4.5★ 英超 12 seed：AM 41 / box2box 60 / DM 57，
+   满额对齐各自顶级赛季（5★）的合理产出：
+     AM 52（组织核心，助攻+关键传球为主）
+     box2box 62（两头跑+零封，攻防都算产出，5★ 实测 66.7）
+     DM 58（扫荡+零封，防守贡献堆得高，5★ 实测 63.4）
+   老存档 summary 没有 role 字段 → 回退位置满额，口径不变。 */
+const GRADE_TARGET_ROLE={
+  AM:{impact:52}, box2box:{impact:62}, DM:{impact:58}
+};
+/* 评级查表：角色优先，位置兜底（全站唯一入口，ui/engine 共用） */
+function gradeTargetOf(s){
+  const byRole=s&&s.role&&GRADE_TARGET_ROLE[s.role];
+  return byRole||GRADE_TARGET[(s&&s.position)||'中场']||GRADE_TARGET['中场'];
+}
 
 /* ============================================================
    三、比赛关键事件（五位置版）
@@ -597,7 +831,7 @@ const GRADE_TARGET={
    · tech 技术：射门/头球/传球/盘带/抢断 —— 稳定产出
    · body 身体：冲刺/对抗/争顶 —— 硬碰硬
    · mind 精神：关键处理/盯人 —— 高光或高罚
-   定位球事件由 SETPIECE_TASK 动态注入（主罚手/抢点者各有专属池）。
+   定位球事件由 SETPIECE_TASK 动态注入（主罚手/得分手各有专属池）。
    ============================================================ */
 const MATCH_EVENTS={
   前锋:{
@@ -605,17 +839,20 @@ const MATCH_EVENTS={
       pass:[
         {line:'tech', txt:'你回撤到中场线上，背对球门伸手向队友要球', need:{passing:.4,technique:.6}},
         {line:'tech', txt:'你把球护在脚下，用后背顶住对手，等队友压上来', need:{technique:.45,strength:.3,composure:.25}},
-        {line:'mind', txt:'你主动向持球队友靠近，想做一个二过一', need:{offball:.4,technique:.3,decisions:.3}}
+        {line:'mind', txt:'你主动向持球队友靠近，想做一个二过一', need:{offball:.4,technique:.3,decisions:.3}},
+        {line:'tech', txt:'你在中圈附近背身接球，一脚回做给插上的队友', need:{passing:.45,technique:.35,composure:.2}}
       ],
       dribble:[
         {line:'tech', txt:'你背身拿球，用身体扛住贴防的后卫', need:{strength:.5,technique:.3,composure:.2}},
-        {line:'tech', txt:'你从中路带球向禁区压过去，防线上的人开始往中间收', need:{technique:.5,pace:.3,decisions:.2}}
+        {line:'tech', txt:'你从中路带球向禁区压过去，防线上的人开始往中间收', need:{technique:.5,pace:.3,decisions:.2}},
+        {line:'body', txt:'你在肋部接球转身，面前只剩一名中卫', need:{pace:.45,technique:.35,strength:.2}}
       ],
       offball:[
         {line:'body', txt:'你看准后卫身后的空当，突然提速朝前点插上去', need:{pace:.5,offball:.3,jumping:.2}},
         {line:'mind', txt:'你在越位线上反复试探，等队友出球', need:{offball:.5,decisions:.3,flair:.2}},
         {line:'body', txt:'你和对方中卫在禁区里争抢位置', need:{strength:.4,jumping:.35,offball:.25}},
-        {line:'mind', txt:'你先往前压了两步，再折身向后点迂回，想把盯防的人甩掉', need:{offball:.5,pace:.3,flair:.2}}
+        {line:'mind', txt:'你先往前压了两步，再折身向后点迂回，想把盯防的人甩掉', need:{offball:.5,pace:.3,flair:.2}},
+        {line:'mind', txt:'角球开出前，你在小禁区边缘和盯防的人互相拉扯', need:{offball:.45,strength:.3,decisions:.25}}
       ]
     },
     big:{
@@ -624,15 +861,19 @@ const MATCH_EVENTS={
         {line:'mind', kind:'open', txt:'队友一脚直塞打身后，你压着越位线反身插了上去', need:{finishing:.55,offball:.25,decisions:.2}},
         {line:'tech', kind:'header', txt:'传中球划到门前，你抢在后卫之前腾空而起', need:{heading:.55,jumping:.25,offball:.2}},
         {line:'tech', kind:'open', txt:'你在禁区右侧一个很小的角度里挤出了起脚空间', need:{finishing:.55,technique:.25,decisions:.2}},
-        {line:'body', kind:'header', txt:'队友从边路传中，你挤到后卫身前', need:{jumping:.4,heading:.3,offball:.3}}
+        {line:'body', kind:'header', txt:'队友从边路传中，你挤到后卫身前', need:{jumping:.4,heading:.3,offball:.3}},
+        {line:'mind', kind:'open', txt:'门前一片混战，皮球蹦到你脚下，你顺势就是一脚', need:{finishing:.4,composure:.35,decisions:.25}},
+        {line:'body', kind:'open', txt:'对方后卫回传力量小了，你抢在门将之前扑向皮球', need:{pace:.45,offball:.3,finishing:.25}}
       ],
       keypass:[
         {line:'tech', txt:'你在禁区前沿拿球，队友从身后插上', need:{passing:.4,technique:.6}},
-        {line:'mind', txt:'你背身接球，感觉到身后有人在跑', need:{passing:.35,technique:.35,decisions:.3}}
+        {line:'mind', txt:'你背身接球，感觉到身后有人在跑', need:{passing:.35,technique:.35,decisions:.3}},
+        {line:'tech', txt:'两名中卫都被你吸引过来，弱侧的队友正在前插', need:{passing:.5,technique:.3,flair:.2}}
       ],
       duel:[
         {line:'body', txt:'长传吊入禁区，你和中卫同时冲向落点', need:{heading:.4,jumping:.35,strength:.25}},
-        {line:'body', txt:'你背身扛住对方的后卫，两个人从前场一路缠到禁区弧顶', need:{strength:.5,jumping:.25,offball:.25}}
+        {line:'body', txt:'你背身扛住对方的后卫，两个人从前场一路缠到禁区弧顶', need:{strength:.5,jumping:.25,offball:.25}},
+        {line:'body', txt:'门将出击摘球，你不躲不闪，迎着他也跳了起来', need:{jumping:.45,strength:.3,composure:.25}}
       ]
     }
   },
@@ -641,35 +882,43 @@ const MATCH_EVENTS={
       pass:[
         {line:'tech', txt:'你在边线拿球，抬头观察队友的跑位', need:{passing:.4,technique:.3,teamwork:.3}},
         {line:'tech', txt:'你和边后卫做撞墙配合，寻求配合推进', need:{passing:.3,technique:.3,teamwork:.4}},
-        {line:'mind', txt:'对方边后卫贴上来，你观察他的站位找空当', need:{decisions:.5,dribbling:.3,technique:.2}}
+        {line:'mind', txt:'对方边后卫贴上来，你观察他的站位找空当', need:{decisions:.5,dribbling:.3,technique:.2}},
+        {line:'tech', txt:'你在肋部和队友连续一脚出球，把对方的防守牵来牵去', need:{passing:.4,technique:.35,teamwork:.25}}
       ],
       dribble:[
         {line:'tech', txt:'你在边路停下来，一对一面对着贴上来的防守球员', need:{dribbling:.5,pace:.3,technique:.2}},
         {line:'tech', txt:'你把球往内侧一拨，想用一个变向过掉面前的防守球员', need:{dribbling:.45,technique:.3,pace:.25}},
-        {line:'body', txt:'你沿边线全速冲刺，追防的人紧跟不放', need:{pace:.6,stamina:.25,strength:.15}}
+        {line:'body', txt:'你沿边线全速冲刺，追防的人紧跟不放', need:{pace:.6,stamina:.25,strength:.15}},
+        {line:'tech', txt:'你连续两个假动作，对方的重心已经被你晃开', need:{dribbling:.5,technique:.3,flair:.2}}
       ],
       offball:[
         {line:'mind', txt:'你内收肋部，把边路空间留给套上的队友', need:{decisions:.4,teamwork:.3,workrate:.3}},
-        {line:'body', txt:'队友拿球，你沿边路前插准备接应', need:{pace:.45,stamina:.25,workrate:.3}}
+        {line:'body', txt:'队友拿球，你沿边路前插准备接应', need:{pace:.45,stamina:.25,workrate:.3}},
+        {line:'mind', txt:'弱侧的球正在转移，你悄悄绕到对方边后卫身后', need:{decisions:.45,pace:.3,workrate:.25}}
       ],
       defend:[
         {line:'tech', txt:'对方的边后卫一路套上来了，你转身往自己的位置跑', need:{workrate:.45,stamina:.25,composure:.3}},
-        {line:'mind', txt:'对手从边路打出反击，你从前面一路回追补到位置', need:{workrate:.4,composure:.35,pace:.25}}
+        {line:'mind', txt:'对手从边路打出反击，你从前面一路回追补到位置', need:{workrate:.4,composure:.35,pace:.25}},
+        {line:'body', txt:'对方边锋想从你这一侧起速，你横移一步卡住内线', need:{pace:.4,workrate:.35,strength:.25}}
       ]
     },
     big:{
       shot:[
         {line:'tech', kind:'open', txt:'你从边路内切晃开一名防守球员，在禁区前沿把球摆正', need:{finishing:.5,technique:.25,decisions:.25}},
         {line:'mind', kind:'open', txt:'你趟球加速过掉最后一名后卫，面对门将', need:{dribbling:.45,pace:.3,decisions:.25}},
-        {line:'tech', kind:'open', txt:'反击中你在远端拿到球，直接起脚', need:{finishing:.55,technique:.25,decisions:.2}}
+        {line:'tech', kind:'open', txt:'反击中你在远端拿到球，直接起脚', need:{finishing:.55,technique:.25,decisions:.2}},
+        {line:'tech', kind:'open', txt:'你内切后突然起脚兜射，皮球划向球门远角', need:{finishing:.5,technique:.3,composure:.2}},
+        {line:'mind', kind:'open', txt:'对方边后卫身后一片开阔，你接直塞长驱直入', need:{pace:.45,dribbling:.3,finishing:.25}}
       ],
       keypass:[
         {line:'tech', txt:'你下底起球，传中找禁区里的队友', need:{passing:.4,technique:.3,teamwork:.3}},
         {line:'tech', txt:'你在肋部持球，看到一条通向禁区里的直线', need:{passing:.4,technique:.3,decisions:.3}},
-        {line:'mind', txt:'你内切吸引防守，把球分给空当里的队友', need:{dribbling:.3,teamwork:.35,decisions:.35}}
+        {line:'mind', txt:'你内切吸引防守，把球分给空当里的队友', need:{dribbling:.3,teamwork:.35,decisions:.35}},
+        {line:'tech', txt:'你带到禁区角上，倒三角回敲给弧顶的队友', need:{passing:.45,technique:.3,decisions:.25}}
       ],
       duel:[
-        {line:'body', txt:'对方后卫贴身防守，你用爆发力强吃', need:{pace:.5,dribbling:.3,strength:.2}}
+        {line:'body', txt:'对方后卫贴身防守，你用爆发力强吃', need:{pace:.5,dribbling:.3,strength:.2}},
+        {line:'body', txt:'边线附近你被前后夹击，想从人缝里把球带出去', need:{dribbling:.45,strength:.3,composure:.25}}
       ]
     }
   },
@@ -679,39 +928,52 @@ const MATCH_EVENTS={
         {line:'tech', txt:'你在中圈附近接球，抬头寻找出球点', need:{passing:.4,technique:.3,decisions:.3}},
         {line:'tech', txt:'你回撤到两名中卫身前，把出球的责任接过来', need:{passing:.4,technique:.3,teamwork:.3}},
         {line:'body', txt:'对手从背后压上来抢球，你用肩膀把他扛开半步', need:{strength:.45,technique:.35,decisions:.2}},
-        {line:'tech', txt:'你把球横向转移，试图调动对方防线', need:{passing:.4,technique:.3,teamwork:.3}}
+        {line:'tech', txt:'你把球横向转移，试图调动对方防线', need:{passing:.4,technique:.3,teamwork:.3}},
+        {line:'mind', txt:'对方逼抢围了上来，你提前把球分去弱侧', need:{decisions:.45,passing:.35,vision:.2}}
       ],
       dribble:[
         {line:'tech', txt:'你在中场持球，面前是两名防守球员', need:{dribbling:.4,technique:.3,decisions:.3}},
-        {line:'body', txt:'你带球向前，对手从侧后方追上来', need:{strength:.35,dribbling:.35,pace:.3}}
+        {line:'body', txt:'你带球向前，对手从侧后方追上来', need:{strength:.35,dribbling:.35,pace:.3}},
+        {line:'tech', txt:'你接球顺势转身，把上抢的人甩在身后', need:{technique:.45,dribbling:.3,decisions:.25}}
       ],
       offball:[
         {line:'mind', txt:'你横向移动，寻找队友传球的角度', need:{workrate:.4,teamwork:.3,decisions:.3}},
         {line:'body', txt:'队友在边路持球，你朝禁区方向前插', need:{pace:.35,workrate:.35,decisions:.3}},
-        {line:'body', txt:'球权刚丢，你从中场转身全速往回追', need:{workrate:.4,stamina:.3,decisions:.3}}
+        {line:'body', txt:'球权刚丢，你从中场转身全速往回追', need:{workrate:.4,stamina:.3,decisions:.3}},
+        {line:'mind', txt:'你压到禁区弧顶等第二落点，眼睛盯着混战里的球', need:{decisions:.4,workrate:.3,vision:.3}}
       ],
       defend:[
         {line:'tech', txt:'对方中场带着球往前压，你迎上去把距离收短', need:{tackling:.45,decisions:.3,strength:.25}},
         {line:'mind', txt:'对手断球就打反击，你咬牙从后面追了上去', need:{decisions:.4,workrate:.35,tackling:.25}},
-        {line:'body', txt:'第一点被顶出来，你和对手同时冲向中场那个第二落点', need:{strength:.4,workrate:.3,tackling:.3}}
+        {line:'body', txt:'第一点被顶出来，你和对手同时冲向中场那个第二落点', need:{strength:.4,workrate:.3,tackling:.3}},
+        {line:'tech', txt:'对方想从你身侧送出直塞，你伸脚把线路封住', need:{tackling:.4,decisions:.35,vision:.25}}
       ]
     },
     big:{
       shot:[
         {line:'tech', kind:'open', txt:'禁区外弹到脚下的球，你调整步点准备起脚', need:{technique:.45,vision:.3,decisions:.25}},
-        {line:'tech', kind:'open', txt:'你后插上进入禁区，队友的球正好送到', need:{technique:.45,decisions:.3,workrate:.25}}
+        {line:'tech', kind:'open', txt:'你后插上进入禁区，队友的球正好送到', need:{technique:.45,decisions:.3,workrate:.25}},
+        {line:'tech', kind:'open', txt:'你在弧顶迎球怒射，这脚球带着明显的下坠', need:{technique:.5,vision:.25,decisions:.25}},
+        /* 1203.16：mind 线后插上 —— 三线等概率机制下 shot 只有 tech 线
+           3 条，被 keypass 5 条稀释到每场 0.5 次。补一条 mind 线让
+           后插上射门在两条线里都能出现（现实前腰的招牌得分方式）。 */
+        {line:'mind', kind:'open', txt:'你看准防线身后的空当，从后排突然前插，接球时已经直面球门', need:{decisions:.4,workrate:.35,technique:.25}}
       ],
       keypass:[
         {line:'tech', txt:'你在中场把球控住，前方的队友已经开始向前跑', need:{passing:.4,technique:.3,decisions:.3}},
         {line:'mind', txt:'你转身摆脱，抬头看到一条直线上的空当', need:{passing:.35,technique:.35,decisions:.3}},
-        {line:'tech', txt:'你在肋部持球，对方的防线正在收缩', need:{passing:.35,technique:.35,teamwork:.3}}
+        {line:'tech', txt:'你在肋部持球，对方的防线正在收缩', need:{passing:.35,technique:.35,teamwork:.3}},
+        {line:'mind', txt:'对方防线站得很平，你瞄着中卫之间的缝隙', need:{vision:.45,passing:.35,decisions:.2}},
+        {line:'tech', txt:'你不停球直接挑传身后，前锋正在启动', need:{passing:.45,vision:.3,technique:.25}}
       ],
       tackle:[
         {line:'tech', txt:'对方中场带球突破，你压低重心准备下脚', need:{tackling:.5,decisions:.3,strength:.2}},
-        {line:'mind', txt:'对方直塞打身后，你与前锋拼速度', need:{decisions:.4,tackling:.3,strength:.3}}
+        {line:'mind', txt:'对方直塞打身后，你与前锋拼速度', need:{decisions:.4,tackling:.3,strength:.3}},
+        {line:'tech', txt:'对方核心在弧顶拿球转身，你抢在他出球前贴了上去', need:{tackling:.45,decisions:.35,workrate:.2}}
       ],
       duel:[
-        {line:'body', txt:'一个高球落下来，你和对方中场从两边同时冲向同一个落点', need:{strength:.5,stamina:.3,decisions:.2}}
+        {line:'body', txt:'一个高球落下来，你和对方中场从两边同时冲向同一个落点', need:{strength:.5,stamina:.3,decisions:.2}},
+        {line:'body', txt:'中场绞杀，你和对方后腰肩膀抵着肩膀抢同一个球', need:{strength:.5,workrate:.3,tackling:.2}}
       ]
     }
   },
@@ -720,33 +982,40 @@ const MATCH_EVENTS={
       pass:[
         {line:'tech', txt:'你在边线拿球，观察前场接应点', need:{passing:.4,technique:.3,decisions:.3}},
         {line:'tech', txt:'你把球横传给中卫搭档，稳住节奏', need:{passing:.4,technique:.3,decisions:.3}},
-        {line:'tech', txt:'你在边路拿到球，身前有一大片空当可以推进', need:{pace:.5,stamina:.25,decisions:.25}}
+        {line:'tech', txt:'你在边路拿到球，身前有一大片空当可以推进', need:{pace:.5,stamina:.25,decisions:.25}},
+        {line:'mind', txt:'对方逼抢上来了，你和门将做了个回传再前插', need:{decisions:.4,passing:.35,composure:.25}}
       ],
       offball:[
         {line:'body', txt:'边锋内收，你套边前插拉宽阵型', need:{workrate:.4,pace:.35,decisions:.25}},
-        {line:'mind', txt:'你回撤接应门将出球，给后场多一个出球点', need:{decisions:.4,technique:.3,composure:.3}}
+        {line:'mind', txt:'你回撤接应门将出球，给后场多一个出球点', need:{decisions:.4,technique:.3,composure:.3}},
+        {line:'body', txt:'球队整体压上，你沿着边线一路跟进到前场', need:{stamina:.4,workrate:.35,pace:.25}}
       ],
       defend:[
         {line:'tech', txt:'对方边锋带着球正面朝你的防区冲过来', need:{tackling:.4,composure:.3,marking:.3}},
         {line:'body', txt:'对手一脚直塞打到身后，你只能转身狂奔回追', need:{pace:.5,positioning:.3,composure:.2}},
-        {line:'mind', txt:'对方的边锋放慢脚步准备内切，你抢先横移半步封住线路', need:{composure:.45,positioning:.3,marking:.25}}
+        {line:'mind', txt:'对方的边锋放慢脚步准备内切，你抢先横移半步封住线路', need:{composure:.45,positioning:.3,marking:.25}},
+        {line:'body', txt:'对方想打你身后，你提前退了两步护住纵深', need:{positioning:.45,pace:.3,decisions:.25}}
       ]
     },
     big:{
       cross:[
         {line:'tech', txt:'你沿边线一路套到对方底线，中路已经有人包抄', need:{passing:.4,technique:.3,decisions:.3}},
-        {line:'tech', txt:'你在前场右侧四十五度角站定，队友在禁区里招手', need:{passing:.45,technique:.3,decisions:.25}}
+        {line:'tech', txt:'你在前场右侧四十五度角站定，队友在禁区里招手', need:{passing:.45,technique:.3,decisions:.25}},
+        {line:'tech', txt:'你高速带球下底，赶在封堵之前把球扫向门前', need:{passing:.4,pace:.3,technique:.3}}
       ],
       keypass:[
         {line:'tech', txt:'球权转换，你在中场拿球观察前场', need:{passing:.4,technique:.3,decisions:.3}},
-        {line:'tech', txt:'你从边路内收到肋部，抬头看到对方防线顶得太高', need:{passing:.4,technique:.3,decisions:.3}}
+        {line:'tech', txt:'你从边路内收到肋部，抬头看到对方防线顶得太高', need:{passing:.4,technique:.3,decisions:.3}},
+        {line:'mind', txt:'你套上后没有起球，倒三角回给禁区弧顶', need:{passing:.4,decisions:.35,technique:.25}}
       ],
       tackle:[
         {line:'body', txt:'对方边锋加速突破，你从侧面下脚', need:{tackling:.5,composure:.3,pace:.2}},
-        {line:'body', txt:'对手传中飞向门前，你奋力回追门线', need:{composure:.35,jumping:.3,decisions:.35}}
+        {line:'body', txt:'对手传中飞向门前，你奋力回追门线', need:{composure:.35,jumping:.3,decisions:.35}},
+        {line:'tech', txt:'对方边锋连续晃动想内切，你且退且看准下脚时机', need:{tackling:.45,composure:.35,decisions:.2}}
       ],
       duel:[
-        {line:'body', txt:'对方的边锋贴着你站定，摆明了要一对一强吃这边', need:{composure:.35,marking:.35,pace:.3}}
+        {line:'body', txt:'对方的边锋贴着你站定，摆明了要一对一强吃这边', need:{composure:.35,marking:.35,pace:.3}},
+        {line:'body', txt:'后点高球飞来，你和对方边锋同时起跳争这一点', need:{jumping:.4,strength:.3,marking:.3}}
       ]
     }
   },
@@ -755,67 +1024,67 @@ const MATCH_EVENTS={
       pass:[
         {line:'tech', txt:'你在后场拿球，对方前锋压了上来', need:{passing:.55,composure:.45}},
         {line:'tech', txt:'你把球往前一推，起脚把球吊向前场那个没人盯的队友', need:{passing:.6,decisions:.4}},
-        {line:'mind', txt:'你抬头扫了一眼前场的站位，手里把球来回倒了两下', need:{decisions:.45,passing:.25,composure:.3}}
+        {line:'mind', txt:'你抬头扫了一眼前场的站位，手里把球来回倒了两下', need:{decisions:.45,passing:.25,composure:.3}},
+        {line:'tech', txt:'对方逼抢围上来，你一脚出球把球分去边路', need:{passing:.5,composure:.3,decisions:.2}}
       ],
       offball:[
         {line:'mind', txt:'你盯着对方前锋的位置，指挥队友前压', need:{marking:.5,composure:.35,decisions:.15}},
-        {line:'mind', txt:'对方准备反越位，你在观察他们的站位', need:{positioning:.4,composure:.35,marking:.25}}
+        {line:'mind', txt:'对方准备反越位，你在观察他们的站位', need:{positioning:.4,composure:.35,marking:.25}},
+        {line:'mind', txt:'角球防守，你在门线前站定，盯着自己该盯的人', need:{marking:.45,positioning:.35,composure:.2}}
       ],
       defend:[
         {line:'body', txt:'对方前锋背身拿球，你贴上去缠住他', need:{marking:.35,composure:.35,strength:.3}},
         {line:'body', txt:'对手一脚直塞从你身边穿过去，你立刻转身往回追', need:{pace:.4,positioning:.3,composure:.3}},
         {line:'tech', txt:'对方中场带着球压过来，正好撞进你的防区', need:{tackling:.4,composure:.3,strength:.3}},
-        {line:'body', txt:'对手把球吊到门前，你和对方的前锋挤在同一块地方', need:{marking:.3,jumping:.35,strength:.35}}
+        {line:'body', txt:'对手把球吊到门前，你和对方的前锋挤在同一块地方', need:{marking:.3,jumping:.35,strength:.35}},
+        {line:'mind', txt:'对方想打身后，你挥手让整条防线一起后撤', need:{positioning:.45,decisions:.3,composure:.25}}
       ]
     },
     big:{
       header:[
         {line:'body', kind:'header', txt:'角球开向小禁区，你从后点启动冲向前点', need:{heading:.45,strength:.25,jumping:.3}},
-        {line:'body', kind:'header', txt:'任意球吊进禁区，你在人堆里一点点往落点挤', need:{heading:.4,strength:.3,jumping:.3}}
+        {line:'body', kind:'header', txt:'任意球吊进禁区，你在人堆里一点点往落点挤', need:{heading:.4,strength:.3,jumping:.3}},
+        {line:'body', kind:'header', txt:'战术角球开出，你从点球点附近迎球冲顶', need:{heading:.4,jumping:.35,offball:.25}}
       ],
       tackle:[
         {line:'body', txt:'对方前锋单刀杀入禁区，你从侧面追赶', need:{tackling:.5,composure:.3,pace:.2}},
         {line:'mind', txt:'一个高球飞向禁区，你一边后退一边判断它会落在哪', need:{heading:.35,positioning:.35,strength:.3}},
-        {line:'body', txt:'对手在你面前调整步点，你伸腿准备封堵', need:{tackling:.45,composure:.35,aggression:.2}}
+        {line:'body', txt:'对手在你面前调整步点，你伸腿准备封堵', need:{tackling:.45,composure:.35,aggression:.2}},
+        {line:'tech', txt:'对方前锋晃开门将，你在门线上飞身堵抢眼', need:{tackling:.4,composure:.4,positioning:.2}}
       ],
       keypass:[
         {line:'tech', txt:'球权刚换手，你在后场拿到球，先抬头看了看前场', need:{passing:.5,decisions:.5}},
-        {line:'tech', txt:'你在后场持球，前面的队友已经开始往前跑了', need:{passing:.4,decisions:.3,marking:.3}}
+        {line:'tech', txt:'你在后场持球，前面的队友已经开始往前跑了', need:{passing:.4,decisions:.3,marking:.3}},
+        {line:'mind', txt:'对方防线压得很高，你瞄着他们身后的开阔地', need:{passing:.45,decisions:.35,composure:.2}}
       ],
       duel:[
         {line:'body', txt:'对方高中锋背身要球，你贴在他身后', need:{marking:.4,composure:.35,strength:.25}},
-        {line:'body', txt:'长传过来，你和对方前锋同时冲向落点', need:{jumping:.4,heading:.3,strength:.3}}
+        {line:'body', txt:'长传过来，你和对方前锋同时冲向落点', need:{jumping:.4,heading:.3,strength:.3}},
+        {line:'body', txt:'对方中锋用身体倚住你，想把球做给插上的队友', need:{strength:.45,marking:.35,composure:.2}}
       ]
     }
   }
 };
 
 /* ---------- 定位球事件池（按 SETPIECE_TASK 注入） ----------
-   taker 主罚手：每个定位球在「直接打门」与「传给队友」之间随机选择，
-     打门吃 射门+镇定+决断，传球吃 传球+技术+决断
-   target 抢点者：有人主罚时获得抢点事件 */
-/* ---------- 定位球事件库（独立于运动战，按位置细分） ----------
-   taker 主罚手：打门/传球两分支随机（点球必打门）
-     · 前锋/边锋：以直接攻门为主（远射/配合任意球），点球概率高
-     · 中场：传球组织与攻门均衡（战术任意球）
-     · 后卫/边后卫：参与少，多为角球/远距离任意球传球
-   target 抢点者：
-     · 前锋：抢门前落点（前点甩头/后点包抄）
-     · 中场：抢点也在禁区弧顶捡二点球
-     · 后卫/边后卫：中卫式高点争顶（力量+头球+弹跳） */
+   1203.9 职责二分：
+   taker 主罚手：不起脚打门，全部是「把球送进禁区」的传球事件，
+     吃 传球+技术+决断 —— 定位球从此是纯助攻来源
+   target 得分手：有人主罚时冲禁区抢点，吃 弹跳+头球+力量 ——
+     定位球从此是纯进球来源 */
 const SETPIECE_EVENTS={
   taker:{
     big:{
       setpiece:[
-        /* 点球：全位置通用 */
-        {line:'tech', kind:'penalty', shoot:true, txt:'哨声响了，你把球抱在怀里，一步步走向十二码点', need:{finishing:.5,technique:.3,decisions:.2}},
-        /* 直接攻门 */
-        {line:'tech', kind:'fk', shoot:true, txt:'禁区前沿拿到任意球，你把球摆好，退后两步看着人墙', need:{finishing:.35,technique:.4,decisions:.25}},
-        {line:'tech', kind:'fk', shoot:true, txt:'对方的人墙已经站定，你退开三步，眼睛盯着球门上角', need:{technique:.5,finishing:.3,decisions:.2}},
-        /* 传球组织 */
+        /* 全部为传球分支：落点、时机、脚法，看传球+技术+决断 */
         {line:'tech', kind:'fkpass', pass:true, txt:'任意球的角度适合传中，你抬手示意队友往前点跑', need:{passing:.4,technique:.35,decisions:.25}},
         {line:'tech', kind:'corner', pass:true, txt:'这个角球由你来开，你抱起球走到角旗边，扫了一眼禁区', need:{passing:.4,technique:.35,decisions:.25}},
-        {line:'tech', kind:'corner', pass:true, txt:'战术角球：你短传给队友，重新组织进攻', need:{passing:.35,technique:.3,decisions:.35}}
+        {line:'tech', kind:'corner', pass:true, txt:'战术角球：你短传给队友，重新组织进攻', need:{passing:.35,technique:.3,decisions:.35}},
+        {line:'tech', kind:'corner', pass:true, txt:'补时阶段的角球，连门将都压进了对方禁区', need:{passing:.4,technique:.3,composure:.3}},
+        {line:'tech', kind:'fkpass', pass:true, txt:'你把任意球搓向小禁区，球速不快，但落点谁都没想到', need:{passing:.45,technique:.35,decisions:.2}},
+        {line:'tech', kind:'corner', pass:true, txt:'角旗边的风有点大，你压住球摆好，等队友跑出空当', need:{passing:.4,technique:.3,decisions:.3}},
+        {line:'tech', kind:'fkpass', pass:true, txt:'距离球门有点远，你招呼中卫压上来，把球吊向他的头顶', need:{passing:.4,technique:.3,decisions:.3}},
+        {line:'tech', kind:'corner', pass:true, txt:'你朝禁区里打了个手势，角球贴着前点旋了进去', need:{passing:.45,technique:.35,decisions:.2}}
       ]
     }
   },
@@ -825,23 +1094,23 @@ const SETPIECE_EVENTS={
         {line:'body', kind:'header', txt:'角球从角旗划出来，你从禁区外加速冲向前点', need:{heading:.4,strength:.3,jumping:.3}},
         {line:'body', kind:'header', txt:'任意球吊向小禁区，你在人堆里挪着脚步找落点', need:{heading:.4,strength:.3,jumping:.3}},
         {line:'body', kind:'header', txt:'传球飞向后点，你看了一眼就朝那个方向冲过去', need:{heading:.35,offball:.3,decisions:.35}},
-        {line:'body', kind:'header', txt:'禁区里一片混战，球在脚下乱弹，你在小禁区边缘先碰到它', need:{strength:.35,offball:.3,heading:.35}}
+        {line:'body', kind:'header', txt:'禁区里一片混战，球在脚下乱弹，你在小禁区边缘先碰到它', need:{strength:.35,offball:.3,heading:.35}},
+        {line:'body', kind:'header', txt:'角球开向点球点，你甩开盯防的人迎球起跳', need:{jumping:.4,heading:.35,strength:.25}}
       ]
     }
   }
 };
-/* 主罚分支判定：shoot 类事件先过这里决定打门还是传球 */
-function setpieceShootOrPass(){
-  return rnd()<0.5 ? 'shoot' : 'pass';
-}
 
-/* 防守综合能力（用于计算对手期望进球），按位置取可用属性 */
+/* 防守综合能力（用于计算对手期望进球），按位置取可用属性。
+   1203：防守位置（CB/WB）与防守角色（DM）的权重整体上调 ——
+   这些位置就是干这个的，个人防守质量对球队失球的影响理应最大；
+   进攻位置只保留象征性的回防贡献。 */
 const POS_DEF_NEED={
-  前锋:{strength:.4,pace:.35,offball:.25},
-  边锋:{pace:.35,stamina:.35,decisions:.3},
-  中场:{tackling:.4,decisions:.3,stamina:.3},
-  边后卫:{tackling:.35,pace:.3,marking:.35},
-  后卫:{tackling:.35,marking:.35,strength:.3}
+  前锋:{strength:.3,pace:.25,offball:.15},
+  边锋:{pace:.3,stamina:.3,decisions:.25},
+  中场:{tackling:.5,decisions:.35,stamina:.3},
+  边后卫:{tackling:.5,pace:.4,marking:.5},
+  后卫:{tackling:.55,marking:.55,strength:.45,positioning:.4}
 };
 
 /* ---------- 评分系统：按位置差异化的加减分 ----------
@@ -853,71 +1122,126 @@ const POS_DEF_NEED={
    实测 27 球赛季场均只有 6.69，帽子戏法也只有 8.7 —— 与真实转播评分
    （27 球前锋 ≈ 7.3~7.6，帽子戏法 ≈ 9.5+）完全脱钩。
 
-   改法遵循「少量高杠杆事件决定评分」的真实逻辑：
-   · 进球上调 44%（.50→.72）：一场一球约 +1.0~1.2 分的转播观感
-   · 助攻上调 39%（.36→.50）、关键传球 .12→.18：组织者也有话语权
-   · 浪费绝佳机会加重（-.24→-.30）：真实评分里 miss big 是真扣分的
-   · 失误加重（-.08~-.10 → -.11~-.14）：丢球权要疼
-   · 低杠杆跑位/接应下调（.07→.045）：它们不该稀释进球的分量
-   · 去掉终场统一 -0.18 压分（那是当年为了压住噪声的补丁，
-     现在噪声已经收窄，再压只会把上限压死） */
+   1203 攻防平衡：v1133 把进攻杠杆抬起来之后，防守端没跟上 ——
+   关键防守只有 +0.30~0.34，防守球员整季评分被进攻球员压一头。
+   这一版把防守的「决定性时刻」也抬到同一量级：
+   · 关键防守 block：中场 .30→.40 / 边后卫 .32→.42 / 后卫 .34→.44
+   · 零封加成（engine）：防守位置出场 ≥60' 且球队零封 +0.30
+   · 防守支柱加成（engine）：关键防守+封堵 ≥6 次 +0.25
+   · 进球 .72→.68 / 助攻 .50→.46 微降：进球仍是最高杠杆，但不再一家独大
+   · 失误丢球维持重罚：防守是高风险高回报，不是无脑刷分
+
+   1203.12 攻防评分校对（探针 tools/_probe-rating.js 实测驱动）：
+   ------------------------------------------------------------
+   上一版只抬了 block（决定性防守），却漏了**常规防守处理**的杠杆。
+   实测 3.5★ 英超：前锋均分 6.41 / 中卫 6.03，差 0.38 分。逐项分解：
+     · 关键点净分  前锋 −0.09/场  中卫 −0.37/场   ← 差 0.28，占七成
+     · 背景失球    前锋 −0.016    中卫 −0.077     ← 差 0.06
+     · 赛果 + 压分 其余
+   各位置事件成功率都在 45~50%，**没有系统性差异** —— 问题纯粹是
+   「失败扣分 / 成功加分」的倍率：防守 3.3x，进攻 2.4x。而 defend
+   占中卫关键点的一半（4.0 次/场），于是整条曲线被结构性压低。
+
+   本版原则：**常规处理的奖惩按位置对称，决定性时刻保留高杠杆。**
+   · 防守 good/bad 收敛到 ≈1:1.4（与进攻 pass/duel 同量级），
+     concede（个人失误直接丢球）维持 −.28~−.32 重罚不动 ——
+     高风险高回报的设计意图保留，罚的是「失误丢球」不是「没断下来」
+   · 后卫/边后卫的 pass 从 +.04/−.14 提到 +.06/−.11：
+     出球是中卫的本职工作，不该比前锋的传球更吃亏
+   · start 统一 6.5：engine 旧版硬编码 starter?6.5:6.4，
+     表里的 6.3 从来没被读过（死值），现在 engine 真读 RR.start
+   · DEF_PILLAR_COUNT 3→2：注释声称「顶级防守者约 1/3 场次达成」，
+     实测只有 4%（tackles 仅在 35% 的成功防守里计数，均值 0.79 次/场）*/
 const RATING_RULES={
   前锋:{
-    start:6.4, min:4.2,
-    shot:{goal:.72, created:.16, missBig:-.30, bad:-.13},
+    start:6.5, min:4.2,
+    shot:{goal:.68, created:.16, missBig:-.30, bad:-.13},
     offball:{good:.045, bad:-.05},
-    keypass:{assist:.50, created:.18, bad:0},
+    keypass:{assist:.46, created:.18, bad:0},
     dribble:{good:.10, bad:-.14},
-    pass:{assist:.44, good:.05, bad:-.12},
+    pass:{assist:.42, good:.05, bad:-.12},
     duel:{good:.08, bad:-.12},
     missBigChance:.20
   },
   边锋:{
-    start:6.4, min:4.2,
-    shot:{goal:.70, created:.16, missBig:-.28, bad:-.13},
+    start:6.5, min:4.2,
+    shot:{goal:.66, created:.16, missBig:-.28, bad:-.13},
     offball:{good:.045, bad:-.05},
-    keypass:{assist:.52, created:.20, bad:0},
-    dribble:{good:.12, bad:-.14},
-    pass:{assist:.46, good:.05, bad:-.12},
-    defend:{block:.20, good:.06, bad:-.16, concede:-.28},
+    keypass:{assist:.48, created:.20, bad:0},
+    dribble:{good:.12, bad:-.13},
+    pass:{assist:.44, good:.05, bad:-.12},
+    defend:{block:.24, good:.08, bad:-.12, concede:-.28},
     duel:{good:.08, bad:-.12},
     missBigChance:.20
   },
   中场:{
     start:6.5, min:4.2,
-    shot:{goal:.72, created:.16, missBig:-.28, bad:-.14},
+    shot:{goal:.68, created:.16, missBig:-.28, bad:-.14},
     offball:{good:.045, bad:-.05},
-    keypass:{assist:.50, created:.20, bad:0},
-    dribble:{good:.09, bad:-.13},
-    pass:{assist:.42, good:.05, bad:-.11},
-    tackle:{block:.30, good:.08, bad:-.18, concede:-.28},
-    defend:{block:.26, good:.08, bad:-.15, concede:-.28},
-    duel:{good:.07, bad:-.13},
+    keypass:{assist:.46, created:.20, bad:0},
+    dribble:{good:.09, bad:-.12},
+    pass:{assist:.40, good:.06, bad:-.10},
+    tackle:{block:.40, good:.11, bad:-.13, concede:-.28},
+    defend:{block:.34, good:.10, bad:-.12, concede:-.28},
+    duel:{good:.08, bad:-.12},
     missBigChance:.20
   },
   边后卫:{
-    start:6.3, min:4.2,
-    cross:{assist:.50, created:.20, bad:-.13},
+    start:6.5, min:4.2,
+    cross:{assist:.46, created:.20, bad:-.13},
     offball:{good:.04, bad:-.05},
-    keypass:{assist:.46, created:.16, bad:-.09},
-    pass:{assist:.40, good:.04, bad:-.14},
-    tackle:{block:.32, good:.08, bad:-.20, concede:-.30},
-    defend:{block:.25, good:.06, bad:-.18, concede:-.30},
-    duel:{good:.09, bad:-.16},
+    keypass:{assist:.42, created:.16, bad:-.09},
+    pass:{assist:.38, good:.06, bad:-.11},
+    tackle:{block:.50, good:.12, bad:-.14, concede:-.30},
+    defend:{block:.38, good:.11, bad:-.13, concede:-.30},
+    duel:{good:.09, bad:-.13},
     missBigChance:.15
   },
   后卫:{
-    start:6.3, min:4.2,
-    header:{goal:.74, created:.16, missBig:-.24, bad:-.14},
+    start:6.5, min:4.2,
+    header:{goal:.70, created:.16, missBig:-.24, bad:-.14},
     offball:{good:.04, bad:-.05},
-    keypass:{assist:.46, created:.16, bad:-.09},
-    pass:{assist:.40, good:.04, bad:-.14},
-    tackle:{block:.34, good:.08, bad:-.20, concede:-.32},
-    defend:{block:.27, good:.06, bad:-.20, concede:-.32},
-    duel:{good:.10, bad:-.17},
+    keypass:{assist:.42, created:.16, bad:-.09},
+    pass:{assist:.38, good:.06, bad:-.11},
+    tackle:{block:.52, good:.12, bad:-.14, concede:-.32},
+    defend:{block:.40, good:.11, bad:-.13, concede:-.32},
+    duel:{good:.10, bad:-.13},
     missBigChance:.15
   }
 };
+
+/* ---------- 防守决定性加成（1203，engine 终场结算用） ----------
+   防守球员的价值不在数据栏里，而在「比赛没丢球」这件事上。
+   · 零封加成：防守位置（后卫/边后卫）或防守角色（DM）出场 ≥60' 且零封
+   · 防守支柱：单场关键防守 ≥2 次
+   · 零封贡献：contribution.def 里按场计入，赛季评级不再只认进球助攻
+
+   1203.12：门槛 3→2。注释原写「顶级防守者约 1/3 场次达成」，
+   探针实测 3.5★ 中卫只有 4% —— 因为 tackles 只在 35% 的成功防守里
+   计数（1203 把关键防守比例从 0.6 收到 0.35 以压抢断总数），
+   场均 0.79 次，≥3 几乎不可能。门槛降到 2 后达成率约 18%，
+   这条「不依赖进球助攻的加分路」才真的存在。
+   加成幅度同步 .40/.30 → .32/.24：门槛放宽后两条常同时命中
+   （4.5★ 边翼卫零封率 35%），旧幅度会让顶级防守者反超顶级射手
+   0.17 分 —— 方向反了。现在是「顶级防守者 ≈ 顶级射手 + 0.05」。 */
+const DEF_CLEAN_SHEET_BONUS=0.32;      /* 零封评分加成 */
+const DEF_CLEAN_SHEET_MIN=60;          /* 零封加成的最低出场分钟 */
+const DEF_PILLAR_COUNT=2;              /* 防守支柱门槛（关键防守次数，实测约 1/5 场次达成） */
+const DEF_PILLAR_BONUS=0.24;           /* 防守支柱评分加成 */
+const DEF_CS_CONTRIB=1.6;              /* 零封的防守贡献值（零封是防守球员最硬的产出） */
+const DEF_CS_POSITIONS=['后卫','边后卫'];
+/* 1203.16：全能中场进零封白名单。B2B 是防守体系的一部分（现实里
+   坎特/亚亚·图雷的零封都算防守产出），旧版只认 DM，box2box 一季
+   抢断 19 次却拿不到任何零封回报 —— 三条产出路全被堵死。 */
+const DEF_CS_ROLES=['DM','box2box'];
+/* 防守统治（1203.16）：关键防守 ≥3 次 = 一己之力掐死对方进攻，
+   对标进攻端的帽子戏法跳分通道。旧版防守高光只有支柱 +0.24 /
+   零封 +0.32 两个小杠杆，DM/box2box 均分被压在 6.8，S 级不可达。
+   门槛 3 而不是 4：实测 4.5★ DM 关键防守 0.67 次/场，≥4 的场次
+   只有 0.3%（泊松尾部），大奖形同虚设；≥3 约 3~4% 场次，
+   与前锋帽子戏法的稀有度同量级。支柱（≥2）照发，统治再叠一层。 */
+const DEF_DOMINATE_COUNT=3;
+const DEF_DOMINATE_BONUS=0.45;
 
 /* 赛果一次性修正（按净胜球）：小胜 +0.2 / 大胜(≥3) +0.5 / 同理负向 */
 function resultRatingAdj(my,opp){
@@ -927,7 +1251,9 @@ function resultRatingAdj(my,opp){
   return d>0?mag:-mag;
 }
 
-/* ---------- 非关键点文案 ---------- */
+/* ---------- 非关键点文案 ----------
+   1203.8 扩充：14→30 句。都是「你在场上」的具体瞬间，
+   不写数值、不写解说腔，让两次关键镜头之间的空白也有画面。 */
 const FILLER_TEXTS=[
   '双方在中场反复拉锯，球权不断易手。',
   '你不断跑动寻找空间，队友在后场倒脚。',
@@ -942,20 +1268,33 @@ const FILLER_TEXTS=[
   '边裁举旗，一次无关紧要的越位中断了攻势。',
   '对方门将慢吞吞地摆好球，比赛短暂停顿。',
   '你朝队友喊了句什么，他朝你点了点头。',
-  '雨点落在球场上，皮球的滚动速度快了一点。'
+  '雨点落在球场上，皮球的滚动速度快了一点。',
+  '对手在中圈附近倒脚，你们的阵型整体横移了两步。',
+  '一次边线球快发，对手想打你们立足未稳，被中卫顶了出来。',
+  '你弯腰系紧鞋带，顺便扫了一眼对方防线的站位。',
+  '场边第四官员举起补时牌之前，比赛先被一次犯规打断。',
+  '对方后腰拿球时总要多带一步，你们的逼抢就是冲着他去的。',
+  '门将大脚开向前场，第一点被对方顶到，第二点乱成一团。',
+  '看台上有节奏的鼓点响起来，主队球迷在带动声浪。',
+  '你在无球时被拽了一下球衣，裁判没有表示，你摊了摊手。',
+  '对方主帅站在指挥区边缘，冲着场内比划压上的手势。',
+  '球在两边来回转移，谁也没找到向前的那条线。',
+  '一次拼抢后你们俩都倒在草皮上，又几乎同时爬起来。',
+  '教练趁死球把你叫到场边，两句叮嘱，拍拍你的后背。',
+  '对手开出战术角球，倒了两脚又被逼回边线。',
+  '你抹了把脸上的汗，球衣后背已经湿透了一片。',
+  '场边的球童把球抛回来，对方想快发，被哨声拦下。',
+  '转播镜头扫过看台，有球迷举着印你名字的围巾。'
 ];
 
 /* ---------- 训练过场文案 ---------- */
 const TRAIN_CINE_TEXTS={
   body_basic:['力量房基础训练','慢跑与拉伸储备','核心稳定练习'],
   body_focus:['折返跑与冲刺练习','对抗与卡位训练','弹跳与争顶专项'],
-  body_intense:['极限体能冲刺','负重爆发力训练','高强度对抗模拟'],
   tech_basic:['传接球基本功','射门脚法打磨','控球与处理球'],
   tech_focus:['定位球专项演练','终结冷静度训练','长传与直塞精度'],
-  tech_intense:['极限射门演练','一对一技术突破','任意球反复打磨'],
   mind_basic:['录像分析与阅读比赛','站位与跑动路线讲解','决策反应训练'],
-  mind_focus:['关键球处理模拟','高压情境决策','无球跑动时机'],
-  mind_intense:['点球心理抗压','最后时刻决策演练','全场比赛阅读']
+  mind_focus:['关键球处理模拟','高压情境决策','无球跑动时机']
 };
 const REST_CINE_TEXTS=['恢复性休息','按摩放松与理疗','自由活动调整','充分睡眠恢复'];
 
@@ -977,5 +1316,13 @@ const ACHIEVEMENTS=[
   {id:'big_club', name:'豪门之路', desc:'效力英超球队'},
   {id:'career_50', name:'球王附体', desc:'职业生涯 150 球 + 150 助攻'},
   {id:'one_club', name:'一人一城', desc:'生涯只效力于一支球队'},
-  {id:'legend', name:'传奇退役', desc:'超过 5 个赛季获得 S 级评价'}
+  {id:'legend', name:'传奇退役', desc:'超过 5 个赛季获得 S 级评价'},
+  /* 1203 Phase C：杯赛成就 */
+  {id:'cup_first', name:'杯赛冠军', desc:'赢得第一个杯赛冠军'},
+  {id:'fa_win', name:'足总杯之王', desc:'赢得足总杯冠军'},
+  {id:'lc_win', name:'联赛杯冠军', desc:'赢得联赛杯冠军'},
+  {id:'shield_win', name:'社区盾', desc:'赢得社区盾'},
+  {id:'giant_kill', name:'巨人杀手', desc:'杯赛淘汰高两级别以上的对手'},
+  {id:'cup_double', name:'双冠王', desc:'同一赛季联赛与杯赛双冠'},
+  {id:'pen_hero', name:'点球英雄', desc:'点球大战中罚进制胜点球'}
 ];
