@@ -323,5 +323,80 @@ ok('队徽 CSS 不引入 emoji 内容', !/content:'[^']*\\u/.test(css.slice(css.
 /* 版本号已 bump（收尾时检查，这里只锁格式） */
 ok('index.html 资源带版本号', /style\.css\?v=\d+/.test(html)&&/ui\.js\?v=\d+/.test(html));
 
+/* ---------- G 章 · 1203.19 队徽三修复 ---------- */
+console.log('\n-- G 1203.19 修复 --');
+/* G1 模拟杯赛行：pend.opp 必须是完整对象（带 crestKey），不再是字符串 */
+run(`
+  newGame('徽修','前锋','hometown','none','poacher','taker',777001);
+  G.roleId='key'; G.fitness=fitMax(G);
+  fixtures=genFixture(G); viewRound=0;
+  G.trainPlan={line:'body',nature:'basic',days:3,picks:[]}; G.planRound=0;
+  let guard=0;
+  while(!cupPendingThisWeek(G)&&viewRound<38&&guard<40){
+    guard++;
+    doTraining('body','basic',3,[]);
+    prepareMatchFitness();
+    const fx=fixtures[viewRound];
+    const m=simMatch(G,fx.opp,fx.home,'normal');
+    viewRound++; applyWeekResult(m,3);
+    if(G.pendingReport) G.pendingReport=null;
+  }
+`);
+const cr=run('(function(){ const r=cupPlayWeek(null,G); return r&&r.pend?{oppType:typeof r.pend.opp, name:r.pend.opp&&r.pend.opp.name, key:r.pend.opp&&r.pend.opp.crestKey}:null; })()');
+ok('cupPlayWeek 返回 pend.opp 为对象（含 name/crestKey）',
+  cr&&cr.oppType==='object'&&!!cr.name&&!!cr.key, JSON.stringify(cr));
+ok('模拟杯赛行徽键可解析（对象键或名字反查）',
+  cr&&(cr.key||run('CREST_BY_NAME')[cr.name]), `key=${cr&&cr.key}`);
+/* G2 升级后身份键不变：出身队徽跟着名字走 */
+const up=run(`(function(){
+  const before={name:G.clubName,key:G.clubCrestKey,tier:G.clubTier};
+  /* 直接构造升级：改级别 + 重随机索引 + 重建联赛（advanceSeason 同口径） */
+  G.clubTier=Math.max(1,G.clubTier-1);
+  G.clubIdx=17;
+  G.league=createLeague(G.clubTier,G.clubIdx,null,calcCA(G),true,G.clubName,G.clubCrestKey);
+  const me=G.league.teams[G.clubIdx];
+  return {before,afterName:me.name,afterKey:me.crestKey,
+    poolName:clubName(G.clubTier,G.clubIdx)};
+})()`);
+ok('升级后队名仍是身份名（不是新池位队名）',
+  up.afterName===up.before.name&&up.afterName!==up.poolName,
+  `${up.before.name} → ${up.afterName}（池位是 ${up.poolName}）`);
+ok('升级后队徽键仍是出身键（徽与名匹配）',
+  up.afterKey===up.before.key, `${up.before.key} → ${up.afterKey}`);
+ok('升级后积分榜徽指向出身队文件',
+  run('crestHtml(G.league.tier,G.league.teams[G.clubIdx].idx,G.league.teams[G.clubIdx].name,16,G.league.teams[G.clubIdx].crestKey)')
+    .includes('assets/crests/'+up.before.key+'.png'));
+/* 转会 = 身份变更：键跟着新东家走 */
+const tr=run(`(function(){
+  const oldKey=G.clubCrestKey;
+  acceptOffer&&0; /* 不真走报价流，直接验证键更新逻辑存在 */
+  return {oldKey, hasUpdate:/clubCrestKey=o\\.tier\\+'-'\\+G\\.clubIdx/.test(${JSON.stringify(eng)})};
+})()`);
+ok('转会时身份键更新为新东家池位', tr.hasUpdate);
+/* 老档迁移：无键档按名字/转会史补键 */
+const mig=run(`(function(){
+  const S={attrVersion:5,attr:{},xp:{},position:'前锋',clubTier:2,clubIdx:17,
+    clubName:'韦尔德斯通',transferHistory:[],history:[],careerStats:{ratings:[]},
+    trophies:[],achievements:{},seasonStats:{ratings:[]},cupLog:[]};
+  /* 韦尔德斯通在 5-12，升级后人在英冠 17 号位 —— 键必须补成 5-12 */
+  const m=migrateSave(S);
+  return m.clubCrestKey;
+})()`);
+ok('老档迁移按身份名反查补键（升级档徽不换队）', mig==='5-12', `key=${mig}`);
+/* G3 预加载：函数存在、启动即热、renderAll 补热身份键 */
+ok('preloadCrests 函数存在且幂等守卫', /function preloadCrests/.test(ui)&&/crestPreloaded/.test(ui));
+ok('脚本执行即预热（不等 DOMContentLoaded）', /if\(typeof Image!=='undefined'\) preloadCrests\(\)/.test(ui));
+ok('renderAll 补热身份键徽', /function renderAll\(\)\{[\s\S]{0,120}preloadCrests\(\)/.test(ui));
+ok('徽 img 不再 lazy（首屏即加载）', !/<img[^>]*loading="lazy"/.test(ui.slice(ui.indexOf('function crestHtml'),ui.indexOf('function preloadCrests'))));
+/* crestKey 优先级：显式键 > tier+idx > 名字反查 */
+ok('crestKeyOf 显式键优先', run('crestKeyOf(1,0,"利物浦","5-12")')==='5-12');
+ok('crestKeyOf 无键回退 tier+idx', run('crestKeyOf(1,0,"利物浦",null)')==='1-0');
+ok('crestKeyOf 只有名字走反查', run('crestKeyOf(null,null,"阿森纳",null)')==='1-1');
+/* 杯赛摘要透传 crestKey */
+ok('cupWeekSummary/Preview 透传 oppCrestKey',
+  (cups.match(/oppCrestKey:pend\.opp&&pend\.opp\.crestKey/g)||[]).length>=2);
+ok('cupDrawView slim 透传 crestKey', /crestKey:t\.crestKey/.test(cups));
+ok('cupBuildPool 玩家队用身份键', /hit\.crestKey=me\.crestKey\|\|G_\.clubCrestKey/.test(cups));
+
 console.log(`\n== phase-d: ${pass} passed, ${fail} failed ==`);
 process.exit(fail?1:0);

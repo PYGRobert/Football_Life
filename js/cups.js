@@ -70,6 +70,8 @@ function cupTierStrength(tier){
   const arr=leagueStrength(tier, null, null, null);
   return arr.map((t,i)=>({
     name:t.name, tier:+tier, idx:i,
+    /* 1203.19：队徽权威键随池对象走（AI 队 = 池位） */
+    crestKey:t.crestKey||(tier+'-'+i),
     atk:t.atk, def:t.def, style:t.style, ca:t.ca
   }));
 }
@@ -90,11 +92,14 @@ function cupBuildPool(def, G_){
   const hit=pool.find(t=>t.tier===myTier&&t.idx===myIdx);
   if(hit&&me){
     hit.name=me.name; hit.atk=me.atk; hit.def=me.def; hit.style=me.style;
+    /* 1203.19：玩家队徽用身份键（升级后还是出身队的徽，不是新池位的） */
+    hit.crestKey=me.crestKey||G_.clubCrestKey||(myTier+'-'+myIdx);
     hit.isPlayer=true;
   }else if(me){
     /* 兜底：级别不在池里（理论上不会，资格已过滤） */
     const entry=cupEntryRound(def,myTier);
     if(entry>=0) pool.push({name:me.name,tier:myTier,idx:myIdx,
+      crestKey:me.crestKey||G_.clubCrestKey||(myTier+'-'+myIdx),
       atk:me.atk,def:me.def,style:me.style,ca:me.ca,entry,isPlayer:true});
   }
   return pool;
@@ -615,7 +620,7 @@ function cupDrawsNextWeek(g){
    只留 name 会让杯赛/抽签处找不到徽（底层 cupTierStrength 本来就带 idx）。 */
 function cupDrawView(entry){
   const d=entry.draw;
-  const slim=t=>t?{name:t.name,tier:t.tier,idx:t.idx,isPlayer:!!t.isPlayer}:null;
+  const slim=t=>t?{name:t.name,tier:t.tier,idx:t.idx,crestKey:t.crestKey,isPlayer:!!t.isPlayer}:null;
   const pairs=d.pairs.map(pr=>({h:slim(pr.h),a:slim(pr.a),
     mine:!!(pr.h.isPlayer||pr.a.isPlayer)}));
   return {cupId:entry.id,cupName:entry.def.name,roundName:d.roundName,
@@ -1004,6 +1009,7 @@ function cupWeekPreview(g){
     cupId:pend.cupId, cupName:def.name, roundName:pend.roundName,
     opp:pend.opp?pend.opp.name:null, oppTier:pend.opp?pend.opp.tier:null,
     oppIdx:pend.opp&&pend.opp.idx!=null?pend.opp.idx:null,
+    oppCrestKey:pend.opp&&pend.opp.crestKey?pend.opp.crestKey:null,
     home:pend.home, bye:!!pend.bye,
     /* 跨级别提示：巨人杀手 / 硬仗 */
     tierGap:pend.opp?(pend.opp.tier-gg.clubTier):0,
@@ -1094,7 +1100,10 @@ function cupPlayWeek(appearance,g){
   const recovered=(app==='rest')?0:cupLeagueRecovery(gg);
   gg.cupRecoveredRound=wasShield?-1:viewRound;
   return {m,res,pend:{cupId:pend.cupId,roundName:pend.roundName,
-    opp:pend.opp?pend.opp.name:null,home:pend.home},appearance:app,recovered};
+    /* 1203.19：opp 保留完整对象（含 crestKey）—— 旧版只留 name 字符串，
+       模拟过场行拿不到对手队徽键，杯赛行徽加载不出来。
+       读 pend.opp.name 的旧调用方不受影响（对象上仍有 name）。 */
+    opp:pend.opp||null,home:pend.home},appearance:app,recovered};
 }
 
 /* ---------- 赛季末归档 ---------- */
@@ -1159,6 +1168,7 @@ function cupWeekSummary(g){
   return {cupId:pend.cupId,cupName:def.name,roundName:pend.roundName,
     opp:pend.opp?pend.opp.name:null,oppTier:pend.opp?pend.opp.tier:null,
     oppIdx:pend.opp&&pend.opp.idx!=null?pend.opp.idx:null,
+    oppCrestKey:pend.opp&&pend.opp.crestKey?pend.opp.crestKey:null,
     home:pend.home,bye:!!pend.bye,appearance:pend.appearance};
 }
 /* 赛季杯赛统计（报告用） */

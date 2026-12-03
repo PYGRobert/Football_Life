@@ -57,10 +57,12 @@ function roundRobin(n){
    不传则按 CA 排名分集团（新档 / 首次进入该级别）。
    playerCA（可选）= 玩家综合能力。传入后玩家那一队会按「玩家带动球队」
    的做法增强攻防，否则练到多强都带不动球队升级。 */
-function createLeague(tierId, playerIdx, groupRanks, playerCA, promoted){
-  const strength=leagueStrength(tierId, groupRanks||null, playerCA, playerIdx, promoted);
+function createLeague(tierId, playerIdx, groupRanks, playerCA, promoted, playerName, playerCrestKey){
+  const strength=leagueStrength(tierId, groupRanks||null, playerCA, playerIdx, promoted, playerName, playerCrestKey);
   const teams=strength.map((t,i)=>({
     idx:i, name:t.name, ca:t.ca, style:t.style, atk:t.atk, def:t.def, strength:t.strength,
+    /* 1203.19：队徽权威键随队对象走（玩家队=出身队徽，AI 队=池位） */
+    crestKey:t.crestKey||((+tierId)+'-'+i),
     group:t.group, groupName:t.groupName, groupRank:t.groupRank,
     /* 1203.6 加权混合：把「球队定位份额」与「球员质量份额」拆开带上，
        每场结算时按当场状态重新混合（见 playerFormRoll / matchAtkDef）。 */

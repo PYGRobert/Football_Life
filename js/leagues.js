@@ -326,7 +326,7 @@ function leagueGroupPlan(tierId, overrideRanks){
   return out;
 }
 
-function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted){
+function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted, playerName, playerCrestKey){
   const t = LEAGUE_TIERS.find(x => x.id === +tierId);
   if (!t) return [];
   const plan = leagueGroupPlan(tierId, overrideRanks);
@@ -369,7 +369,15 @@ function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted){
       def = Math.max(def, 0.52);
     }
     return {
-      name:c.name, ca:c.ca, style:c.style,
+      /* 1203.19：玩家队用固定身份名（随队升降级名字跟着走）。
+         池里被顶掉的那支队不再出现 —— 与球队身份连续性的既有设计一致。 */
+      name:(isMyClub && playerName)?playerName:c.name, ca:c.ca, style:c.style,
+      /* crestKey：队徽文件的权威键（<tier>-<idx>），在池内身份确立时锁定。
+         玩家队 = 出身队的徽（升级后名字还是韦尔德斯通，徽也不能换成
+         新级别随机索引那支队）；AI 队 = 自己的池位。
+         UI 一律读这个键，不再拿「当前级别+当前索引」现拼 —— 那正是
+         升级后队名与队徽错位的根因。 */
+      crestKey:(isMyClub && playerCrestKey)?playerCrestKey:(tierId+'-'+i),
       group:p.group, groupName:p.groupName, groupRank:p.rank,
       atk, def, z:(c.ca-t.mean)/t.sd,
       strength: atk/def,

@@ -507,6 +507,10 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed){
     fitness:0,                       /* 开局在下面按容量置满 */
     seasonMeanMul:1,
     clubIdx: 0, clubTier:origin.tier, clubName:null,
+    /* 1203.19：队徽身份键 —— 出身队的 <tier>-<idx>，终身不变。
+       随队升降级后 clubIdx 会重随机，但徽跟着身份走（与 clubName 同理）。
+       在下方 clubIdx 随机完成后锁定。 */
+    clubCrestKey:null,
     /* 1202.6 起点：临门一脚=英冠中游 / 豪门弃子=英甲 / 天才=全国联赛。
        三个身份都是常规先发起步（1202.7：首季也参与自动升降）。 */
     ...(origin.id==='hometown'?{clubIdx:ri(6,13)}
@@ -581,8 +585,10 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed){
 
   /* 固定球队身份：之后无论升降级，名字都跟着你走 */
   G.clubName=G.clubName||clubName(G.clubTier,G.clubIdx);
+  /* 1203.19：队徽身份键在出身队确立时锁定，终身不变 */
+  G.clubCrestKey=G.clubCrestKey||(G.clubTier+'-'+G.clubIdx);
   /* 建立本赛季联赛（20 队 × 38 轮），并初始化玩家所属球队 */
-  G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G));
+  G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G), false, G.clubName, G.clubCrestKey);
   if(G.league.teams[G.clubIdx]) G.league.teams[G.clubIdx].name=G.clubName;
   /* 1203 Phase C：建立本赛季杯赛签表（必须在联赛之后 —— 签表要读联赛表里
      玩家那一队的真实攻防，含「玩家存在感」加成）。
@@ -1136,7 +1142,7 @@ function myClubName(g){
 
 /* 赛程直接取联赛日程：每轮对手与主客场都由赛程表决定（20 队 = 38 轮） */
 function genFixture(G_){
-  if(!G_.league) G_.league=createLeague(G_.clubTier, G_.clubIdx, null, calcCA(G_));
+  if(!G_.league) G_.league=createLeague(G_.clubTier, G_.clubIdx, null, calcCA(G_), false, G_.clubName, G_.clubCrestKey);
   const L=G_.league;
   const rounds=[];
   for(let r=0;r<L.schedule.length;r++){
@@ -3149,9 +3155,13 @@ function advanceSeason(){
     });
     if(!Object.keys(groupRanks).length) groupRanks=null;
   }
-  G_.league=createLeague(G_.clubTier, G_.clubIdx, groupRanks, calcCA(G_), seasonSummary.promoted);
+  G_.league=createLeague(G_.clubTier, G_.clubIdx, groupRanks, calcCA(G_), seasonSummary.promoted,
+    G_.clubName, G_.clubCrestKey);
   const myName=G_.clubName||clubName(G_.clubTier,G_.clubIdx);
   G_.clubName=myName;
+  /* 老档没有 clubCrestKey：用升级前的旧键兜底（migrateSave 已补），
+     再没有就按当前池位锁一个 —— 之后不再变 */
+  if(!G_.clubCrestKey) G_.clubCrestKey=G_.clubTier+'-'+G_.clubIdx;
   if(G_.league.teams[G_.clubIdx]){
     G_.league.teams[G_.clubIdx].name=myName;
     G_.league.teams[G_.clubIdx].ca=Math.round(calcCA(G_)*0.95);
@@ -3789,11 +3799,13 @@ function acceptOffer(idx){
     to:o.club, kind:o.kind});
   G.clubTier=o.tier; G.clubName=o.club;
   G.clubIdx=offerClubIdx(o);
+  /* 1203.19：转会 = 身份变更，队徽键跟着新东家走（与随队升降级不同） */
+  G.clubCrestKey=o.tier+'-'+G.clubIdx;
   G.salary=o.salary; G.contractYears=o.years;
   G.rep=clamp(G.rep+(o.tier<oldTier?8:2),0,100);
   /* 换队后必须重建联赛：积分榜、赛程、球迷态度、排名都指向新球队；
      否则数据面板的「联赛排名」还在读旧联赛的旧队，赛季结算也会对不上。 */
-  G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G));
+  G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G), false, G.clubName, G.clubCrestKey);
   if(G.league.teams[G.clubIdx]){
     G.league.teams[G.clubIdx].name=G.clubName;
     G.league.teams[G.clubIdx].ca=Math.round(calcCA(G)*0.95);
@@ -4218,17 +4230,43 @@ function migrateSave(S){
   /* 联赛对象校验：旧档没有 league，或者还是 8 队旧联赛；换队/降级后
      也可能出现 tier / playerIdx 对不上。只重建「结构不对」的联赛，
      正常存档保留积分榜与已踢轮次。 */
+  /* 1203.19：老档补队徽身份键。
+     优先从最后一次转会记录反查新东家池位；没有转会史 = 随队升降级，
+     身份名就是出身队名，按名字在全池反查（100 队中文名唯一）。
+     都查不到才按当前池位锁一个。 */
+  if(!S.clubCrestKey){
+    S.clubCrestKey=null;
+    const hist=Array.isArray(S.transferHistory)?S.transferHistory:[];
+    const last=hist.length?hist[hist.length-1]:null;
+    if(last&&last.to){
+      LEAGUE_TIERS.forEach(t=>t.clubs.forEach((c,i)=>{
+        if(c.name===last.to) S.clubCrestKey=t.id+'-'+i;
+      }));
+    }
+    if(!S.clubCrestKey&&S.clubName){
+      LEAGUE_TIERS.forEach(t=>t.clubs.forEach((c,i)=>{
+        if(c.name===S.clubName) S.clubCrestKey=t.id+'-'+i;
+      }));
+    }
+    if(!S.clubCrestKey) S.clubCrestKey=S.clubTier+'-'+S.clubIdx;
+  }
   const L=S.league;
   const badLeague=!L || !Array.isArray(L.teams) || L.teams.length!==20
     || !Array.isArray(L.schedule) || L.schedule.length!==38
     || +L.tier!==S.clubTier || L.playerIdx!==S.clubIdx
     || !L.teams[S.clubIdx];
   if(badLeague){
-    S.league=createLeague(S.clubTier,S.clubIdx,null,calcCA(S));
+    S.league=createLeague(S.clubTier,S.clubIdx,null,calcCA(S),false,S.clubName,S.clubCrestKey);
     if(S.league.teams[S.clubIdx]){
       S.league.teams[S.clubIdx].name=S.clubName||clubName(S.clubTier,S.clubIdx);
       S.clubName=S.league.teams[S.clubIdx].name;
     }
+  }else{
+    /* 正常档：队对象补 crestKey（老档没有这个字段）。
+       玩家队用身份键，AI 队按当前池位 —— 与 createLeague 同口径。 */
+    L.teams.forEach((t,i)=>{
+      if(!t.crestKey) t.crestKey=(i===S.clubIdx)?S.clubCrestKey:(L.tier+'-'+i);
+    });
   }
   /* 1203 Phase C：杯赛存档迁移。
      旧档没有 cups → 建一份新签表，然后把「已经过去的周」自动补完
