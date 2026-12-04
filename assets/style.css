@@ -176,6 +176,9 @@ body{
    以前三张都套同一个青，选"精神"和选"技术"长得一样，
    和后面属性页、日历上的颜色也对不上。 */
 .opt-box.active[data-line]{background:var(--ln)}
+/* 1204.7 叙事风格：未实装的档位置灰（仍可点，点了给 toast 说明） */
+.opt-box.locked{opacity:.45;background:#f2f2f2;box-shadow:none;cursor:not-allowed}
+.opt-box.locked:active{transform:none;box-shadow:none}
 .origin-desc{flex:1;background:#fff;border:3px solid var(--ink);border-radius:14px;
   padding:13px 14px;font-size:12.5px;line-height:1.75;overflow-y:auto;max-height:230px;color:var(--ink);
   box-shadow:var(--hard-sh-sm)}
@@ -1167,6 +1170,92 @@ body{
   border-radius:9px;font-size:12px;margin:3px 4px 3px 0;border:2px solid var(--ink);font-weight:800;
   box-shadow:2px 2px 0 var(--ink)}
 
+/* ============================================================
+   1205.0b · 荣誉室（冠军分组计数 + 个人荣誉 + 实时评选）
+   ------------------------------------------------------------
+   玩家原话：「冠军用数量计算，现在每条都用金色底直接写，联赛和杯赛
+   不好区分」。旧 .trophy-chip 保留（其他模块仍在用），但冠军室
+   不再用它 —— 改成「奖杯图 + 赛事名 + ×N + 年份」的分组卡。
+
+   区分联赛与杯赛靠**两条线索同时给**，不只靠颜色：
+     ① 奖杯图形本身不同（联赛宽口双耳带冠 / 足总杯带盖银罐 /
+        联赛杯细高球颈 / 社区盾是盾）；
+     ② 卡片左侧色条 + 底色分组：联赛走金（--sun 系），
+        杯赛走青（--cyan 系），个人荣誉走橙（--pop 系）。
+   色盲玩家靠图形与文字也能分清，颜色只是加速识别。
+   ============================================================ */
+.tp-wall{display:flex;flex-direction:column;gap:8px}
+.tp-card{display:flex;align-items:center;gap:10px;background:#fff;
+  border:2.5px solid var(--ink);border-radius:13px;padding:9px 11px;
+  box-shadow:var(--hard-sh-sm);border-left-width:7px}
+.tp-card.k-league{border-left-color:var(--sun);background:var(--pop-bg)}
+.tp-card.k-cup{border-left-color:var(--cyan-d);background:var(--cyan-bg)}
+.tp-card.k-other{border-left-color:var(--muted);background:#fff}
+.tp-ico{display:block;flex:0 0 auto}
+.tp-txt{flex:1;min-width:0}
+.tp-name{font-size:12.5px;font-weight:900;color:var(--ink);line-height:1.3}
+.tp-years{font-size:10.5px;font-weight:700;color:var(--ink-2);margin-top:2px;
+  overflow-wrap:anywhere}
+.tp-count{flex:0 0 auto;font-size:17px;font-weight:900;color:var(--ink);
+  letter-spacing:-.5px}
+/* 退役报告深色墙：卡片压小、底色改深，金/青描边保留分组语义 */
+.tp-wall.compact{gap:6px}
+.tp-wall.compact .tp-card{padding:7px 9px;border-radius:11px;border-width:2px;
+  border-left-width:6px;background:var(--ink-panel);box-shadow:none}
+.tp-wall.compact .tp-name{color:var(--paper);font-size:11.5px}
+.tp-wall.compact .tp-years{color:#b9c0cc;font-size:9.5px}
+.tp-wall.compact .tp-count{color:var(--sun);font-size:15px}
+
+/* ---- 个人荣誉（射手王 / 助攻王） ---- */
+.hn-wall{display:flex;flex-direction:column;gap:8px}
+.hn-card{display:flex;align-items:flex-start;gap:10px;background:var(--pop-bg);
+  border:2.5px solid var(--ink);border-left:7px solid var(--pop-d);
+  border-radius:13px;padding:9px 11px;box-shadow:var(--hard-sh-sm)}
+.hn-txt{flex:1;min-width:0}
+.hn-name{font-size:12.5px;font-weight:900;color:var(--ink);
+  display:flex;align-items:center;gap:7px}
+.hn-count{font-size:15px;font-weight:900;color:var(--ink)}
+.hn-list{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.hn-item{font-size:10.5px;font-weight:800;color:var(--ink);background:#fff;
+  border:1.5px solid var(--ink);border-radius:7px;padding:2px 6px}
+.hn-empty{font-size:11.5px;font-weight:700;line-height:1.7;color:var(--ink-2);
+  background:#fff;border:2px dashed rgba(27,27,47,.28);border-radius:11px;padding:10px 11px}
+/* 评选标准说明：玩家要求「思考怎么生成一个评选标准」——
+   标准必须可见，不做黑箱。用定义列表式的两列行，扫一眼能读完。 */
+.hn-rule{margin-top:9px;background:#fff;border:2px solid rgba(27,27,47,.22);
+  border-radius:11px;padding:9px 11px}
+.hn-rule-t{font-size:10.5px;font-weight:900;letter-spacing:1.5px;
+  color:var(--muted);margin-bottom:6px}
+.hn-rule-row{display:flex;gap:8px;font-size:11px;line-height:1.6;
+  padding:3px 0;border-top:1.5px dashed rgba(27,27,47,.14)}
+.hn-rule-row:first-of-type{border-top:none}
+.hn-rule-row b{flex:0 0 34px;font-weight:900;color:var(--ink)}
+.hn-rule-row span{flex:1;color:var(--ink-2);font-weight:600}
+/* 退役报告里的个人荣誉：深底适配 */
+.rt-trophies .hn-card{background:var(--ink-panel);border-color:var(--ink-deep);
+  border-left-color:var(--pop);box-shadow:none}
+.rt-trophies .hn-name{color:var(--paper)}
+.rt-trophies .hn-count{color:var(--sun)}
+.rt-trophies .hn-item{background:var(--ink-deep);color:var(--paper);border-color:#3a3a55}
+.rt-lab-2{margin-top:11px}
+
+/* ---- 本赛季实时评选（数据面板） ---- */
+.lv-wall{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lv-card{display:flex;align-items:flex-start;gap:8px;background:#fff;
+  border:2.5px solid var(--ink);border-radius:13px;padding:9px 10px;
+  box-shadow:var(--hard-sh-sm)}
+.lv-card.lead{background:var(--pop-bg);border-left:6px solid var(--pop-d)}
+.lv-txt{flex:1;min-width:0}
+.lv-name{font-size:11.5px;font-weight:900;color:var(--ink);
+  display:flex;flex-direction:column;gap:1px}
+.lv-name b{font-size:15px;font-weight:900;color:var(--ink)}
+.lv-state{font-size:11px;font-weight:900;color:var(--ink);margin-top:3px}
+.lv-card:not(.lead) .lv-state{color:var(--ink-2)}
+.lv-note{font-size:10px;font-weight:700;color:var(--ink-2);margin-top:2px;line-height:1.5}
+@media (max-width:360px){
+  .lv-wall{grid-template-columns:1fr}
+}
+
 /* ---- 成就 ---- */
 #achv-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
 #achv-count{font-size:13px;color:var(--pop-d);font-weight:900}
@@ -1630,6 +1719,9 @@ body{
 .rp-foot{padding:10px 18px 2px}
 .rp-foot .btn{width:100%}
 .rp-foot .btn[style*="visibility: hidden"]{visibility:hidden}
+/* 1204.6：退役报告双按钮 —— 回看生涯（墨）+ 再踢一辈子（主色）并排 */
+.retire-card .rp-foot{display:flex;gap:10px}
+.retire-card .rp-foot .btn{flex:1;width:auto;margin:0}
 
 /* ---- 现状面板：横向标签块 ---- */
 .st-block{display:flex;justify-content:space-between;align-items:center;
@@ -2976,3 +3068,134 @@ input:focus-visible{outline:3px solid var(--cyan);outline-offset:1px}
   display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .vo-cover-txt i{font-style:normal;font-size:10.5px;font-weight:700;line-height:1.35;
   color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ============================================================
+   1205.0 P2c 冬季转会窗（宽幅磁贴 + 面板）
+   ------------------------------------------------------------
+   色相选择：青蓝（#0b6e78 / --cyan 家族的深端）。
+   为什么不用已有的蓝/紫：
+     · 示好格 = #2b5fc7（谈判蓝）  · 话语权格 = #7c3aed（地位紫）
+   冬窗是**把这两件事装进同一个时间窗**的容器，色相必须落在两者
+   之间又不能与任何一个混淆。青蓝与蓝 ΔE 42、与紫 ΔE 96，
+   同时它已经是杯赛/技术线的家族色，语义上读作「阶段性事件」。
+   窗口期外整条 display:none —— 主界面回到 3 行 6 格，
+   与 1204.x 的布局逐像素一致。
+   ============================================================ */
+.tile.t-market{--tc:#dff1f4; --tcap:#0b6e78; --tcapt:#fff; --dot:#0b6e78;
+  --tband:rgba(11,110,120,.18); --tsh:rgba(11,110,120,.28)}
+/* 磁贴内封面：左徽标 + 右两行文案，结构与 .vo-cover 同构，
+   但徽标是文字胶囊而不是分数牌（冬窗没有「分数」这个量）。 */
+.mk-cover{display:flex;align-items:center;gap:12px;margin-top:6px;
+  position:relative;z-index:1;min-width:0}
+.mk-badge{flex:0 0 auto;height:38px;padding:0 11px;
+  display:flex;align-items:center;justify-content:center;
+  font-size:13px;font-weight:900;letter-spacing:1px;line-height:1;
+  color:#fff;background:#0b6e78;
+  border:2.5px solid var(--ink);border-radius:11px;
+  box-shadow:2.5px 2.5px 0 var(--ink);transform:rotate(-3deg)}
+/* 已办：徽标退成中性灰，一眼看出「这条不用再点了」。
+   灰底取 --muted(#6b7280) 而不是更浅的 #8a8f98 —— 白字压后者只有
+   3.25:1，小字（13px/900）不达 AA；#6b7280 是 4.83:1，且它本来就是
+   全站「次要信息」的语义色，退场用它正合适。 */
+.mk-badge.used{background:var(--muted);transform:rotate(0deg)}
+.mk-txt{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
+.mk-txt b{font-size:13px;font-weight:900;line-height:1.25;color:var(--ink);
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mk-txt i{font-style:normal;font-size:10.5px;font-weight:700;line-height:1.35;
+  color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---- 面板：状态头 / 说明 / 两张选择卡 / 本窗口记录 ---- */
+.mk-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+.mk-state{font-size:12px;font-weight:900;color:#fff;background:#0b6e78;
+  border:2px solid var(--ink);border-radius:8px;padding:3px 10px}
+.mk-state.off{background:var(--muted)}
+.mk-note{font-size:11.5px;font-weight:800;color:var(--muted)}
+.mk-why{font-size:12px;font-weight:700;line-height:1.65;color:var(--ink);
+  background:#eaf6f8;border:2px solid var(--ink);border-left:5px solid #0b6e78;
+  border-radius:10px;padding:9px 11px;margin-bottom:12px}
+.mk-choices{display:flex;flex-direction:column;gap:9px}
+/* 选择卡用 button：整块可点，键盘 Tab 可达，disabled 天然生效 */
+.mk-choice{display:block;width:100%;text-align:left;cursor:pointer;
+  border:2.5px solid var(--ink);border-radius:13px;padding:11px 12px;
+  background:#fff;box-shadow:var(--hard-sh-sm);
+  transition:transform .1s,box-shadow .1s,background .15s}
+.mk-choice:active{transform:translate(3px,3px);box-shadow:0 0 0 var(--ink)}
+.mk-choice b{display:block;font-size:14.5px;font-weight:900;color:var(--ink);margin-bottom:4px}
+.mk-choice i{display:block;font-style:normal;font-size:11.5px;font-weight:700;
+  line-height:1.6;color:var(--ink-2)}
+.mk-choice .mk-tag{display:inline-block;margin-top:7px;font-size:10.5px;font-weight:900;
+  color:#fff;background:#0b6e78;border-radius:6px;padding:2px 7px}
+.mk-choice:disabled{background:#f4f4f6;opacity:.72;cursor:not-allowed;
+  box-shadow:var(--hard-sh-sm);transform:none}
+.mk-choice:disabled .mk-tag{background:var(--muted)}
+.mk-log{margin-top:12px;border-top:2px dashed rgba(27,27,47,.2);padding-top:9px}
+.mk-log:empty{display:none}
+.mk-log-title{font-size:10.5px;font-weight:900;letter-spacing:1.5px;
+  color:var(--muted);margin-bottom:6px}
+.mk-log-row{display:flex;justify-content:space-between;align-items:center;gap:8px;
+  font-size:12px;font-weight:800;padding:5px 2px;
+  border-bottom:1.5px dashed rgba(27,27,47,.12)}
+.mk-log-row .mk-res{font-weight:900;text-align:right}
+.mk-log-row .mk-res.yes{color:var(--grass-d)}
+.mk-log-row .mk-res.no{color:var(--comic-red-d)}
+
+/* ============================================================
+   1205.0c 球员伤病（现状面板底部 + 队医报告层）
+   ------------------------------------------------------------
+   红系但克制：底用 --red-bg（已经是「落后/危险」的既有淡红），
+   描边仍是墨色，只有标题条与周数数字用深红。
+   为什么不整块鲜红：这是「几周能回来」的坏消息，不是赛季报销，
+   视觉权重必须低于比赛输球行。stable 档整块 display:none。
+   ============================================================ */
+.st-injury{border:2.5px solid var(--ink);border-radius:12px;overflow:hidden;
+  background:#fff;box-shadow:var(--hard-sh-sm);margin-top:2px}
+.st-inj-head{display:flex;justify-content:space-between;align-items:center;
+  padding:8px 12px;background:var(--red-bg);
+  border-bottom:2.5px solid var(--ink)}
+/* 标题字用深红 #a3202c 而非 --comic-red-d：后者压淡红底只有 4.05:1，
+   12px 小字不达 AA。#a3202c 是 6.42:1，且已是杯赛出局注脚的既有深红。 */
+.st-inj-head span{font-size:12px;font-weight:900;letter-spacing:.5px;color:#a3202c}
+.st-inj-head b{font-size:12.5px;font-weight:900;color:var(--ink)}
+.st-inj-list{padding:4px 12px 10px}
+.st-inj-row{display:flex;justify-content:space-between;align-items:center;
+  font-size:12.5px;font-weight:800;color:var(--ink);padding:6px 0;
+  border-bottom:1.5px dashed rgba(27,27,47,.12)}
+.st-inj-row b{font-weight:900;color:var(--comic-red-d)}
+.st-inj-note{font-size:11px;font-weight:700;line-height:1.6;color:var(--muted);
+  padding-top:8px}
+
+/* 康复进度条：墨描边 + 草绿填充（康复是好事，用正向色） */
+.st-inj-bar{height:10px;border:2px solid var(--ink);border-radius:6px;
+  background:#fff;overflow:hidden;margin:8px 0 2px}
+.st-inj-bar i{display:block;height:100%;background:var(--grass);
+  border-right:2px solid var(--ink);transition:width .4s}
+
+/* 模拟过场的伤缺行：淡红底 + 深红标签，权重低于联赛胜负行。
+   没有 .win/.lose 变体 —— 伤缺不是「结果」，不该被读成输赢。
+   康复行（.inj.ok）反过来用淡绿底：好消息。 */
+.sim-row.inj{background:var(--red-bg)}
+.sim-row.inj .sr-k{background:var(--comic-red-d)}
+.sim-row.inj.ok{background:var(--grass-bg)}
+.sim-row.inj.ok .sr-k{background:var(--grass-d)}
+
+/* 队医报告层：复用 coach-panel 的卡片语言，标题行伤情 + 周数胶囊 */
+.inj-panel{max-width:420px}
+.inj-title{display:flex;justify-content:space-between;align-items:center;
+  gap:10px;margin-bottom:8px}
+.inj-title b{font-size:19px;font-weight:900;color:var(--ink);letter-spacing:.3px}
+.inj-weeks{font-size:12px;font-weight:900;color:#a3202c;
+  background:var(--red-bg);border:2px solid var(--ink);border-radius:999px;
+  padding:4px 10px;white-space:nowrap}
+.inj-weeks i{font-style:normal;font-size:14px}
+.inj-note{font-size:13px;font-weight:700;line-height:1.7;color:var(--ink-2);
+  padding:10px 12px;background:var(--red-bg);border:2px solid var(--ink);
+  border-radius:10px;margin-bottom:10px}
+.inj-plan{margin-bottom:12px}
+.inj-plan-row{display:flex;gap:10px;align-items:baseline;
+  padding:7px 2px;border-bottom:1.5px dashed rgba(27,27,47,.12);
+  font-size:12.5px;line-height:1.6}
+.inj-plan-row b{flex:0 0 64px;font-weight:900;color:var(--ink)}
+.inj-plan-row span{color:var(--ink-2);font-weight:700}
+.inj-plan-med{margin-top:8px;font-size:11.5px;font-weight:800;
+  color:var(--grass-d);background:var(--grass-bg);
+  border:2px solid var(--ink);border-radius:8px;padding:6px 10px}

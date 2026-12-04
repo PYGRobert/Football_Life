@@ -121,7 +121,7 @@ console.log('\n-- B 公式验证（确定性，零 RNG）--');
   ok('英超5★：中游队兴趣 > 争冠队（处境需求差）', safe.total>title.total,
     `中游${safe.total.toFixed(0)} vs 争冠${title.total.toFixed(0)}`);
   ok('能力匹配封顶 50 / 处境需求按档位', title.fit<=50&&title.need===4&&safe.need===15);
-  ok('表现声望 0~25 封顶', title.rep>=0&&title.rep<=25);
+  ok('表现声望 0~35 封顶（1204.6：传奇产量加成扩到 35）', title.rep>=0&&title.rep<=35);
   /* 英甲天才够不着英超争冠队 */
   const r3=JSON.parse(run(`${MK}(3,5,22,777)`));
   const plTitle=JSON.parse(run('JSON.stringify(interestBase(G,1,2,G.history[G.history.length-1]))'));
@@ -133,6 +133,55 @@ console.log('\n-- B 公式验证（确定性，零 RNG）--');
   const rOld=JSON.parse(run(`${MK}(1,5,34,424242)`));
   const oldRep=JSON.parse(run('JSON.stringify(interestBase(G,1,10,G.history[G.history.length-1]))'));
   ok('34岁老将表现声望被折扣（rep < 巅峰）', oldRep.rep<25, oldRep.rep.toFixed(1));
+}
+
+/* ---------- B2 章 · 1204.6 兴趣校准：恐怖赛季必须有匹配的兴趣 ----------
+   用户反馈：英超单季 74 球 42 助（场均 8.6）兴趣只有 70，不可思议。
+   根因：grade 在普通 S 赛季（35+10）就顶满 1.0，rep 封顶 25 ——
+   恐怖赛季与刚够 S 的赛季拿一样的 22 分，争冠队天花板 76。
+   修复：传奇产量加成（贡献超额比每 +0.1 给 +1.2，封顶 +12），
+   rep 上限 25 → 35。本章锁住「恐怖 > 普通 S > 普通 A」的区分度。 */
+console.log('\n-- B2 兴趣校准（恐怖赛季区分度）--');
+{
+  run(`${MK}(1,5,27,424242)`);
+  /* 普通 S 赛季（真实模拟产出 ≈34+11） */
+  const normalS=JSON.parse(run('JSON.stringify(interestBase(G,1,2,G.history[G.history.length-1]))'));
+  /* 恐怖赛季：把 summary 改成用户实测的 74+42（48 场，场均 8.6）。
+     impact 按真实口径估算：进攻=球×1.0+射正×0.15，策应=助×0.8+关键传球×0.25，
+     74 球 42 助 ≈ 167 三维合计（折算 38 场 ≈132，超额比 ≈2.6）。 */
+  run(`(function(){const h=G.history[G.history.length-1];
+    h.apps=48;h.goals=74;h.assists=42;h.avgRating=8.6;h.impact=167;h.stars=5;})()`);
+  const monster=JSON.parse(run('JSON.stringify(interestBase(G,1,2,G.history[G.history.length-1]))'));
+  ok('恐怖赛季兴趣显著高于普通 S 赛季（区分度回来了）',
+    monster.total>normalS.total+5,
+    `恐怖${monster.total.toFixed(1)} vs 普通S${normalS.total.toFixed(1)}`);
+  ok('恐怖赛季对争冠队兴趣 ≥80（核心定位稳拿，掷骰前）',
+    monster.total>=80, monster.total.toFixed(1));
+  ok('恐怖赛季 rep 吃满传奇产量加成（≥32）', monster.rep>=32, monster.rep.toFixed(1));
+  ok('普通 S 赛季 rep 仍受控（≤28，不批发核心）', normalS.rep<=28, normalS.rep.toFixed(1));
+  /* 掷骰后最差情况（−8）仍 ≥70：恐怖赛季不会掉到轮换档 */
+  ok('恐怖赛季掷骰最差仍 ≥72（先发保底）', monster.total-8>=72, (monster.total-8).toFixed(1));
+  /* 中游队对恐怖赛季：接近满兴趣（饥渴 + 传奇） */
+  const monsterSafe=JSON.parse(run('JSON.stringify(interestBase(G,1,10,G.history[G.history.length-1]))'));
+  ok('中游队对恐怖赛季兴趣 ≥95（几乎必签）', monsterSafe.total>=95, monsterSafe.total.toFixed(1));
+  /* 跨级护栏不受影响：英甲天才的恐怖赛季也够不着英超争冠队 */
+  run(`${MK}(3,5,22,777)`);
+  run(`(function(){const h=G.history[G.history.length-1];
+    h.apps=48;h.goals=74;h.assists=42;h.avgRating=8.6;h.impact=167;h.stars=5;})()`);
+  const plMonster=JSON.parse(run('JSON.stringify(interestBase(G,1,2,G.history[G.history.length-1]))'));
+  ok('英甲天才恐怖赛季仍够不着英超争冠队（能力匹配跨级衰减不被声望绕过）',
+    plMonster.total<60, plMonster.total.toFixed(1));
+  /* 传奇加成零 RNG（预览原则） */
+  const rngBefore=run('G.rngState');
+  run('interestBase(G,1,2,G.history[G.history.length-1]); interestBase(G,1,10,G.history[G.history.length-1])');
+  ok('传奇产量加成零 RNG 消耗', run('G.rngState')===rngBefore);
+  /* 老存档 summary 缺 impact → 不加成（口径不变） */
+  const legacy=JSON.parse(run(`(function(){
+    const h=G.history[G.history.length-1];
+    const old={apps:h.apps,avgRating:h.avgRating,stars:h.stars,position:'前锋',role:'poacher'};
+    return JSON.stringify(interestBase(G,1,2,old));
+  })()`));
+  ok('老档缺 impact 不加成（rep ≤26，回退旧口径）', legacy.rep<=26, legacy.rep.toFixed(1));
 }
 
 /* ---------- C 章 · 示好机制 ---------- */

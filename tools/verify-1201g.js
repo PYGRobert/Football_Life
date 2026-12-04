@@ -290,8 +290,46 @@ check('key 分支进球/助攻时走 hudScoreAfter',
 check('延后时长大于徽章动画总时长（.58s 动画 + .1s 延迟 = 680ms）',
   (()=>{ const m=ui.match(/hudScoreAfter\(b\.score,(\d+)\)/); return m && +m[1]>=680; })(),
   (ui.match(/hudScoreAfter\(b\.score,(\d+)\)/)||['','?'])[1]+'ms');
-check('分钟与评分仍即时更新（不跟着比分一起等）',
-  /setHud\(b\.minute,null,(typeof b\.rating==='number')\)|setHud\(b\.minute,null,b\.rating\)/.test(ui));
+/* 1204.8c 修订：这条锁原本要求「评分即时更新」，但那正是用户报的剧透 bug ——
+   引擎在 push 节拍前就把 rating 的成败加减算完了，铺垫段推 b.rating
+   等于「看一眼评分就知道成功还是失败」。现在评分与比分同一条延迟纪律，
+   只有分钟仍即时。锁随之改写（保留意图：分钟不被比分拖住）。 */
+check('分钟仍即时更新（不跟着比分/评分一起等）',
+  /setHud\(b\.minute,null,null\)/.test(ui));
+
+/* ============================================================
+   六、1204.8c：评分不得先于事件结果刷新（防剧透）
+   ------------------------------------------------------------
+   用户原话：「现在比赛时评分会先于事件结果刷新，相当于看一眼评分
+              就知道成功还是失败了，需要调整。」
+   三条路都要堵：bg 铺垫段 / key 铺垫段 / 镜头裁剪的 HUD 追赶路径。
+   ============================================================ */
+console.log('');
+log.push('\n【1204.8c：评分延迟到结果落定】');
+
+check('定义 hudRatingAfter（延迟推评分）',
+  /function hudRatingAfter\(rating,ms\)/.test(ui));
+check('hudRatingAfter 带 matchToken 校验（防旧比赛评分串台）',
+  /function hudRatingAfter\([\s\S]{0,400}?matchToken/.test(ui));
+check('hudRatingAfter 对非数值评分直接跳过（不误写 HUD）',
+  /function hudRatingAfter\(rating,ms\)\{[\s\S]{0,120}?typeof rating!=='number'/.test(ui));
+check('bg 分支结果段走 hudRatingAfter',
+  /hudRatingAfter\(b\.rating,1100\);\s*\n\s*if\(isGoal\) hudScoreAfter/.test(ui));
+check('key 分支结果段走 hudRatingAfter（两个分支之外统一推）',
+  /if\(scoreUp\)\{[\s\S]{0,260}?\}\s*\n\s*hudRatingAfter\(b\.rating,1100\)/.test(ui));
+check('评分延后时长 ≥ 徽章动画总时长 680ms',
+  (()=>{ const m=ui.match(/hudRatingAfter\(b\.rating,(\d+)\)/); return m && +m[1]>=680; })(),
+  (ui.match(/hudRatingAfter\(b\.rating,(\d+)\)/)||['','?'])[1]+'ms');
+check('铺垫段不再推本拍评分（bg / key 均传 null）',
+  (()=>{
+    const bg=ui.slice(ui.indexOf("const waitText=b.side===1"), ui.indexOf("} else if(b.type==='key')"));
+    return /setHud\(b\.minute,null,null\)/.test(bg)
+      && !/setHud\(b\.minute,null,b\.rating\)/.test(bg)
+      && !/setHud\(b\.minute,null,\(typeof b\.rating/.test(bg);
+  })());
+check('镜头裁剪追赶路径只补历史评分 lastRating，不推 b.rating',
+  /b\.__hudCaught=true;\s*\n(?:[^\n]*\n){0,6}?\s*setHud\(b\.minute,null,lastRating\)/.test(ui)
+  && !/setHud\(b\.minute,null,\(typeof b\.rating==='number'\)\?b\.rating:lastRating\)/.test(ui));
 
 console.log(log.join('\n'));
 console.log(`\n${'='.repeat(52)}`);

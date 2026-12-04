@@ -146,13 +146,29 @@ function initCups(G_){
       const myName=g.clubName||clubName(g.clubTier,g.clubIdx);
       if(!names||names.indexOf(myName)<0){ cups[id]=null; return; }
       const st=cupNewState(def,g);
-      /* 只留这两支队 */
       const strength=cupTierStrength(1);
+      /* 只留这两支队。
+         1204.8c 修队徽错位（用户：「社区盾面对非同一级别球队时球徽会出错」）：
+         旧实现 idx 取的是 base.idx，而 base 来自 cupTierStrength(1) 的
+         **CA 排序无关的池位**；找不到同名时又回落成数组下标 i（0/1），
+         于是「阿森纳」被拼成 1-1、冠军被拼成 1-0 —— 徽与队名对不上。
+         更关键的是**根本没写 crestKey**：UI 的 crestKeyOf 优先级是
+         crestKey > tier+idx > 队名反查，缺了权威键就退化成现拼索引，
+         跨级别（玩家身份键仍是低级别出身键）时错位最明显。
+         现在：idx 一律按**队名在英超名册里的真实下标**取，
+         crestKey 显式锁定（玩家=身份键，AI=1-真实下标）。 */
+      const pl=LEAGUE_TIERS.find(t=>t.id===1);
+      const idxOfName=nm=>{
+        const i=pl?pl.clubs.findIndex(c=>c.name===nm):-1;
+        return i>=0?i:0;
+      };
       st.pool=names.map((nm,i)=>{
         const base=strength.find(t=>t.name===nm)||strength[i];
         const isMe=(nm===myName);
         const me=g.league&&g.league.teams?g.league.teams[g.clubIdx]:null;
-        return {name:nm,tier:1,idx:base?base.idx:i,
+        const idx=idxOfName(nm);
+        return {name:nm,tier:1,idx,
+          crestKey:isMe?(g.clubCrestKey||(g.clubTier+'-'+g.clubIdx)):('1-'+idx),
           atk:isMe&&me?me.atk:(base?base.atk:1),
           def:isMe&&me?me.def:(base?base.def:1),
           style:isMe&&me?me.style:(base?base.style:'balanced'),
@@ -842,7 +858,7 @@ function settleCupMatch(m,cupId,appearance,g){
     score:[m.score[0],m.score[1]],result:win?'win':'out',
     appearance,rating:m.played?m.rating:null,
     goals:m.goals||0,assists:m.assists||0,minutes:m.minutes||0,
-    played:!!m.played,et,pens,impact:m.impact||0});
+    played:!!m.played,injured:!!m.injured,et,pens,impact:m.impact||0});
   /* 巨人杀手：淘汰高两级别以上的对手 */
   let giantKill=false;
   if(win&&pend&&pend.opp&&pend.opp.tier>=gg.clubTier+2) giantKill=true;
@@ -851,7 +867,9 @@ function settleCupMatch(m,cupId,appearance,g){
   const isFinal=(pend&&pend.roundIdx===def.rounds.length-1);
   if(isFinal){
     if(win){
-      gg.trophies.push({year:2026+gg.season-1,name:def.name+'冠军',cup:cupId});
+      /* 1205.0b：kind:'cup' 是冠军室的分组键（联赛为 kind:'league'）。
+         cup 字段本来就有，这里只补 kind，让两类奖杯走同一套聚合口径。 */
+      gg.trophies.push({year:2026+gg.season-1,name:def.name+'冠军',kind:'cup',cup:cupId});
       gg.rep=clamp(gg.rep+def.repWin,0,100);
       /* 双冠：同季联赛也夺冠（联赛冠军在 advanceSeason 才判定，
          这里先记标记，季末统一补成就） */
@@ -1044,7 +1062,13 @@ function cupPlayWeek(appearance,g){
   if(!gg) return null;
   const pend=cupPendingThisWeek(gg);
   if(!pend) return null;
-  const app=cupNormalizeAppearance(appearance||'play');
+  let app=cupNormalizeAppearance(appearance||'play');
+  /* 1205.0c 伤缺观战：在伤 → 强制走「球队照常比赛、你不登场」分支
+     （与轮休同一套 AI 对局），但强度剔除球员份额、体能不补满 ——
+     伤缺不是轮休，没有「完整休息」的收益。杯赛不推进 viewRound，
+     康复倒数只在联赛周结算（advancePlayerInjury）里走。 */
+  const injured=playerInjured(gg);
+  if(injured) app='rest';
   pend.appearance=app;
   const st=cupState(pend.cupId,gg);
   const def=CUP_DEFS[pend.cupId];
@@ -1055,9 +1079,14 @@ function cupPlayWeek(appearance,g){
     const res=settleCupMatch(m,pend.cupId,'rest',gg);
     return {m,res,bye:true,recovered:0};
   }
-  const me=st.pool.find(t=>t.isPlayer)||{atk:1.1,def:1.0,style:'balanced'};
+  let me=st.pool.find(t=>t.isPlayer)||{atk:1.1,def:1.0,style:'balanced'};
   let m;
   if(app==='rest'){
+    /* 伤缺：把「我」换成基本盘（剔除球员份额），对手照常 */
+    if(injured){
+      const b=teamBaseOnly(me);
+      me=Object.assign({},me,{atk:b.atk,def:b.def});
+    }
     /* 轮休：球队照常比赛，玩家不登场。零消耗、完整休息。
        球队胜负走 AI 对局（含加时/点球），但用主流 —— 这是本周真实赛程。 */
     const r=cupSimAITie(pend.home?me:pend.opp, pend.home?pend.opp:me, def);
@@ -1067,8 +1096,10 @@ function cupPlayWeek(appearance,g){
     m={played:false,score:[myGoals,oppGoals],goals:0,assists:0,minutes:0,
       rating:6.0,fitAfter:fitMax(gg),win,draw:myGoals===oppGoals,beats:[],
       rested:true,et:r.et,pens:r.pens,penWin:r.pens?win:null};
-    /* 轮休把体能补满：这是「完整休息」的实际收益 */
-    m.fitAfter=fitMax(gg);
+    /* 轮休把体能补满：这是「完整休息」的实际收益。
+       伤缺例外 —— 体能保持现状（伤期训练/恢复照常走自己的账）。 */
+    if(injured){ m.rested=false; m.injured=true; m.fitAfter=gg.fitness; m.injuryWeeks=gg.playerInjury.weeks; }
+    else m.fitAfter=fitMax(gg);
   }else{
     const plan=app==='rotate'?CUP_ROTATE_PLAN:null;
     m=simMatch(gg,pend.opp.name,pend.home,'normal',null,

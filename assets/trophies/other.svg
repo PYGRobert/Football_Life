@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- 其他/未知赛事奖杯（老存档兜底）：中性银杯，无耳无冠 -->
+  <g stroke="#1b1b2f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M13 10 H35 L32 26 C31 31 28 33 24 33 C20 33 17 31 16 26 Z" fill="#cfd6e0"/>
+    <path d="M21 33 H27 V38 H21 Z" fill="#aab2bf"/>
+    <path d="M15 38 H33 L35 44 H13 Z" fill="#25253c"/>
+  </g>
+  <path d="M18 13 L21 13 L19 26 L17 24 Z" fill="#fffdf5" opacity=".7"/>
+</svg>

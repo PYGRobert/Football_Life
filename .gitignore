@@ -1,1 +1,11 @@
 .workbuddy/
+
+# 临时探针与基线副本（本地跑测试用，不进仓库）
+# honors-1205 的逐比特基线由 git show 24394bb 现导出，无需提交 8800 行副本
+tools/_probe-*
+tools/_scan-*
+tools/_dbg-*
+tools/_baseline-*/
+tools/_*-preview.html
+tools/_*.txt
+tools/_sim-stars*

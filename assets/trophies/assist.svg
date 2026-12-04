@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- 助攻王：传球弧线 + 足球 + 落点箭头（一眼读出「把球送到别人脚下」） -->
+  <g stroke="#1b1b2f" stroke-linejoin="round" stroke-linecap="round" fill="none">
+    <!-- 传球弧线（青系 = 技术线，与全站助攻事件同色族） -->
+    <path d="M7 38 C10 16 26 8 40 14" stroke="#00c2d1" stroke-width="4.6"/>
+    <path d="M7 38 C10 16 26 8 40 14" stroke-width="1.6" stroke-dasharray="3 4" opacity=".55"/>
+    <!-- 落点箭头 -->
+    <path d="M40 14 L33.5 12.5 M40 14 L37 20.5" stroke="#1b1b2f" stroke-width="2.8"/>
+  </g>
+  <!-- 起点足球 -->
+  <g stroke="#1b1b2f" stroke-width="2.2" stroke-linejoin="round">
+    <circle cx="8" cy="38" r="6.4" fill="#fffdf5"/>
+    <path d="M8 34.4 L11.2 36.7 L10 40.5 H6 L4.8 36.7 Z" fill="#1b1b2f" stroke="none"/>
+  </g>
+  <!-- 金色星（这是奖项，不是普通传球事件） -->
+  <path d="M30 30 L32.2 35 L37.6 35.6 L33.6 39.2 L34.7 44.4 L30 41.8 L25.3 44.4 L26.4 39.2 L22.4 35.6 L27.8 35 Z"
+    fill="#ffd23f" stroke="#1b1b2f" stroke-width="2.2" stroke-linejoin="round"/>
+</svg>

@@ -252,7 +252,7 @@ ok('模拟期间月报全部跳过不弹(9 份)', p1.arch===9, 'arch='+p1.arch);
 ok('赛季训练汇总仍在成绩单之前弹出', p1.tailSeen===1, 'tailSeen='+p1.tailSeen);
 
 /* ---- 8d. 定位纯表现驱动（1202.7：替代旧意愿制断言） ----
-   连续 3 场 ≥7.0 升一档；连续 5 场 <6.0 降一档；变动后 3 轮冷却。 */
+   连续 3 场达标升一档（1204.8c：升先发 6.5 / 升核心 7.0）；连续 5 场 <6.0 降一档；变动后 3 轮冷却。 */
 const roleDrive=run(`(function(){
   newGame('回归','前锋','hometown','none','poacher','none',4242);
   fixtures=genFixture(G); viewRound=0;
@@ -284,6 +284,38 @@ ok('冷却期内不再变动', rd.duringCd===false, roleDrive);
 ok('冷却后再 3 场高分升核心（starter→key）', rd.up2&&rd.afterUp2==='key', roleDrive);
 ok('核心连续 5 场 <6.0 降回先发', rd.down1&&rd.afterDown==='starter', roleDrive);
 ok('4 场低分不触发降级（窗口不足）', rd.noDown===false, roleDrive);
+
+/* ---- 8d2. 1204.8c 升级门槛按目标档位分化（用户定案）----
+   升常规先发 6.5 / 升核心 7.0。旧版统一 7.0 把均分 6.8 的 5★
+   替补卡死在有用一员（替补时间短评分吃亏，凑不出三连 7.0）。 */
+const roleGate=run(`(function(){
+  newGame('回归','前锋','hometown','none','poacher','none',4243);
+  fixtures=genFixture(G); viewRound=0;
+  /* squad 连续 3 场 6.5 → 升 starter（新门槛） */
+  G.roleId='squad'; G.lowStreakLog=[6.5,6.6,6.5]; G.roleChangeCd=0;
+  const up65=!!checkRoleChange(G); const after65=G.roleId;
+  /* starter 连续 3 场 6.5 → 不升核心（核心仍要 7.0） */
+  G.roleChangeCd=0; G.lowStreakLog=[6.5,6.6,6.5];
+  const no65=!!checkRoleChange(G); const afterNo65=G.roleId;
+  /* starter 连续 3 场 7.0 → 升核心 */
+  G.roleChangeCd=0; G.lowStreakLog=[7.0,7.1,7.0];
+  const up70=!!checkRoleChange(G); const after70=G.roleId;
+  /* squad 连续 3 场 6.4 → 不升（差 0.1 也不行，门槛是硬的） */
+  G.roleId='squad'; G.roleChangeCd=0; G.lowStreakLog=[6.4,6.4,6.4];
+  const no64=!!checkRoleChange(G);
+  /* 中间夹一场低分 → 三连断掉不升 */
+  G.roleChangeCd=0; G.lowStreakLog=[6.8,6.2,6.9];
+  const broken=!!checkRoleChange(G);
+  return JSON.stringify({up65,after65,no65,afterNo65,up70,after70,no64,broken,
+    minTable:ROLE_UP_MIN});
+})()`);
+const rg=JSON.parse(roleGate);
+ok('squad 连续 3 场 ≥6.5 升常规先发（1204.8c 新门槛）', rg.up65&&rg.after65==='starter', roleGate);
+ok('starter 连续 3 场 6.5 不升核心（核心门槛仍 7.0）', rg.no65===false&&rg.afterNo65==='starter', roleGate);
+ok('starter 连续 3 场 ≥7.0 升核心', rg.up70&&rg.after70==='key', roleGate);
+ok('squad 连续 3 场 6.4 不升（门槛是硬的）', rg.no64===false, roleGate);
+ok('三连中间夹低分不升（连续性语义不变）', rg.broken===false, roleGate);
+ok('ROLE_UP_MIN 表：starter 6.5 / key 7.0', rg.minTable.starter===6.5&&rg.minTable.key===7.0, roleGate);
 
 /* ---- 8e. 体能分配（1203.21：模拟入口关闭选项，一律专注比赛） ----
    引擎内部保留三档算法（手动玩法/探针仍可用），但 normalizeSimPlan
@@ -504,7 +536,11 @@ ok('marketForm：hot/cold/cold/warm/warm',
    这既保住「续约必涨薪」的语义，也顺带锁住「薪水不超俱乐部财力」。 */
 const renewOnly=run(`(function(){
   newGame('回归','前锋','hometown','none','poacher','none',9090);
-  G.clubTier=3; G.clubIdx=8; G.marketValue=2000; G.salary=100; G.roleId='key';
+  /* 1204.8 薪资合同化：预设 salary=100 会被「降级兜底」压到本级顶薪 45，
+     于是画像变成**已顶薪**，续约报价再被帽子钳回 45 → 涨不动。
+     那是正确行为（顶薪球员在本队确实没有加薪空间，只能转会）。
+     这里改用未顶薪的合同（20 / 帽 45），测「续约必涨薪」的真实语义。 */
+  G.clubTier=3; G.clubIdx=8; G.marketValue=2000; G.salary=20; G.roleId='key';
   G.contractYears=1;   /* 结算后到期 */
   G.league=createLeague(3,8,null,calcCA(G));
   G.seasonStats.apps=30; G.seasonStats.ratings=new Array(30).fill(7.2);
@@ -597,7 +633,7 @@ ok('newGame 初始无转会新闻', na.newsNull===true, noArch);
      · 租借逻辑整体移除（onLoan/loan/return 全链路）
      · 边缘球员移除，三档定位（squad/starter/key）
      · 报价上限 10；S 级越级求购（tier-2 保级队，定位有用一员）
-     · 开局三身份（1203.9 改名）：天才少年 17 / 豪门弃子 20 英甲 / 临门一脚 24 英冠中游
+     · 开局三身份（1204.8b 定位分化）：天才少年 17 有用一员 / 豪门弃子 20 英甲常规先发 / 中流砥柱 24 英冠中游核心
      · 定位球「不参与」移除
    ============================================================ */
 
@@ -628,9 +664,9 @@ const origins=run(`(function(){
   return JSON.stringify(out);
 })()`);
 const og=JSON.parse(origins);
-ok('天才少年 17 岁第 5 级常规先发', og.genius.age===17&&og.genius.tier===5&&og.genius.role==='starter'&&og.genius.name==='天才少年', origins);
+ok('天才少年 17 岁第 5 级有用一员（1204.8b：CA2★ 配替补起步）', og.genius.age===17&&og.genius.tier===5&&og.genius.role==='squad'&&og.genius.name==='天才少年', origins);
 ok('豪门弃子 20 岁第 3 级常规先发', og.youth.age===20&&og.youth.tier===3&&og.youth.role==='starter'&&og.youth.name==='豪门弃子', origins);
-ok('临门一脚 24 岁英冠中游常规先发', og.hometown.age===24&&og.hometown.tier===2&&og.hometown.role==='starter'&&og.hometown.name==='临门一脚'&&og.hometown.idx>=6&&og.hometown.idx<=13, origins);
+ok('中流砥柱 24 岁英冠中游核心球员（1204.8b：即战核心）', og.hometown.age===24&&og.hometown.tier===2&&og.hometown.role==='key'&&og.hometown.name==='中流砥柱'&&og.hometown.idx>=6&&og.hometown.idx<=13, origins);
 
 /* ---- 11c. （1204.3 移除：S 级越级求购随被动市场下线，见 9b 移除锁） ---- */
 
@@ -840,9 +876,10 @@ ok('U22 均衡加成 ×1.15 保留',
      · bigChance 进攻档再放宽 0.26→0.32 / 0.024→0.030 / 0.60→0.72（门控内）
      · conversionProb 斜率 0.050→0.080、封顶 0.62→0.95、AM 终结 ×1.9（门控内）
      · assistConvProb 基础 ×1.3 / 乘数 0.80→1.60 / 封顶 0.50→0.80（门控内）
-     · 份额 PERS_SHARE_STAR 0.62→0.85（t² 曲线）
+     · 份额 PERS_SHARE_STAR 0.62→0.85（t² 曲线，1204.6 保持不动）
      · 中场满额 5★ ×1.5（S 可达但不廉价）
-   护栏全绿；这里锁参数本身，防止无声回退。 */
+   护栏全绿；这里锁参数本身，防止无声回退。
+   1204.6 追加：CA 锚点 gate（dimOverCA）压「碾压本级联赛」段膨胀。 */
 {
   const eng=load('engine.js'), data=load('data.js');
   ok('starGate 星级门控 t^4（只有 5★ 吃满巅峰放宽）',
@@ -850,8 +887,15 @@ ok('U22 均衡加成 ×1.15 保留',
   ok('bigChance 进攻/防守分档 + 巅峰门控放宽',
     /const bigUp=bigBonus>=1\.05;/.test(eng)
     && /const bigBase=bigUp\?0\.26\+0\.06\*tB:0\.23, bigSlope=bigUp\?0\.024\+0\.006\*tB:0\.020, bigCap=bigUp\?0\.60\+0\.12\*tB:0\.52;/.test(eng));
-  ok('conversionProb 斜率 0.080 封顶 0.95 + AM 终结门控（巅峰射手手感）',
+  ok('conversionProb 斜率 0.080 封顶 0.95 + AM 终结门控',
     /return clamp\(\(0\.20\+\(mean-lmConv\)\*\(0\.050\+0\.030\*tC\)\)\*finMul\*amFin,0\.04,0\.62\+0\.33\*tC\);/.test(eng));
+  /* 1204.6 产量膨胀平衡：CA 锚点 gate（dimOverCA）——「碾压本级联赛」段
+     边际递减。挂在 persGoalExpect 的 raw（persXG 分子）上，不挂属性差值
+     （属性差值会误伤 5★ 角色画像，见 engine.js dimOverCA 注释）。 */
+  ok('dimOverCA 锚点 gate（knee 10 / tail 0.15，锚点随级别）',
+    /const DIM_KNEE_CA=10;/.test(eng) && /const DIM_OVER_TAIL=0\.15;/.test(eng)
+    && /const anchor=leagueCAMean\(tier\)\*STAR_BASE_RATIO\+1\.5\*PLAYER_SPREAD_CA;/.test(eng)
+    && /raw\*=dimOverCA\(calcCA\(gg\),gg\.clubTier\);/.test(eng));
   ok('assistConvProb 巅峰门控（助攻整体上调的主杠杆）',
     /const base=clamp\(\(0\.17\+\(mean-8\)\*0\.018\)\*\(1\+0\.3\*tA\),0\.06,0\.40\+0\.15\*tA\);/.test(eng)
     && /return clamp\(base\*supA\*\(0\.80\+0\.80\*tA\),0\.02,0\.50\+0\.30\*tA\);/.test(eng));
@@ -917,6 +961,57 @@ ok('U22 均衡加成 ×1.15 保留',
     wgr.goals>=17&&wgr.assists>=15, `${f1(wgr.goals)}+${f1(wgr.assists)}`);
   ok('5★ 前腰 ≥9 球 ≥19 助（定标 10+20）',
     am.goals>=9&&am.assists>=19, `${f1(am.goals)}+${f1(am.assists)}`);
+}
+
+/* ---- 13c. 1204.6 极端画像护栏：全19「碾压联赛」段不得膨胀 ----
+   用户实测：全 19 属性（CA285）英超争冠队单季 74 球 42 助 ——
+   英超单季进球纪录 34~36，两倍纪录即膨胀。dimOverCA 把「CA 超出
+   本级定标锚点 +10」的部分按 20% 计价后，极端工况（争冠 idx2 +
+   满补强 24 + 战术倾斜）8 seed 平均 ~38 球。
+   上限 48：纪录档（36）之上留 seed 噪声与「爽感」余量，但远低于
+   旧值 77。下限 25：全19 仍须明显强于 4.5★（~17 球），星级单调性。
+   任何让极端画像重新飙到 50+ 的改动都会在这里 FAIL。 */
+{
+  const EXTREME=`(function(idx,seed,boost,tilt){
+    newGame('极端','前锋','genius','tech','poacher','none',seed);
+    G.clubTier=1; G.clubIdx=idx; G.roleId='key';
+    /* 1204.8：本组测的是「全19 属性极端画像」的产量护栏，必须显式成年。
+       genius 默认 17 岁会吃年轻球员产出折扣（youthOutputMul 0.70），
+       测出来的就不是属性膨胀而是年龄折扣。 */
+    G.age=27;
+    ATTRS_BY_POS['前锋'].forEach(k=>{G.attr[k]=19;});
+    G.fitness=fitMax(G); G.potential=300;
+    G.clubBoost=boost; G.tacticsTilt=!!tilt;
+    const ca=calcCA(G);
+    G.league=createLeague(1,idx,null,ca,false,null,null,G.clubBoost);
+    fixtures=genFixture(G); viewRound=0;
+    let goals=0,assists=0;
+    for(let r=0;r<38;r++){
+      prepareMatchFitness();
+      const fx=fixtures[viewRound];
+      const m=simMatch(G,fx.opp,fx.home,'normal');
+      viewRound++; G.fitness=fitMax(G);
+      goals+=m.goals; assists+=m.assists;
+    }
+    return JSON.stringify({goals,assists});
+  })`;
+  vm.runInContext('const EXTREME_SEASON='+EXTREME,ctx);
+  const bench=(idx,boost,tilt)=>{
+    let g=0,a=0;
+    for(let i=0;i<8;i++){
+      const r=JSON.parse(run(`EXTREME_SEASON(${idx},${20000+i*131},${boost},${tilt?1:0})`));
+      g+=r.goals; a+=r.assists;
+    }
+    return {goals:g/8,assists:a/8};
+  };
+  const f1=x=>x.toFixed(1);
+  const champ=bench(2,0,false), worst=bench(2,24,true);
+  ok('全19 争冠队单季 ≤48 球（旧值 76，纪录档护栏）',
+    champ.goals<=48, `${f1(champ.goals)}球+${f1(champ.assists)}助`);
+  ok('全19 争冠+满补强+倾斜 ≤48 球（用户实测 74 球的工况）',
+    worst.goals<=48, `${f1(worst.goals)}球+${f1(worst.assists)}助`);
+  ok('全19 仍明显强于 4.5★（≥25 球，星级单调性）',
+    worst.goals>=25, `${f1(worst.goals)}`);
 }
 
 console.log(`\n== regression: ${pass} passed, ${fail} failed ==`);

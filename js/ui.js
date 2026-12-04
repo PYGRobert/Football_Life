@@ -233,6 +233,8 @@ function bindPanels(){
          尤其「回到游戏」会结束这次模拟，不该由一次空白点击触发。
          要加速或退出，明确点那两个按钮（或按 ESC 退出）。 */
       if(ov.id==='sim-cine') return;
+      /* 1205.0c：队医报告点背景 = 点「知道了」（模拟循环在等这个回调） */
+      if(ov.id==='inj-layer'){ const b=$('#inj-ok'); if(b) b.click(); return; }
       /* 1203.11：有来源的面板只收自己，父面板露出来 */
       dismissPanel(ov.id);
     });
@@ -252,6 +254,8 @@ function bindPanels(){
          往看不见的层里写行，最后照样弹成绩单。走同一个 requestSimExit，
          让循环自己在检查点退出并存档，屏幕与状态一起干净。 */
     if(top.id==='sim-cine'){ const b=$('#sim-exit'); if(b&&!b.disabled) b.click(); else requestSimExit(); return; }
+    /* 1205.0c：队医报告 ESC = 点「知道了」（模拟循环在等这个回调） */
+    if(top.id==='inj-layer'){ const b=$('#inj-ok'); if(b) b.click(); return; }
     dismissPanel(top.id);
   });
 }
@@ -273,6 +277,7 @@ function openPanel(id,opts){
   else if(id==='ov-impact') renderImpactPanel();
   else if(id==='ov-achv') renderAchv();
   else if(id==='ov-status') renderStatusPanel();
+  else if(id==='ov-market') renderMarket();
   else if(id==='ov-comps') renderCupTile();
   /* 1203.10：三项杯赛各自独立面板（不再共用一个混排视图） */
   else if(id==='ov-cup-fa') renderCupCompPanel('fa');
@@ -290,15 +295,15 @@ function closePanel(id){
 
 /* ============================================================
    角色创建向导（1203.9 重排）：封面（姓名）→ 出身 → 位置 → 场上角色
-   → 特点 → 定位球任务（独立场景，属性讲解在这一步）→ 确认生成
+   → 特点（属性讲解在这一步弹出）→ 定位球任务 → 叙事风格 → 确认生成
    先定出身：起点级别决定你是谁；再定位置与角色：你在场上干什么；
    最后定特点与定位球：你靠什么吃饭。
    ============================================================ */
-const wiz={step:0,pos:null,fieldRole:null,origin:null,trait:null,spTask:'taker',preview:null};
-const WIZ_PAGES=['wp-origin','wp-pos','wp-role','wp-trait','wp-setpiece','wp-confirm'];
-const STEP_LABELS=['选择出身','选择位置','选择角色','选择特点','定位球任务','确认生成'];
+const wiz={step:0,pos:null,fieldRole:null,origin:null,trait:null,spTask:'taker',narrative:'stable',preview:null};
+const WIZ_PAGES=['wp-origin','wp-pos','wp-role','wp-trait','wp-setpiece','wp-narrative','wp-confirm'];
+const STEP_LABELS=['选择出身','选择位置','选择角色','选择特点','定位球任务','叙事风格','确认生成'];
 
-/* 三条线的教学文案：说清「这条线在场上管什么」（1203.9 对齐定位球新职责） */
+/* 三条线的教学文案：说清「这条线在场上管什么」（1203.9 建；弹窗时机在特点步） */
 const LINE_GUIDE=[
   {id:'tech', name:'技术', lead:'拿球之后能做什么',
    desc:'传球到不到位、机会能不能把握、定位球开给队友的那一脚有没有威胁——都取决于这一行。想当主罚手刷助攻，这一行就是你的本钱。'},
@@ -321,7 +326,7 @@ function bindCreate(){
   };
   $('#btn-start').onclick=()=>{
     /* 不要清空名字：玩家在封面上输入的名字要一路带到开档 */
-    wiz.step=0; wiz.pos=null; wiz.fieldRole=null; wiz.origin=null; wiz.trait=null; wiz.spTask='taker'; wiz.preview=null;
+    wiz.step=0; wiz.pos=null; wiz.fieldRole=null; wiz.origin=null; wiz.trait=null; wiz.spTask='taker'; wiz.narrative=NARRATIVE_DEFAULT; wiz.preview=null; wiz.linesSeen=false;
     switchScreen('create-wizard');
     renderWizard();
   };
@@ -362,6 +367,14 @@ function bindCreate(){
     wiz.spTask=b.dataset.id;
     renderWizard();
   });
+  /* 叙事风格（1204.7）：未实装的档位置灰，点击不生效 */
+  $('#narr-list').addEventListener('click',e=>{
+    const b=e.target.closest('.opt-box'); if(!b) return;
+    const cfg=NARRATIVE[b.dataset.id];
+    if(!cfg||!cfg.enabled){ toast(`「${cfg?cfg.name:'该风格'}」将在后续版本开放`); return; }
+    wiz.narrative=b.dataset.id;
+    renderWizard();
+  });
   /* 导航 */
   $('#wiz-back').onclick=()=>{
     if(wiz.step===0){ switchScreen('create'); return; }
@@ -379,7 +392,7 @@ function bindCreate(){
         wiz.preview=null;
         G.saveSlot=null;
       }else{
-        newGame(name,wiz.pos,wiz.origin,wiz.trait,wiz.fieldRole,wiz.spTask);
+        newGame(name,wiz.pos,wiz.origin,wiz.trait,wiz.fieldRole,wiz.spTask,null,wiz.narrative);
       }
       trainDays=G.trainDays||3;
       if(G.trainLine) trainLine=G.trainLine;
@@ -408,6 +421,7 @@ function wizNextEnabled(){
   if(wiz.step===2) return !!wiz.fieldRole;
   if(wiz.step===3) return !!wiz.trait;
   if(wiz.step===4) return !!wiz.spTask;
+  if(wiz.step===5) return !!(NARRATIVE[wiz.narrative]&&NARRATIVE[wiz.narrative].enabled);
   return true;   /* 确认页 */
 }
 
@@ -420,14 +434,33 @@ function renderWizard(){
 
   if(wiz.step===0) renderOriginList();
   if(wiz.step===2) renderRoleList();
-  if(wiz.step===3) renderTraitList();
-  if(wiz.step===4){
-    renderSpList();
-    /* 属性讲解归到定位球这一步：主罚手看技术与精神、得分手看身体，
-       先讲清三条线管什么，玩家才知道自己该选哪个 */
+  if(wiz.step===3){
+    renderTraitList();
+    /* 属性讲解归到特点这一步（玩家反馈：原来弹在定位球前，时机不对）——
+       三个特点就是三条线的起点加成，先讲清每条线在场上管什么，
+       玩家才知道自己该选哪个。每次向导只弹一次，回退再进不重弹。 */
     if(!wiz.linesSeen){ wiz.linesSeen=true; setTimeout(()=>showLineGuide(),160); }
   }
-  if(wiz.step===5) renderConfirm();
+  if(wiz.step===4) renderSpList();
+  if(wiz.step===5) renderNarrList();
+  if(wiz.step===6) renderConfirm();
+}
+
+/* 叙事风格列表（1204.7 建，1205.0 起 stable/drama 可选，brutal 仍置灰）。
+   置灰与否**完全由 NARRATIVE[id].enabled 决定**，这里不写死档位名 ——
+   P3 解锁 brutal 时只改配置表一处，UI 自动跟上。 */
+function renderNarrList(){
+  const list=$('#narr-list'); if(!list) return;
+  list.innerHTML=NARRATIVE_ORDER.map(id=>{
+    const n=NARRATIVE[id];
+    const cls='opt-box'+(id===wiz.narrative?' active':'')+(n.enabled?'':' locked');
+    return `<button class="${cls}" data-id="${id}"${n.enabled?'':' aria-disabled="true"'}>${n.name}</button>`;
+  }).join('');
+  const sel=NARRATIVE[wiz.narrative]||NARRATIVE.stable;
+  $('#narr-desc').innerHTML=
+    `<b class="od-name">${sel.name}${sel.tag?`<em class="od-tag">${sel.tag}</em>`:''}</b>`
+    +`<p>${sel.desc}</p><p class="muted-light">${sel.lead}</p>`
+    +(sel.enabled?'':'<p class="muted-light">该风格的玩法正在开发中，本版暂不可选。</p>');
 }
 
 function renderRoleList(){
@@ -508,7 +541,7 @@ function bindAttrLegend(){
 function renderConfirm(){
   /* 确认页先据当前选择预生成一次属性（每次进入重新随机，最终开档再生成一次） */
   const name=readName();
-  const preview=newGame(name,wiz.pos,wiz.origin,wiz.trait,wiz.fieldRole,wiz.spTask);
+  const preview=newGame(name,wiz.pos,wiz.origin,wiz.trait,wiz.fieldRole,wiz.spTask,null,wiz.narrative);
   wiz.preview=preview;          /* 确认页展示的这份属性就是最终开档的属性 */
   const groups=ATTR_GROUPS_BY_POS[preview.position]||ATTR_GROUPS_BY_POS['中场'];
   const roleName=(ROLES_BY_POS[preview.position]||[]).find(r=>r.id===preview.fieldRoleId);
@@ -522,6 +555,7 @@ function renderConfirm(){
       <span class="tag t2">${preview.position}</span>
       <span class="cf-sub">${roleName?roleName.name+' · ':''}${ORIGIN_OPTIONS.find(o=>o.id===preview.origin).name} · ${TRAIT_OPTIONS.find(t=>t.id===preview.trait).name}</span>
       <span class="cf-sub">定位球：${spName?spName.name:'—'}</span>
+      <span class="cf-sub">叙事风格：${(NARRATIVE[preview.narrative]||NARRATIVE.stable).name}</span>
     </div>
     <div class="cf-club">${clubName(preview.clubTier,preview.clubIdx)} · ${tierName(preview.clubTier)}<button class="cf-legend-btn" id="btn-attr-legend">颜色说明</button></div>
     ${groups.map(g=>`
@@ -606,9 +640,17 @@ function onSlotPick(idx){
        否则会把 viewRound 归零，读档后从第 1 轮重踢整季。 */
     switchScreen('main');
     renderAll();
-    /* 存档里若留有未处理的赛季命运/合同报价，读档后补显 */
-    if(Array.isArray(G.offers)&&G.offers.length) setTimeout(()=>showOffseason(),300);
-    toast(`已读取栏位 ${idx}：${G.name}，第 ${G.season} 赛季。`);
+    /* 1204.6：退役档读档 = 回看模式。生涯已盖棺定论，不再触发任何
+       新赛季路径（旧版会补显休赛期报价，点「继续」就开新赛季）。
+       直接弹生涯报告，「回看生涯数据」可进主屏自由浏览各面板。 */
+    if(G.retired){
+      showRetire([]);
+      toast(`已读取栏位 ${idx}：${G.name} 的生涯档案（已退役）。`);
+    }else{
+      /* 存档里若留有未处理的赛季命运/合同报价，读档后补显 */
+      if(Array.isArray(G.offers)&&G.offers.length) setTimeout(()=>showOffseason(),300);
+      toast(`已读取栏位 ${idx}：${G.name}，第 ${G.season} 赛季。`);
+    }
   }else{
     /* 替换：把当前进度写入该栏位 */
     if(!G){ toast('当前没有进行中的存档。'); return; }
@@ -787,6 +829,7 @@ let simCineToken=0;
 const SIM_T_CUP=810;      /* 杯赛结果行 */
 const SIM_T_CHAMP=2100;   /* 杯赛夺冠：金光扫过 + 停一拍，这是赛季高光 */
 const SIM_T_LEAGUE=900;   /* 联赛结果行 */
+const SIM_T_INJURY=700;   /* 伤缺行（1205.0c：受伤那一周的过场行，比结果行短） */
 const SIM_T_KEY=1300;     /* 关键战横幅（要接管指挥，停久一点） */
 const SIM_T_TAIL=950;     /* 收尾定格 */
 function simWait(ms){
@@ -957,7 +1000,7 @@ async function runSimSeason(plan){
              两条战线上自己的状态；未登场也要明说，不能只留比分。 */
           const cupPers=cm.played
             ?` · ${cm.goals}球${cm.assists}助 · ${cm.rating.toFixed(1)}分`
-            :' · 未登场';
+            :(cm.injured?' · 伤缺':' · 未登场');
           det=`${crestHtml(null,null,cr.pend&&cr.pend.opp?cr.pend.opp.name:null,13,cr.pend&&cr.pend.opp?cr.pend.opp.crestKey:null)}${cm.score[0]}-${cm.score[1]} ${resTxt}${cupPers}`;
           cupCls=champion?'won':(advanced?'win':'lose');
         }
@@ -990,7 +1033,7 @@ async function runSimSeason(plan){
     applyWeekResult(m,days);
     G.matchLog.push({round:roundNo,opp:fx.opp,home:fx.home,
       score:[m.score[0],m.score[1]],rating:m.rating,goals:m.goals,assists:m.assists,
-      minutes:m.minutes,subbed:m.subbed,motm:m.motm,played:m.played,impact:m.impact});
+      minutes:m.minutes,subbed:m.subbed,motm:m.motm,played:m.played,injured:!!m.injured,impact:m.impact});
     if(G.matchLog.length>12) G.matchLog.shift();
     updateValue(G);
     checkAchievements({match:m,season:true});
@@ -1004,10 +1047,26 @@ async function runSimSeason(plan){
     /* 联赛行：比分 + 个人产出（1203.5：去掉体能百分比，玩家关注结果与数据） */
     const myG=m.score[0], opG=m.score[1];
     const resCls=myG>opG?'win':myG<opG?'lose':'draw';
-    const pers=m.played?`${m.goals}球${m.assists}助 · ${m.rating.toFixed(1)}分`:'未登场';
+    const pers=m.played?`${m.goals}球${m.assists}助 · ${m.rating.toFixed(1)}分`:(m.injured?'伤缺':'未登场');
     simCineRow('lg '+resCls,`联赛 R${roundNo}`,
       `${crestHtml(null,null,fx.opp,13)}${fx.home?'主':'客'} ${fx.opp} · ${myG}-${opG} · ${pers}`);
     await simWait(SIM_T_LEAGUE);
+    /* 1205.0c 球员伤病：受伤那一周插一行「伤缺 N 周」，然后暂停模拟、
+       弹一次队医报告（玩家点掉才继续）。康复周插一行「康复复出」。
+       之后各周只有联赛行里的「伤缺」二字，不再有任何额外播报。
+       stable 恒无 → 过场行数与节奏与 1204.x 完全一致。 */
+    const injNews=G.injuryNews;
+    if(injNews&&injNews.fresh){
+      const fi=injNews.fresh;
+      simCineRow('inj',`伤缺 R${roundNo}`,`${fi.name} · 预计 ${fi.weeks} 周无法上场`);
+      await simWait(SIM_T_INJURY);
+      if(token!==simCineToken){ exitReason=exitReq.asked?'user':'stale'; break; }
+      await new Promise(res=>showInjuryReport(fi,res));
+      if(token!==simCineToken){ exitReason=exitReq.asked?'user':'stale'; break; }
+    }else if(injNews&&injNews.recovered){
+      simCineRow('inj ok',`康复 R${roundNo}`,'队医放行 · 下周重新上场');
+      await simWait(SIM_T_INJURY);
+    }
     /* 这一轮已完整入账（训练+杯赛+联赛+成长+身价），退出零损失。
        下一次循环开头会重新问 keyMatchOf，玩家接管后按手动流程走。 */
     if(token!==simCineToken){ exitReason=exitReq.asked?'user':'stale'; break; }
@@ -1113,8 +1172,13 @@ function openConfirm(text,onYes,opts){
     }
   }
   const yes=$('#confirm-yes'), no=$('#confirm-no');
-  if(opts.yes!=null) yes.textContent=opts.yes;
-  if(opts.no!=null) no.textContent=opts.no;
+  /* 1204.8c：确认层是全局复用的，按钮文案必须**每次重置**。
+     旧实现只在 opts.yes/no 传了值时才写 —— 于是上一次弹窗的文案
+     会残留到下一次：示好成功那次写的是「查看报价」，接着点退役，
+     确认框上就挂着「查看报价 / 稍后再看」（用户实测）。
+     现在缺省回落到「确定 / 取消」，调用方要专用文案自己传。 */
+  yes.textContent=opts.yes!=null?opts.yes:'确定';
+  no.textContent=opts.no!=null?opts.no:'取消';
   const warn=$('#confirm-warn');
   if(opts.warn){
     warn.style.display='flex';
@@ -1185,7 +1249,7 @@ function doWeek(){
 /* 待结算的比赛上下文：播放模式在比赛层关闭时才入账（半场可能切换版本） */
 let pendingSettle=null;
 /* ---------- 主教练谈话（1202.7：定位纯表现驱动，变动时弹出） ----------
-   升级 = 表彰（连续 3 场 ≥7.0）；降级 = 训话（连续 5 场 <6.0）。
+   升级 = 表彰（连续 3 场达标：升先发 6.5 / 升核心 7.0）；降级 = 训话（连续 5 场 <6.0）。
    文案按「从哪档到哪档」选池，note 统一写实际变动。 */
 const ROLE_TALKS={
   up:{
@@ -1234,6 +1298,57 @@ function bindDemoteUI(){
   if(ok) ok.onclick=()=>{ $('#demote-layer').classList.remove('show'); saveGame(); };
 }
 
+/* ============================================================
+   1205.0c · 队医报告（球员伤病弹窗）
+   ------------------------------------------------------------
+   受伤只弹这一次：伤情 + 预计几周 + 「可以训练、不能上场」的说明。
+   手动路径在周结算后弹（maybeShowReport 优先于月报），
+   模拟路径暂停过场弹（runSimSeason 内 await）。
+   reported 标记防重复：读档/重渲染都不会再弹第二次。
+   ============================================================ */
+function showInjuryReport(inj,onDone){
+  if(!inj) { if(onDone) onDone(); return; }
+  const layer=$('#inj-layer');
+  if(!layer){ if(onDone) onDone(); return; }
+  $('#inj-name').textContent=inj.name||'伤病';
+  $('#inj-note').textContent=inj.note||'队医建议休战几周，别硬撑。';
+  $('#inj-weeks').textContent=`${inj.weeks} 周`;
+  $('#inj-plan').innerHTML=
+    `<div class="inj-plan-row"><b>无法上场</b><span>未来 ${inj.weeks} 周的比赛你只能观战，球队按没有你的阵容踢。</span></div>`+
+    `<div class="inj-plan-row"><b>照常训练</b><span>训练面板不受限 —— 伤期练的东西康复后都在。</span></div>`+
+    `<div class="inj-plan-row"><b>逐周康复</b><span>每周结算倒数，归零自动复出，定位不会因伤缺被降。</span></div>`+
+    ((G.medicalTier||0)>0?`<div class="inj-plan-med">医疗中心已生效：康复周期比常规更短。</div>`:'');
+  const ok=$('#inj-ok');
+  if(ok) ok.onclick=()=>{
+    layer.classList.remove('show');
+    if(G&&G.playerInjury) G.playerInjury.reported=true;
+    saveGame();
+    if(onDone) onDone();
+  };
+  layer.classList.add('show');
+}
+/* 周结算后统一检查：新伤 → 队医报告（优先于月报）；康复 → 一条 toast。
+   返回 true = 弹了东西（调用方不再叠月报/toast）。 */
+function maybeShowInjury(){
+  const news=G&&G.injuryNews;
+  if(!news) return false;
+  if(news.fresh&&!news.fresh.reported){
+    const fi=news.fresh;
+    fi.reported=true;          /* 打开即算已报告 —— ESC/遮罩关掉也不会再弹 */
+    G.injuryNews=null;
+    saveGame();
+    showInjuryReport(fi);
+    return true;
+  }
+  if(news.recovered){
+    G.injuryNews=null;
+    setTimeout(()=>toast('队医放行：你康复了，下一场重新上场。'),260);
+    return true;
+  }
+  G.injuryNews=null;
+  return false;
+}
+
 /* 用指定的比赛对象结算本周：数据/成长/身价/成就/存档 */
 function settleMatchWith(m,daysTrained,fx,roundNo){
   const ups=applyWeekResult(m,daysTrained);
@@ -1241,7 +1356,7 @@ function settleMatchWith(m,daysTrained,fx,roundNo){
     round:roundNo, opp:fx.opp, home:fx.home,
     score:[m.score[0],m.score[1]], rating:m.rating,
     goals:m.goals, assists:m.assists, minutes:m.minutes,
-    subbed:m.subbed, motm:m.motm, played:m.played, impact:m.impact
+    subbed:m.subbed, motm:m.motm, played:m.played, injured:!!m.injured, impact:m.impact
   });
   if(G.matchLog.length>12) G.matchLog.shift();
   updateValue(G);
@@ -1273,6 +1388,22 @@ function playMatch(auto,note){
   const daysTrained=weekTrained(G)?(G.trainDays||0):0;
 
   prepareMatchFitness();
+  /* 1205.0c 伤缺观战：在伤 → 球队照常踢、你不能上场。
+     不播个人转播（没有你的关键点可播），用文字层给结果 + 伤缺说明，
+     结算仍走 pendingSettle（关层时入账，队医报告随后弹）。 */
+  if(playerInjured(G)){
+    const mi=simMatch(G,fx.opp,fx.home,'normal');
+    viewRound++;
+    const inj=G.playerInjury;
+    const res=mi.win?'胜':mi.draw?'平':'负';
+    pendingSettle={daysTrained,fx,roundNo,double:isDoubleWeekNow(G),weekNo:roundNo};
+    showMatchLayer([
+      `第 ${roundNo} 轮 · ${fx.home?'主':'客'} ${fx.opp}`,
+      `球队 ${mi.score[0]}-${mi.score[1]} ${res} —— 没有你的这场，队友替你踢完了。`,
+      `你因${inj.name}伤缺（还剩 ${inj.weeks} 周）。训练照常，康复后重新上场。`
+    ],`伤缺观战 · 第 ${roundNo} 轮`);
+    return;
+  }
   /* 预生成两版比赛：tactical（默认/跳过用）与 free（半场可选）。
      free 版复用 tactical 版的上半场（时间轴/比分/半场评分），只有下半场不同——
      这样半场切换战术不会让已播放的内容变化。 */
@@ -1340,7 +1471,9 @@ function playMatch(auto,note){
     settleMatchWith(m,daysTrained,fx,roundNo);
     renderAll();
     const res=m.win?'胜':m.draw?'平':'负';
-    toast(`模拟完成：${m.score[0]}-${m.score[1]} ${res} ${fx.opp} · ${m.played?`评分 ${m.rating.toFixed(1)}`:'未登场'}${note?' · '+note:''}`);
+    toast(`模拟完成：${m.score[0]}-${m.score[1]} ${res} ${fx.opp} · ${m.played?`评分 ${m.rating.toFixed(1)}`:(m.injured?'伤缺':'未登场')}${note?' · '+note:''}`);
+    /* 1205.0c：自动模拟受伤 → 弹一次队医报告（优先于月报） */
+    if(!maybeShowInjury()) maybeShowReport();
     return;
   }
 
@@ -1441,6 +1574,22 @@ const REPORT_ROWS=[
   },
   s=>({k:'个人影响', v:(s.impact>0?'+':'')+(s.impact||0).toFixed(1)+
       `（攻 ${(s.impactAtk||0).toFixed(1)} / 策 ${(s.impactOrg||0).toFixed(1)} / 守 ${(s.impactDef||0).toFixed(1)}）`}),
+  /* 1205.0b：个人荣誉行。夺魁写奖项名 + 产量；没夺魁但差得不多（前三）
+     写「差几球」—— 让玩家知道门槛在哪，而不是只看到一片空白。
+     出场没达门槛就明说门槛，这是评选标准的一部分，不该藏着。 */
+  s=>{
+    const a=s.awards;
+    if(!a) return null;
+    const parts=[];
+    AWARD_DEFS.forEach(def=>{
+      const r=a[def.id];
+      if(!r) return;
+      if(r.won) parts.push(`${def.name}（${r.value} ${def.unit}）`);
+      else if(!r.eligible) parts.push(`${def.name}未达出场门槛（${r.apps}/${r.minApps} 场）`);
+      else if(r.rank<=3) parts.push(`${def.name}第 ${r.rank}（${r.value} ${def.unit}，距榜首 ${Math.max(0,r.leader-r.value)}）`);
+    });
+    return parts.length?{k:'个人荣誉', v:parts.join(' · ')}:null;
+  },
   s=>({k:'球队动向', v:s.promoted?'升级成功！':s.relegated?'不幸降级…':
         /* 顶级联赛无升级、最低级别无降级：边界赛季用真实表述 */
         s.standing===1?'卫冕联赛冠军！':
@@ -1602,18 +1751,21 @@ function showRetire(baseLines){
   ];
   $('#rt-stats').innerHTML=stats.map(c=>
     `<div class="rt-stat"><b>${c.n}</b><span>${c.l}</span></div>`).join('');
-  /* 冠军墙（无 emoji，与生涯面板同款 trophy-chip） */
+  /* 冠军墙（1205.0b：分组计数 + 奖杯小素材，无 emoji） */
   $('#rt-trophies').innerHTML=`<div class="rt-lab">冠军室 · ${G.trophies.length} 座</div>
-    <div class="rt-trophy-wall">${G.trophies.length
-      ?G.trophies.map(t=>`<span class="trophy-chip">${t.year} ${t.name}</span>`).join('')
-      :'<span class="muted">没有奖杯，但草皮记得每一个夜晚。</span>'}</div>`;
+    ${G.trophies.length?trophyWallHtml(G,true)
+      :'<span class="muted">没有奖杯，但草皮记得每一个夜晚。</span>'}
+    <div class="rt-lab rt-lab-2">个人荣誉 · ${(G.awards||[]).length} 项</div>
+    ${(G.awards||[]).length?honorWallHtml(G)
+      :'<span class="muted">没有个人奖项 —— 但每一次跑动都算数。</span>'}`;
   /* 最佳赛季：S 级赛季数 + 单季最高进球（玩家最想被记住的两件事） */
   const bestGoals=G.history.reduce((m,h)=>Math.max(m,h.goals||0),0);
   const bestSeason=G.history.find(h=>(h.goals||0)===bestGoals&&bestGoals>0);
   $('#rt-seasons').innerHTML=`<div class="rt-lab">生涯高光</div>
     <div class="rt-s-row"><span>S 级赛季</span><b>${lg.sSeasons||0} 个</b></div>
     <div class="rt-s-row"><span>单季最多进球</span><b>${bestGoals} 球${bestSeason?'（'+bestSeason.season+' 赛季 · '+bestSeason.club+'）':''}</b></div>
-    <div class="rt-s-row"><span>冠军总数</span><b>${G.trophies.length} 座</b></div>`;
+    <div class="rt-s-row"><span>冠军总数</span><b>${G.trophies.length} 座</b></div>
+    <div class="rt-s-row"><span>射手王 / 助攻王</span><b>${awardCount(G,'topScorer')} 次 / ${awardCount(G,'topAssist')} 次</b></div>`;
   $('#rt-epilogue').textContent='多年以后，仍会有老球迷指着荣誉墙上的球衣，讲起你在这片草皮上的夜晚。';
   layer.classList.add('show');
   /* 评级砸章 → 四卡逐张落下 → 结语浮现 */
@@ -1637,6 +1789,16 @@ function showRetire(baseLines){
   })();
   const again=$('#rt-again');
   if(again) again.onclick=()=>location.reload();
+  /* 1204.6：退役不是终点 —— 「回看生涯数据」收起报告层回到主屏，
+     生涯/成就/数据面板全部可开（底栏比赛按钮保持禁用）。
+     旧版只有「再踢一辈子」一个出口，退役后想再看一眼生涯只能重开。 */
+  const review=$('#rt-review');
+  if(review) review.onclick=()=>{
+    layer.classList.remove('show');
+    switchScreen('main');
+    renderAll();
+    openPanel('ov-career');
+  };
 }
 
 /* ---------- 赛季开始：处境介绍 ---------- */
@@ -1705,9 +1867,12 @@ function renderOffseason(){
   $('#os-approach-count').textContent=left;
   const log=G.approachLog||[];
   const got=log.filter(a=>a.offer).length;
-  $('#os-approach-sub').textContent=log.length
-    ?`已示好 ${log.length} 家 · ${got} 家递报价`
-    :'向心仪球队抛出橄榄枝';
+  /* 1204.8c：已向母队提条件 → 封面直接说明转会路线关闭 */
+  $('#os-approach-sub').textContent=demandMadeThisWindow(G)
+    ?'已向母队提条件 · 本窗口关闭'
+    :log.length
+      ?`已示好 ${log.length} 家 · ${got} 家递报价`
+      :'向心仪球队抛出橄榄枝';
 
   /* 1204.4 话语权封面：分值 + 一句「能提什么」。
      不点开也要能扫到结论 —— 玩家进休赛期最关心的是
@@ -1716,16 +1881,22 @@ function renderOffseason(){
   const $vs=$('#os-voice-score'); if($vs) $vs.textContent=Math.round(vo.total);
   const $vb=$('#os-voice-sub');
   if($vb){
+    /* 1204.8c：本窗口已转会 → 封面直接说明新人身份（canDemand 全拦） */
+    if(transferredThisWindow(G)){
+      $vb.textContent='新东家 · 本窗口不能提条件';
+    }else{
+    /* 1204.8 预算制：可提清单直接问 canDemand（含预算与个数约束） */
+    const okKinds=Object.keys(VOICE_REQ_MIN).filter(k=>canDemand(G,k).ok);
     const tried=(G.demandTried||[]).length;
-    const left=(typeof G.demandLeft==='number')?G.demandLeft:VOICE_DEMANDS_PER_OFFSEASON;
-    const okKinds=Object.keys(VOICE_REQ_MIN).filter(k=>vo.total>=VOICE_REQ_MIN[k]);
-    $vb.textContent=left<=0
-      ?'本休赛期的要求已提出'
-      :tried
-        ?'被拒了一次 · 还可换个要求提'
-        :okKinds.length
-          ?`可提：${okKinds.map(k=>VOICE_REQ_INFO[k].name.replace('要求','')).join(' / ')}`
+    const grantedN=demandGrantedCount(G);
+    $vb.textContent=okKinds.length
+      ?`可提：${okKinds.map(k=>VOICE_REQ_INFO[k].name.replace('要求','')).join(' / ')}`
+      :grantedN>=VOICE_BUDGET_MAX_REQ
+        ?'本休赛期的要求已谈完'
+        :tried
+          ?'本季提过的都被拒了 · 攒够分量再来'
           :`分量还不够（补强需 ${VOICE_REQ_MIN.reinforce}）`;
+    }
   }
 }
 
@@ -1743,8 +1914,20 @@ function renderApproach(){
   renderApproachBody();
 }
 function renderApproachBody(){
-  const left=(typeof G.approachesLeft==='number')?G.approachesLeft:0;
-  $('#ap-chance').textContent=`剩余机会 ${left}`;
+  /* 1205.0 P2c：机会数按窗口现算（夏窗 3 / 冬窗 1），不再直读 approachesLeft
+     —— 那是跨窗口共用的旧字段，冬窗读它会显示夏窗剩下的次数。 */
+  const win=marketWindow(G);
+  const isWinter=win==='winter';
+  const left=approachesLeftOf(G);
+  const title=$('#ap-title');
+  if(title) title.textContent=isWinter?'主动示好 · 冬窗':'主动示好';
+  /* 1204.8c：本窗口已向母队提过条件 → 转会路线封死（与 approachClub 同口径） */
+  const demandLocked=demandMadeThisWindow(G);
+  const closed=isWinter&&!winterWindowOpen(G);
+  $('#ap-chance').textContent=demandLocked
+    ?'本窗口已向母队提条件 · 转会路线关闭'
+    :closed?'冬窗已关闭'
+    :`剩余机会 ${left}${isWinter?'（冬窗只够办一件事）':''}`;
   /* 联赛 tab */
   const tabs=$('#ap-tabs'); tabs.innerHTML='';
   for(let t=1;t<=5;t++){
@@ -1754,11 +1937,13 @@ function renderApproachBody(){
     b.onclick=()=>{ apTier=t; renderApproachBody(); };
     tabs.appendChild(b);
   }
-  /* 球队列表：leagueStrength 纯确定性，不耗 RNG */
+  /* 球队列表：leagueStrength 纯确定性，不耗 RNG。
+     1205.0 P2a：带上本季班底漂移偏移量，让预览与真实对局同一份强度。 */
   const list=$('#ap-list'); list.innerHTML='';
-  const strength=leagueStrength(apTier);
+  const strength=leagueStrength(apTier,null,null,null,false,null,null,0,
+    apTier===G.clubTier?(G.squadShift||null):null);
   const summary=(G.history&&G.history.length)?G.history[G.history.length-1]:null;
-  const log=G.approachLog||[];
+  const log=(G.approachLog||[]).filter(a=>recWindow(a)===win);
   strength.forEach((t,idx)=>{
     const isOwn=(apTier===G.clubTier && idx===G.clubIdx);
     const base=interestBase(G,apTier,idx,summary);
@@ -1777,6 +1962,8 @@ function renderApproachBody(){
     btn.className='ap-btn';
     if(isOwn){ btn.textContent='母队'; btn.disabled=true; }
     else if(done){ btn.textContent=done.offer?'已递报价':'已婉拒'; btn.disabled=true; btn.classList.add('done'); }
+    else if(demandLocked){ btn.textContent='已提条件'; btn.disabled=true; }
+    else if(closed){ btn.textContent='已关窗'; btn.disabled=true; }
     else if(left<=0){ btn.textContent='无机会'; btn.disabled=true; }
     else{
       btn.textContent='示好';
@@ -1788,19 +1975,22 @@ function renderApproachBody(){
   /* 示好记录 */
   const logBox=$('#ap-log');
   if(!log.length){ logBox.innerHTML=''; return; }
-  logBox.innerHTML='<div class="ap-log-title">本休赛期示好记录</div>'+
+  logBox.innerHTML=`<div class="ap-log-title">${isWinter?'本冬窗':'本休赛期'}示好记录</div>`+
     log.map(a=>`<div class="ap-log-row"><span>${a.club} <span class="tag t${a.tier}">${tierName(a.tier)}</span></span>
       <span class="ap-res ${a.offer?'yes':'no'}">兴趣 ${a.interest} · ${a.offer?'递报价':'婉拒'}</span></div>`).join('');
 }
 function doApproach(tier,idx,name){
   const res=approachClub(G,tier,idx);
   if(!res.ok){
-    toast(res.reason==='noChance'?'本休赛期的示好机会用完了':res.reason==='ownClub'?'不能向母队示好':'已经向这家球队示好过了');
+    toast(res.reason==='demandMade'?'本窗口已向母队提过条件，不能再示好其他球队（下个窗口重开）'
+      :res.reason==='windowClosed'?'冬季转会窗已关闭（第 20~23 轮开窗，只够办一件事）'
+      :res.reason==='noChance'?'本窗口的示好机会用完了':res.reason==='ownClub'?'不能向母队示好':'已经向这家球队示好过了');
     return;
   }
   saveGame();
   renderApproachBody();
   renderOffseason();
+  renderMarketTile();
   /* 结果反馈：兴趣值分解 + 报价/婉拒文案 */
   const r=res.rec;
   const pct=v=>Math.round(v)+'%';
@@ -2120,11 +2310,27 @@ function renderReview(){
 function renderVoice(){
   if(!G) return;
   const v=voiceScore(G);
-  const left=(typeof G.demandLeft==='number')?G.demandLeft:VOICE_DEMANDS_PER_OFFSEASON;
-  const tried=G.demandTried||[];
+  /* 1205.0 P2c：窗口口径 —— 冬窗只受理补强/加薪，且只够办一件事 */
+  const win=marketWindow(G), isWinter=win==='winter';
+  const winLabel=isWinter?'本冬窗':'本休赛期';
+  const tried=demandTriedOf(G);
+  /* 1204.8 预算制：剩余额度 = 话语权总分 − 本窗口已谈成要求的门槛之和 */
+  const spent=demandSpent(G), grantedN=demandGrantedCount(G);
+  const budgetLeft=Math.max(0,Math.round(v.total)-spent);
+  const reqLeft=Math.max(0,demandCapOf(G)-grantedN);
+  /* 1204.8c：本窗口已转会 → 新人身份，更衣室不能操作（与 canDemand 同口径） */
+  const movedLocked=transferredThisWindow(G);
+  const winterClosed=isWinter&&!winterWindowOpen(G);
   $('#vo-total').textContent=Math.round(v.total);
-  $('#vo-chance').textContent=left>0?`本休赛期还可提 ${left} 个要求`:'本休赛期的要求已提出';
-  /* 三分量条：宽度按各自满分归一（薪资 50 / 年资 30 / 表现 20），
+  $('#vo-chance').textContent=movedLocked
+    ?'刚转会到新东家 · 本窗口不能提条件（先踢出表现，下个窗口再谈）'
+    :winterClosed?'冬窗已关闭 · 下个窗口在赛季结束后'
+    :reqLeft<=0
+      ?`${winLabel}的要求已谈完`
+      :spent>0
+        ?`已用 ${spent} 分量 · 还剩 ${budgetLeft} 分量可谈（最多再提 ${reqLeft} 个）`
+        :`${winLabel}可用分量 ${budgetLeft} · 最多谈 ${reqLeft} 个要求`;
+  /* 三分量条：宽度按各自满分归一（薪资 50 / 年资 30 / 表现 35），
      这样条长直接反映「这一项拿满了没有」，而不是被总分稀释。 */
   const seg=[
     {cls:'pay',   val:v.pay,    max:VOICE_PAY_MAX,      label:'薪资地位'},
@@ -2149,53 +2355,93 @@ function renderVoice(){
     why=`周薪 ${moneyWk(pay)} / 这家俱乐部顶薪约 ${moneyWk(top)} —— 在薪资结构里你还排不到前面，更衣室的话语权自然有限。`;
   }
   $('#vo-why').textContent=`${why}${tenureTxt}（转会会清零）。`;
-  /* 三张要求卡 */
+  /* 四张要求卡（1204.7 新增续约加薪）。
+     1205.0：冬窗只渲染补强/加薪两张 —— 战术倾斜与设施改善是季前工程，
+     摆出来却点不动只会让玩家困惑。 */
   const box=$('#vo-reqs'); box.innerHTML='';
-  ['reinforce','tactics','facility'].forEach(kind=>{
+  (isWinter?WINTER_DEMAND_KINDS:['reinforce','payrise','tactics','facility']).forEach(kind=>{
     const info=VOICE_REQ_INFO[kind], min=VOICE_REQ_MIN[kind];
     const enough=v.total>=min;
     const chance=demandChance(v.total,kind);
     const done=tried.indexOf(kind)>=0;
-    const rec=(G.demandLog||[]).filter(r=>r.season===G.season&&r.kind===kind).pop();
+    /* 1204.8：准入判定走 canDemand（与提交同一口径），预算不足单独提示 */
+    const gate=canDemand(G,kind);
+    const noBudget=gate.reason==='noBudget';
+    /* 1204.6：设施满级 = 这张卡永久完成（不是「本休赛期已提过」）。
+       旧版满级仍显示「提出要求」，点下去消耗机会却 gain=0。 */
+    /* 1204.7：设施满 3 级后转医疗中心，医疗中心也建好才算这张卡完成。 */
+    const facFull=(G.facilityTier||0)>=FACILITY_CAP;
+    const maxed=kind==='facility'&&facFull&&(G.medicalTier||0)>=1
+      ||kind==='payrise'&&payRiseMaxed(G);
+    const rec=(G.demandLog||[]).filter(r=>r.season===G.season&&recWindow(r)===win&&r.kind===kind).pop();
     const card=document.createElement('div');
-    card.className='vo-req'+(enough?'':' locked')+(done?' done':'');
+    card.className='vo-req'+(enough?'':' locked')+(done||maxed?' done':'');
     /* 当前生效状态：补强点数 / 设施等级 / 本季倾斜 */
     let stateTxt='';
     if(kind==='reinforce'&&(G.clubBoost||0)>0) stateTxt=`当前班底补强 +${G.clubBoost} 点`;
-    if(kind==='facility'&&(G.facilityTier||0)>0) stateTxt=`当前设施 ${G.facilityTier} 级`;
+    if(kind==='facility'){
+      const ft=G.facilityTier||0;
+      if((G.medicalTier||0)>0) stateTxt=`设施满级 + 医疗中心（衰退减缓 15%）`;
+      else if(facFull) stateTxt=`设施已满级（${FACILITY_CAP} 级）· 可续建医疗中心`;
+      else if(ft>0) stateTxt=`当前设施 ${ft} 级`;
+    }
     if(kind==='tactics'&&G.tacticsTilt) stateTxt='本赛季已倾斜';
+    if(kind==='payrise'){
+      const cap=payCapOf(G);
+      /* 1204.8：合同薪资 vs 市场参考价的落差 —— 这就是加薪的谈判筹码 */
+      const mkt=G.marketSalary||marketSalary(G);
+      stateTxt=maxed?`已是本队顶薪（${moneyWk(cap)}/周）`
+        :mkt>G.salary*1.05
+          ?`合同 ${moneyWk(G.salary)} / 市场参考 ${moneyWk(mkt)} · 本队顶薪 ${moneyWk(cap)}`
+          :`合同 ${moneyWk(G.salary)} · 本队顶薪 ${moneyWk(cap)}/周`;
+    }
+    /* 设施满级后这张卡改口径为「建医疗中心」（引擎仍是 facility 分支） */
+    const medNext=kind==='facility'&&facFull&&(G.medicalTier||0)<1;
+    const cardName=medNext?'要求建医疗中心':info.name;
+    const cardDesc=medNext?'训练基地已经到顶，把预算投向运动医学与恢复科学':info.desc;
+    const cardEff=medNext?'31 岁后属性流失概率 −15%（老将生涯多撑两年）':info.effect;
     card.innerHTML=`<div class="vo-req-head">
-        <b>${info.name}</b><span class="vo-who">${info.who}</span>
+        <b>${cardName}</b><span class="vo-who">${info.who}</span>
         <span class="vo-min ${enough?'ok':'no'}">门槛 ${min}</span>
       </div>
-      <div class="vo-req-desc">${info.desc}</div>
-      <div class="vo-req-eff">${info.effect}</div>
+      <div class="vo-req-desc">${cardDesc}</div>
+      <div class="vo-req-eff">${cardEff}</div>
       ${stateTxt?`<div class="vo-req-state">${stateTxt}</div>`:''}
       <div class="vo-req-foot">
-        <span class="vo-chance-pct">${enough?`成功率 ${(chance*100).toFixed(0)}%`:'分量不足'}</span>
+        <span class="vo-chance-pct">${!enough?'分量不足'
+          :noBudget?`分量已用尽（剩 ${gate.left}）`
+          :`成功率 ${(chance*100).toFixed(0)}%`}</span>
         <span class="vo-long">${info.long}</span>
       </div>`;
     const btn=document.createElement('button');
     btn.className='vo-btn';
-    if(done){
+    if(movedLocked){
+      btn.textContent='新东家 · 下季再谈'; btn.disabled=true;
+    }else if(winterClosed){
+      btn.textContent='冬窗已关'; btn.disabled=true;
+    }else if(maxed){
+      btn.textContent=kind==='payrise'?'已封顶':'设施已完善'; btn.disabled=true; btn.classList.add('yes');
+    }else if(done){
       btn.textContent=rec&&rec.granted?'已答应':'已拒绝';
       btn.disabled=true; btn.classList.add(rec&&rec.granted?'yes':'no');
     }else if(!enough){
       btn.textContent=`需 ${min}`; btn.disabled=true;
-    }else if(left<=0){
-      btn.textContent='无机会'; btn.disabled=true;
+    }else if(noBudget){
+      btn.textContent=`分量不够`; btn.disabled=true;
+    }else if(!gate.ok){
+      btn.textContent='已谈完'; btn.disabled=true;
     }else{
-      btn.textContent='提出要求';
+      btn.textContent=medNext?'提出建设':'提出要求';
       btn.onclick=()=>doDemand(kind);
     }
     card.appendChild(btn);
     box.appendChild(card);
   });
-  /* 本休赛期记录 */
-  const log=(G.demandLog||[]).filter(r=>r.season===G.season);
+  /* 本窗口记录 */
+  const log=(G.demandLog||[]).filter(r=>r.season===G.season&&recWindow(r)===win);
   const lb=$('#vo-log');
   lb.innerHTML=log.length
-    ?'<div class="vo-log-title">本休赛期交涉记录</div>'+log.map(r=>
+    ?`<div class="vo-log-title">${winLabel}交涉记录</div>`+log.map(r=>
       `<div class="vo-log-row"><span>${r.name}</span>
         <span class="vo-res ${r.granted?'yes':'no'}">${r.granted?'俱乐部答应':'被拒绝'} · 成功率 ${r.chance}%</span></div>`).join('')
     :'';
@@ -2205,46 +2451,66 @@ function doDemand(kind){
   const info=VOICE_REQ_INFO[kind];
   const v=voiceScore(G);
   const chance=demandChance(v.total,kind);
-  openConfirm(`向${info.who}提出「${info.name}」？`,()=>{
+  const medNext=kind==='facility'&&(G.facilityTier||0)>=FACILITY_CAP&&(G.medicalTier||0)<1;
+  const reqName=medNext?'要求建医疗中心':info.name;
+  openConfirm(`向${info.who}提出「${reqName}」？`,()=>{
     const res=makeDemand(G,kind);
     if(!res.ok){
-      toast(res.reason==='noChance'?'本休赛期的要求机会用完了'
-        :res.reason==='tried'?'这个要求本休赛期已经提过了'
+      toast(res.reason==='moved'?'刚转会到新东家，本窗口不能提条件——先踢出表现，下个窗口再谈'
+        :res.reason==='windowClosed'?'冬季转会窗已关闭（第 20~23 轮开窗，只够办一件事）'
+        :res.reason==='winterKind'?'冬窗只受理补强与续约加薪，战术倾斜和设施改善请在休赛期提'
+        :res.reason==='noChance'?`本窗口最多谈成 ${demandCapOf(G)} 个要求，已经谈完了`
+        :res.reason==='noBudget'?`分量不够：还剩 ${Math.round(res.left)}，这个要求要 ${res.need}`
+        :res.reason==='tried'?'这个要求本窗口已经提过了'
+        :res.reason==='maxed'?(kind==='payrise'
+          ?`你已经拿到这家俱乐部给得起的最高周薪（${moneyWk(payCapOf(G))}/周）`
+          :`设施已满级（${FACILITY_CAP} 级）且医疗中心已建成，没有可升的了`)
         :res.reason==='lowVoice'?`话语权不足（需 ${res.min}）`:'要求无效');
       return;
     }
     saveGame();
-    renderVoice(); renderOffseason(); renderContract();
+    renderVoice(); renderOffseason(); renderContract(); renderMarketTile();
     const r=res.rec;
     if(res.granted){
       const gainTxt=kind==='tactics'?'本赛季进攻重心交给你'
         :kind==='reinforce'?`班底补强 +${r.gain} 点（现 +${r.clubBoost}）`
+        :kind==='payrise'?(r.gain>0?`周薪涨到 ${moneyWk(r.salary)}/周（+${r.pct}%）`
+          :'俱乐部答应了，但你的周薪已经顶到本队天花板')
+        :r.medical?'医疗中心建成，31 岁后属性流失减缓 15%'
         :`设施升到 ${r.facilityTier} 级`;
       openConfirm(`${info.who}答应了你的要求。`,()=>{},{
         sub:gainTxt,
         yes:'知道了', no:'关闭',
         extra:`<div class="vo-result">${kind==='tactics'
-          ?'代价：球队整体进攻期望下降 4% —— 队友的跑位要为你的习惯让路，教练组之外也有微词。'
+          ?'代价：球队整体进攻期望下降 2% —— 队友的跑位要为你的习惯让路，教练组之外也有微词。'
           :kind==='reinforce'
-            ?'买来的阵容不会永久保值：每季自然流失 2 点，想维持就得持续提要求。'
-            :'训练与恢复基地升级，密集赛程里身体扛得更住。'}</div>`
+            ?'买来的阵容不会永久保值：每季自然流失 3 点，想维持就得持续提要求。'
+            :kind==='payrise'
+              ?'涨薪会同时抬高你的薪资地位分 —— 更衣室里说话更有分量。但转会时这份合同留在旧东家。'
+              :r.medical
+                ?'运动医学与恢复科学到位：老将的身体下滑会慢下来，生涯尾段还能多踢两年高水平。'
+                :'训练与恢复基地升级，密集赛程里身体扛得更住。'}</div>`
       });
     }else{
       openConfirm(`${info.who}没有答应。`,()=>{},{
         sub:`成功率 ${r.chance}% · 声望 −${r.repLoss}`,
         yes:'知道了', no:'关闭',
-        extra:`<div class="vo-result">这次交涉没有消耗你的要求机会，但「${info.name}」本休赛期不能再提 —— 换个要求，或者攒够分量再来。</div>`
+        extra:`<div class="vo-result">这次交涉没有消耗你的要求机会，但「${reqName}」本休赛期不能再提 —— 换个要求，或者攒够分量再来。</div>`
       });
     }
   },{
-    sub:`${info.effect}`,
+    sub:`${medNext?'31 岁后属性流失概率 −15%（老将生涯多撑两年）':info.effect}`,
     yes:'提出', no:'再想想',
     warn:`成功率 ${(chance*100).toFixed(0)}%。被拒不消耗机会，但掉 ${VOICE_REFUSE_REP} 点声望，且这个要求本休赛期作废。`,
     extra:`<div class="vo-result">${kind==='tactics'
-      ?'注意：这是取舍不是白拿 —— 你多拿的球权是从队友嘴里抢的，球队整体期望会降 4%。'
+      ?'注意：这是取舍不是白拿 —— 你多拿的球权是从队友嘴里抢的，球队整体期望会降 2%。'
       :kind==='reinforce'
-        ?'注意：补强每季自然流失 2 点（人会老、会被卖），累计上限 10 点。'
-        :'注意：设施是长期资产，但转会时会留在旧东家。'}</div>`
+        ?'注意：补强每季自然流失 3 点（人会老、会被卖），累计上限 24 点。'
+        :kind==='payrise'
+          ?`注意：这家俱乐部给得起的上限是 ${moneyWk(payCapOf(G))}/周。想要更高的收入，得去更大的俱乐部。`
+          :medNext
+            ?'注意：医疗中心只延缓衰退，不会让你重返巅峰 —— 31 岁后属性仍然只减不增。'
+            :'注意：设施是长期资产，但转会时会留在旧东家。'}</div>`
   });
 }
 
@@ -2260,9 +2526,12 @@ function bindOffseason(){
   const c=$('#os-contract'); if(c) c.onclick=()=>{ renderContract(); openPanel('ov-contract'); };
   const r=$('#os-retire');
   if(r) r.onclick=()=>{
+    /* 1204.8c：显式给按钮文案。确认层全局复用，不传就会挂着上一次
+       弹窗的「查看报价 / 稍后再看」（用户实测）。 */
     openConfirm('确定要结束职业生涯吗？',()=>{ closePanel('ov-contract'); retireFlow(); },{
       sub:`${G.name} · ${G.age} 岁 · 出场 ${G.careerStats.apps} 场`,
-      warn:'退役后本存档的生涯将结束，只能回看荣誉墙。'
+      warn:'退役后本存档的生涯将结束，只能回看荣誉墙。',
+      yes:'结束生涯', no:'再踢一阵'
     });
   };
   /* 1204.2 主动示好 */
@@ -2277,6 +2546,11 @@ function bindOffseason(){
 
 function retireFlow(){
   retire(G);
+  /* 1204.6：主动退役也要过一遍成就检查 —— 「一人一城」「传奇退役」
+     都以 G.retired 为门槛，旧版只在 finishSeason（强制退役）里查，
+     主动退役的玩家永远拿不到这两枚。 */
+  const unl=checkAchievements({season:true});
+  if(unl.length) setTimeout(()=>toast('成就解锁：'+unl.map(u=>u.name).join('、')),600);
   switchScreen('main');
   /* Phase D：退役走独立生涯报告层（不再是纯文字过场） */
   showRetire([]);
@@ -2654,14 +2928,24 @@ function renderTop(){
   $('#v-pos').textContent=G.position;
   $('#v-age').textContent=G.age+' 岁';
   $('#v-club').textContent=`${myClubName(G)} · ${tierName(G.clubTier)}`;
-  $('#v-season').textContent=`第 ${G.season} 赛季 · 第 ${Math.min(viewRound+1,fixtures.length||1)} / ${fixtures.length||34} 轮`;
+  $('#v-season').textContent=G.retired
+    ?`生涯已退役 · ${G.history.length} 个赛季`
+    :`第 ${G.season} 赛季 · 第 ${Math.min(viewRound+1,fixtures.length||1)} / ${fixtures.length||34} 轮`;
   const badge=$('#achv-badge');
   if(badge) badge.textContent=ACHIEVEMENTS.filter(a=>G.achievements&&G.achievements[a.id]).length;
   const seasonOver = viewRound>=fixtures.length;
   const btn=$('#btn-continue');
   if(btn){
     btn.disabled = !!G.retired;
-    btn.textContent = G.retired?'已退役':seasonOver?'赛季收官':'继续';
+    btn.textContent = G.retired?'已退役':seasonOver?'赛季收官'
+      :(playerInjured(G)?`继续 · 伤缺 ${G.playerInjury.weeks} 周`:'继续');
+  }
+  /* 1204.6：退役回看模式下模拟按钮同步禁用（openSimSeason 本有守卫，
+     但按钮亮着会误导玩家以为还能推进赛季） */
+  const simBtn=$('#btn-sim-season');
+  if(simBtn){
+    simBtn.disabled=!!G.retired;
+    simBtn.textContent=G.retired?'已退役':'模拟赛季';
   }
 }
 
@@ -2709,7 +2993,13 @@ function renderTiles(){
     $('#tile-play-foot').textContent='—';
   }else{
     $('#tile-role').textContent=appr.role;
-    $('#tile-minutes').textContent=`预期上场 ${appr.expectMinutes} 分钟`;
+    /* 1205.0c：伤期预期上场改「伤缺 N 周」（定位保留，不因伤降档），
+       玩家一眼知道这周上不了。注意只换这一行文案 ——
+       1205.0c 初版误写成独立 else-if 分支，把健康路径整段吞掉，
+       正常开局现状格三行全是占位横线（玩家实测反馈）。 */
+    $('#tile-minutes').textContent=playerInjured(G)
+      ?`伤缺 · 还剩 ${G.playerInjury.weeks} 周`
+      :`预期上场 ${appr.expectMinutes} 分钟`;
     /* 脚注改「赛季场均出场」（v1201.19）
        ------------------------------------------------------------
        玩家原话：「现状中下边的体能显示有些多余，因为显然训练下面的
@@ -2758,6 +3048,96 @@ function renderTiles(){
   renderFixtureTile();
   renderLeagueTile();
   renderCupTile();
+  renderMarketTile();
+}
+
+/* ============================================================
+   1205.0 P2c 冬季转会窗（主界面宽幅条 + 面板）
+   ------------------------------------------------------------
+   半程（第 19~23 轮）开一次，只够办一件事：走（示好 1 次）或
+   留（向母队提 1 个要求）。窗口期外整条隐藏，主界面仍是 3 行 6 格。
+   全部读确定性预览（winterInfo / canDemand），零 RNG 消耗。 */
+function renderMarketTile(){
+  const el=$('#tile-market');
+  if(!el||!G) return;
+  const info=winterInfo(G);
+  /* 只在窗口期内出现（办完事也留着，显示「已办」而不是凭空消失） */
+  const show=!G.retired&&info.phase!=='before'&&info.phase!=='closed';
+  el.style.display=show?'':'none';
+  if(!show) return;
+  const left=$('#tile-market-left');
+  if(left) left.textContent=info.open?`还剩 ${info.roundsLeft} 轮`:'已办';
+  const badge=$('#tile-market-badge');
+  if(badge){
+    badge.textContent=info.open?'开窗':'已办';
+    badge.className='mk-badge'+(info.open?'':' used');
+  }
+  const main=$('#tile-market-main'), sub=$('#tile-market-sub');
+  if(info.open){
+    if(main) main.textContent='半程了 —— 走，还是让俱乐部买人？';
+    if(sub) sub.textContent='示好 1 次，或向母队提 1 个要求（二选一）';
+  }else{
+    const ap=info.log[0], dm=info.demands[0];
+    if(main) main.textContent=ap?`已向 ${ap.club} 示好（兴趣 ${ap.interest}）`
+      :dm?`${dm.name} · ${dm.granted?'俱乐部答应':'被拒绝'}`:'本窗口已处理';
+    if(sub) sub.textContent='冬窗只够办一件事 · 下个窗口在赛季结束后';
+  }
+}
+/* 冬窗面板：把「现在能做什么」摆在最上面，两个入口直通已有面板 */
+function renderMarket(){
+  if(!G) return;
+  const info=winterInfo(G);
+  const st=$('#mk-state');
+  if(st){
+    st.textContent=info.open?'开窗中':info.phase==='used'?'本窗口已办':'已关窗';
+    st.className='mk-state'+(info.open?'':' off');
+  }
+  const note=$('#mk-note');
+  if(note) note.textContent=info.open
+    ?`第 ${WINTER_OPEN_ROUND+1}~${WINTER_CLOSE_ROUND} 轮 · 还剩 ${info.roundsLeft} 轮`
+    :'窗口已关闭';
+  const why=$('#mk-why');
+  if(why){
+    const pos=G.league?leaguePos(G.league,G.clubIdx):0;
+    why.textContent=info.open
+      ?`半程 ${viewRound} 轮踢完，球队排在第 ${pos} 位。真实足坛的冬窗就是为这种时刻存在的：看清了这支队的天花板，要么换个地方，要么让俱乐部掏钱。这个窗口只够办一件事。`
+      :'冬窗已经处理完毕。下一个转会窗口在本赛季结束后的休赛期。';
+  }
+  const box=$('#mk-choices');
+  if(box){
+    box.innerHTML='';
+    /* 走：示好 */
+    const apLocked=demandMadeThisWindow(G);
+    const go=document.createElement('button');
+    go.className='mk-choice';
+    go.innerHTML=`<b>走 · 主动示好</b>
+      <i>向心仪球队抛出橄榄枝，兴趣 ≥60 递报价。冬窗只有 1 次机会（夏窗 3 次）。</i>
+      <span class="mk-tag">${apLocked?'已向母队开口 · 关闭':info.open?`剩余 ${info.approachesLeft} 次`:'已用'}</span>`;
+    go.disabled=!info.open||apLocked||info.approachesLeft<=0;
+    go.onclick=()=>{ closePanel('ov-market'); renderApproach(); openPanel('ov-approach',{from:'ov-market'}); };
+    box.appendChild(go);
+    /* 留：话语权（冬窗只受理补强/加薪） */
+    const okKinds=WINTER_DEMAND_KINDS.filter(k=>canDemand(G,k).ok);
+    const stay=document.createElement('button');
+    stay.className='mk-choice';
+    stay.innerHTML=`<b>留 · 向母队提要求</b>
+      <i>冬窗只受理「补强」与「续约加薪」—— 战术倾斜和设施改善是季前工程。只能提 1 个。</i>
+      <span class="mk-tag">${transferredThisWindow(G)?'新东家 · 关闭'
+        :okKinds.length?`可提：${okKinds.map(k=>VOICE_REQ_INFO[k].name.replace('要求','')).join(' / ')}`
+        :info.open?'分量不够或已提过':'已用'}</span>`;
+    stay.disabled=!info.open||!okKinds.length;
+    stay.onclick=()=>{ closePanel('ov-market'); renderVoice(); openPanel('ov-voice',{from:'ov-market'}); };
+    box.appendChild(stay);
+  }
+  const lb=$('#mk-log');
+  if(lb){
+    const rows=[];
+    info.log.forEach(a=>rows.push(`<div class="mk-log-row"><span>${a.club}</span>
+      <span class="mk-res ${a.offer?'yes':'no'}">兴趣 ${a.interest} · ${a.offer?'递报价':'婉拒'}</span></div>`));
+    info.demands.forEach(r=>rows.push(`<div class="mk-log-row"><span>${r.name}</span>
+      <span class="mk-res ${r.granted?'yes':'no'}">${r.granted?'俱乐部答应':'被拒绝'} · 成功率 ${r.chance}%</span></div>`));
+    lb.innerHTML=rows.length?'<div class="mk-log-title">本冬窗记录</div>'+rows.join(''):'';
+  }
 }
 
 /* ============================================================
@@ -3053,7 +3433,7 @@ function renderCupCompPanel(id){
           const sc=r.score?`${r.score[0]}-${r.score[1]}`:'—';
           const extra=r.pens?`<small> 点球${r.pens[0]}-${r.pens[1]}</small>`:(r.et?'<small> 加时</small>':'');
           const rating=r.played===false||r.rating==null
-            ?'—<small> 未登场</small>':Number(r.rating).toFixed(1);
+            ?`—<small> ${r.injured?'伤缺':'未登场'}</small>`:Number(r.rating).toFixed(1);
           const res=r.win?'<small class="up-txt"> 晋级</small>':'<small class="down-txt"> 出局</small>';
           return `<tr><td>${r.round}</td><td>${crestHtml(null,null,r.opp,14)} ${r.home?'主':'客'} ${r.opp||'—'}</td>
             <td>${sc}${extra}${res}</td><td>${r.minutes||0}</td>
@@ -3095,7 +3475,7 @@ function playCupMatch(auto){
     renderAll();
     const champion=!!(r.res&&r.res.won);
     const res=champion?'夺冠':(m.penalties?(m.penWin?'点球晋级':'点球出局'):(m.win?'胜':'负'));
-    toast(`${pv.cupName}：${m.score[0]}-${m.score[1]} ${res} ${pv.opp}${m.played?` · 评分 ${m.rating.toFixed(1)}`:' · 未登场'}`);
+    toast(`${pv.cupName}：${m.score[0]}-${m.score[1]} ${res} ${pv.opp}${m.played?` · 评分 ${m.rating.toFixed(1)}`:(m.injured?' · 伤缺':' · 未登场')}`);
     afterCupSettled(r);
     /* 1203.9：自动模式（模拟/收官）杯赛结算后直接续联赛，
        恢复已在 cupPlayWeek 入账；播放模式由 closeMatchLayer 续播。
@@ -3470,7 +3850,11 @@ function renderFixturePanel(){
   }
   const calNote=$('#fx-cal-note');
   if(calNote){
-    if(shieldPending(G)){
+    /* 1205.0c：伤期日历说明 —— 训练照常、比赛观战，还剩几周 */
+    if(playerInjured(G)){
+      calNote.innerHTML=`伤缺期：周一~周五<b>照常训练</b> → 比赛日你只能观战（球队按没有你的阵容踢）。还剩 <b>${G.playerInjury.weeks} 周</b>康复，归零自动复出。`;
+      calNote.style.display='';
+    }else if(shieldPending(G)){
       calNote.innerHTML=`揭幕周：周一~周五照常训练 → <b>周六社区盾</b> → 周日休整。联赛第一轮下周才开打，本周只有这一场比赛。`;
       calNote.style.display='';
     }else if(isDoubleWeekNow(G)){
@@ -3690,6 +4074,15 @@ function renderDataPanel(){
   }
   renderDataCompDetail();
 
+  /* 1205.0b：本赛季实时评选（射手王 / 助攻王）。
+     零 RNG，每次渲染重算 —— 玩家想知道「我现在算第几号人物」。
+     文案写「暂列」：赛季没踢完，这不是最终结果。 */
+  const lv=$('#data-awards');
+  if(lv) lv.innerHTML=liveAwardHtml(G);
+  /* 生涯累计荣誉（与生涯页同口径） */
+  const dh=$('#data-honors');
+  if(dh) dh.innerHTML=honorWallHtml(G);
+
   const log=$('#season-log');
   if(!log) return;
   const arr=(G.matchLog||[]).slice().reverse().slice(0,5);
@@ -3699,7 +4092,7 @@ function renderDataPanel(){
   tbl.innerHTML='<tr><th>轮</th><th>对手</th><th>比分</th><th>分钟</th><th>球/助</th><th>评分</th></tr>';
   arr.forEach(h=>{
     const tr=document.createElement('tr');
-    const rating=h.played===false?`${Number(h.rating).toFixed(1)}<small> 未登场</small>`:`${Number(h.rating).toFixed(1)}`;
+    const rating=h.played===false?`${Number(h.rating).toFixed(1)}<small> ${h.injured?'伤缺':'未登场'}</small>`:`${Number(h.rating).toFixed(1)}`;
     tr.innerHTML=`<td>${h.round}</td><td>${h.home?'主':'客'} ${h.opp}</td>
       <td>${h.score[0]}-${h.score[1]}</td><td>${h.minutes||0}</td>
       <td>${h.goals}/${h.assists}</td><td>${rating}</td>`;
@@ -3721,14 +4114,14 @@ function renderDataCompDetail(){
     minutes=S.minutes||0; ratings=S.ratings||[]; motm=S.motm||0;
     rows=(G.matchLog||[]).slice().reverse().slice(0,5).map(h=>({
       tag:'联赛',round:h.round,opp:h.opp,home:h.home,score:h.score,
-      minutes:h.minutes,goals:h.goals,assists:h.assists,rating:h.rating,played:h.played}));
+      minutes:h.minutes,goals:h.goals,assists:h.assists,rating:h.rating,played:h.played,injured:h.injured}));
   }else if(dataCompFocus==='league'){
     name='联赛';
     apps=S.lgApps||0; goals=S.lgGoals||0; assists=S.lgAssists||0;
     minutes=S.lgMinutes||0; ratings=S.lgRatings||[]; motm=S.lgMotm||0;
     rows=(G.matchLog||[]).slice().reverse().slice(0,5).map(h=>({
       tag:'联赛',round:h.round,opp:h.opp,home:h.home,score:h.score,
-      minutes:h.minutes,goals:h.goals,assists:h.assists,rating:h.rating,played:h.played}));
+      minutes:h.minutes,goals:h.goals,assists:h.assists,rating:h.rating,played:h.played,injured:h.injured}));
   }else{
     const def=CUP_DEFS[dataCompFocus];
     name=def?def.name:dataCompFocus;
@@ -3737,7 +4130,7 @@ function renderDataCompDetail(){
     minutes=cb.minutes||0; ratings=cb.ratings||[]; motm=cb.motm||0;
     rows=(G.cupLog||[]).filter(r=>r.cup===dataCompFocus).slice().reverse().slice(0,5).map(r=>({
       tag:r.round,round:null,opp:r.opp,home:r.home,score:r.score,
-      minutes:r.minutes,goals:r.goals,assists:r.assists,rating:r.rating,played:r.played}));
+      minutes:r.minutes,goals:r.goals,assists:r.assists,rating:r.rating,played:r.played,injured:r.injured}));
   }
   const avg=ratings.length?(ratings.reduce((a,b)=>a+b,0)/ratings.length):0;
   const avgMin=apps?Math.round(minutes/apps):0;
@@ -3755,7 +4148,7 @@ function renderDataCompDetail(){
   }else{
     logHtml='<table class="season-table"><tr><th>赛事</th><th>对手</th><th>比分</th><th>分钟</th><th>球/助</th><th>评分</th></tr>'+
       rows.map(r=>{
-        const rating=r.played===false?`${Number(r.rating||0).toFixed(1)}<small> 未登场</small>`:`${Number(r.rating||0).toFixed(1)}`;
+        const rating=r.played===false?`${Number(r.rating||0).toFixed(1)}<small> ${r.injured?'伤缺':'未登场'}</small>`:`${Number(r.rating||0).toFixed(1)}`;
         const sc=r.score?`${r.score[0]}-${r.score[1]}`:'—';
         return `<tr><td>${r.tag}</td><td>${r.home?'主':'客'} ${r.opp||'—'}</td>
           <td>${sc}</td><td>${r.minutes||0}</td><td>${r.goals}/${r.assists}</td><td>${rating}</td></tr>`;
@@ -3897,7 +4290,7 @@ function renderImpactPanel(){
   const arr=(G.matchLog||[]).slice().reverse().slice(0,5);
   $('#impact-log').innerHTML=arr.length?arr.map(h=>{
     const imp=typeof h.impact==='number'?h.impact:(h.played===false?null:0);
-    if(imp===null) return `<div class="il-row"><span>第 ${h.round} 轮 · ${h.opp}</span><b class="muted">未登场 · 无法评估</b></div>`;
+    if(imp===null) return `<div class="il-row"><span>第 ${h.round} 轮 · ${h.opp}</span><b class="muted">${h.injured?'伤缺':'未登场'} · 无法评估</b></div>`;
     const cls=imp>0.15?'up':imp<-0.15?'down':'flat';
     return `<div class="il-row"><span>第 ${h.round} 轮 · ${h.home?'主':'客'} ${h.opp}</span>
       <b class="${cls}">${imp>0?'+':''}${imp.toFixed(1)}</b></div>`;
@@ -4020,6 +4413,9 @@ function closeMonthReport(){
   $('#ov-report').classList.remove('show');
 }
 function maybeShowReport(){
+  /* 1205.0c：队医报告优先于月报 —— 受伤是大事，先让玩家知道要缺几周，
+     月报随后再弹（pendingReport 不丢，下次 maybeShowReport 会取到）。 */
+  if(maybeShowInjury()) return true;
   const rep=takePendingReport();
   if(rep){ showMonthReport(rep); return true; }
   return false;
@@ -4156,7 +4552,31 @@ function renderStatusPanel(){
   if(!G) return;
   const plan=appearancePlan(G);
   $('#st-role').textContent=plan.role;
-  $('#st-expect').textContent=plan.expectMinutes+' 分钟';
+  /* 1204.8c：升档进度可见 —— 玩家该知道「还差几场达标」，
+     而不是对着均分 6.8 疑惑为什么还是替补。门槛按目标档位：
+     升先发 6.5 / 升核心 7.0（ROLE_UP_MIN）。冷却期单独提示。 */
+  const upEl=$('#st-up');
+  if(upEl){
+    const i=ROLE_ORDER.indexOf(G.roleId);
+    if(i<0||i>=ROLE_ORDER.length-1){
+      upEl.textContent='已是队内核心，保持状态';
+    }else if((G.roleChangeCd||0)>0){
+      upEl.textContent=`刚调整过定位，${G.roleChangeCd} 轮内不再变动`;
+    }else{
+      const to=ROLE_ORDER[i+1], min=ROLE_UP_MIN[to]||7.0;
+      const log=Array.isArray(G.lowStreakLog)?G.lowStreakLog:[];
+      let streak=0;
+      for(let k=log.length-1;k>=0;k--){ if(log[k]>=min) streak++; else break; }
+      const need=Math.max(0,ROLE_UP_STREAK-streak);
+      upEl.textContent=need>0
+        ?`升${ROLE_PLAN[to].name}：连续 ${ROLE_UP_STREAK} 场 ≥${min.toFixed(1)}，当前连续 ${streak} 场达标`
+        :`已连续 ${streak} 场 ≥${min.toFixed(1)}，下一场结算升${ROLE_PLAN[to].name}`;
+    }
+  }
+  /* 1205.0c：伤期预期上场 = 0（观战），康复后回到定位计划 */
+  $('#st-expect').textContent=playerInjured(G)
+    ?`0 分钟 · 伤缺 ${G.playerInjury.weeks} 周`
+    :plan.expectMinutes+' 分钟';
   /* 近5场评分 */
   const recent=G.seasonStats.ratings.slice(-5);
   const recentAvg=recent.length?(recent.reduce((a,b)=>a+b,0)/recent.length):null;
@@ -4183,6 +4603,203 @@ function renderStatusPanel(){
   if(exEl) exEl.textContent=`第 ${bandDef.basePos} 名`;
   /* 1203.1：球迷态度已移除 —— 杯赛加入后，球队氛围由赛事成绩承载，
      不再单独维护一条「球迷满意度」读数（玩家要求删除）。 */
+  /* 1205.0c：伤期教练态度 = 安心养伤（不拿近 5 场评分说事，
+     那段时间你根本没上场；定位也不会因伤缺被降档） */
+  if(playerInjured(G)) $('#st-coach').textContent='安心养伤，位置给你留着';
+  renderInjuryBlock();
+}
+/* 1205.0c 球员伤病块（现状面板底部）。
+   只在「你本人」在伤时显示：伤情 + 还剩几周 + 康复进度条。
+   stable 档 playerInjury 恒 null → 整块隐藏，面板与 1204.x 完全一样。 */
+function renderInjuryBlock(){
+  const box=$('#st-injury');
+  if(!box||!G) return;
+  const inj=playerInjured(G)?G.playerInjury:null;
+  box.style.display=inj?'':'none';
+  if(!inj) return;
+  const cnt=$('#st-inj-count');
+  if(cnt) cnt.textContent=`还缺 ${inj.weeks} 周`;
+  const lb=$('#st-inj-list');
+  if(lb){
+    const done=Math.max(0,(inj.total||inj.weeks)-inj.weeks);
+    const total=inj.total||inj.weeks;
+    const pct=Math.round(done/total*100);
+    lb.innerHTML=
+      `<div class="st-inj-row"><span>${inj.name}</span><b>${inj.minor?'轻伤':'重伤'}</b></div>`+
+      `<div class="st-inj-bar"><i style="width:${pct}%"></i></div>`+
+      `<div class="st-inj-note">康复进度 ${done}/${total} 周 · 伤期照常训练，比赛只能观战（球队按没有你的阵容踢）。${(G.medicalTier||0)>0?'医疗中心已生效：康复更快。':''}</div>`;
+  }
+}
+
+/* ============================================================
+   1205.0b · 荣誉室（冠军按数量聚合 + 个人荣誉）
+   ------------------------------------------------------------
+   玩家原话：「冠军用数量计算，现在每条都用金色底直接写，联赛和杯赛
+   不好区分（最好能直接搞到真实奖杯的小素材），另外加入射手王和助攻王
+   逻辑…也加入到个人荣誉中。」
+
+   三处展示（生涯页 / 退役报告 / 数据面板）共用下面这一套函数，
+   保证「英超 ×3」在哪个面板里都是同一个数、同一张图。
+
+   素材：assets/trophies/*.svg —— 按真实奖杯的标志性轮廓手绘的美漫风
+   矢量图（粗墨描边与全站 --ink 一致）。为什么不用真实照片：
+     ① 真实奖杯照片有版权，本作是公开发布的作品；
+     ② 照片缩到 20~28px 只剩一团金属色，反而分不清；
+     ③ 照片的写实光影与全站的粗描边 + 硬投影语言冲突。
+   轮廓取的是各奖杯**真正可辨的特征**：英超宽口双耳带王冠、
+   足总杯带盖银罐、联赛杯细高球颈、社区盾是盾不是杯、
+   金靴是鞋、助攻王是传球弧线。20px 下就能分辨。
+   ============================================================ */
+
+/* 冠军分组：联赛按级别、杯赛按赛事、未知按名称。
+   返回 [{ key, kind, label, icon, count, years:[...] }]，按展示权重排序。
+   老档的 kind 已在 migrateSave 里回填；这里对缺 kind 的条目再兜一次，
+   保证任何来源的存档都不会把奖杯漏掉。 */
+const TROPHY_CUP_ORDER=['fa','lc','shield'];
+function trophyGroups(g){
+  const gg=g||G;
+  const list=(gg&&Array.isArray(gg.trophies))?gg.trophies:[];
+  const map={};
+  list.forEach(t=>{
+    if(!t) return;
+    let key,kind,label,icon;
+    if(t.kind==='cup'||(!t.kind&&t.cup&&CUP_DEFS[t.cup])){
+      const id=t.cup;
+      key='cup-'+id; kind='cup';
+      label=CUP_DEFS[id]?CUP_DEFS[id].name:String(t.name||'杯赛');
+      icon=id;
+    }else if(t.kind==='league'||(!t.kind&&typeof t.tier==='number')){
+      const tier=t.tier||1;
+      key='lg-'+tier; kind='league';
+      label=tierName(tier)+'冠军'; icon='league';
+    }else{
+      /* 兜底：按 name 反查（migrateSave 已处理绝大多数情形） */
+      const nm=String(t.name||'');
+      const hit=CLUB_TIERS.find(c=>nm===c.name+'冠军');
+      const cupHit=CUP_ORDER.find(id=>nm===CUP_DEFS[id].name+'冠军');
+      if(hit){ key='lg-'+hit.tier; kind='league'; label=nm; icon='league'; }
+      else if(cupHit){ key='cup-'+cupHit; kind='cup'; label=CUP_DEFS[cupHit].name; icon=cupHit; }
+      else { key='other-'+nm; kind='other'; label=nm||'其他冠军'; icon='other'; }
+    }
+    if(!map[key]) map[key]={key,kind,label,icon,count:0,years:[],tier:t.tier||0};
+    map[key].count++;
+    if(typeof t.year==='number') map[key].years.push(t.year);
+  });
+  /* 排序：联赛（级别从高到低）→ 足总杯 → 联赛杯 → 社区盾 → 其他。
+     这是现实里球迷心中的分量顺序，也是玩家最想先看到的那一座。 */
+  const weight=r=>{
+    if(r.kind==='league') return r.tier||9;
+    if(r.kind==='cup') return 10+TROPHY_CUP_ORDER.indexOf(r.key.slice(4));
+    return 20;
+  };
+  return Object.values(map).sort((a,b)=>weight(a)-weight(b)||a.label.localeCompare(b.label));
+}
+/* 奖杯图（img + 文字兜底，与 crestHtml 同范式：图挂不上也不塌版） */
+function trophyIconHtml(icon,size){
+  const s=size||28;
+  return `<img class="tp-ico" src="assets/trophies/${icon}.svg" width="${s}" height="${s}" alt="">`;
+}
+/* 年份列表压成紧凑串：2026、2028~2030、2033 —— 十几座奖杯也不刷屏 */
+function trophyYearsText(years){
+  const ys=(years||[]).slice().sort((a,b)=>a-b);
+  if(!ys.length) return '';
+  const out=[]; let i=0;
+  while(i<ys.length){
+    let j=i;
+    while(j+1<ys.length&&ys[j+1]===ys[j]+1) j++;
+    out.push(j>i?`${ys[i]}~${ys[j]}`:String(ys[i]));
+    i=j+1;
+  }
+  return out.join('、');
+}
+/* 冠军室 HTML（分组计数卡）。compact=true 用于退役报告的深色墙。 */
+function trophyWallHtml(g,compact){
+  const rows=trophyGroups(g);
+  if(!rows.length) return '';
+  return `<div class="tp-wall${compact?' compact':''}">`+rows.map(r=>
+    `<div class="tp-card k-${r.kind}">
+      ${trophyIconHtml(r.icon,compact?26:32)}
+      <div class="tp-txt">
+        <div class="tp-name">${r.label}</div>
+        <div class="tp-years">${trophyYearsText(r.years)||'—'}</div>
+      </div>
+      <b class="tp-count">×${r.count}</b>
+    </div>`).join('')+`</div>`;
+}
+
+/* 个人荣誉：射手王 / 助攻王按奖项聚合计数 + 逐季明细。
+   与团队冠军**分开陈列** —— 一个是球队赢的，一个是你自己赢的。 */
+function honorGroups(g){
+  const gg=g||G;
+  const list=(gg&&Array.isArray(gg.awards))?gg.awards:[];
+  return AWARD_DEFS.map(def=>{
+    const mine=list.filter(a=>a.id===def.id&&a.won)
+      .slice().sort((a,b)=>a.season-b.season);
+    return { id:def.id, name:def.name, icon:def.icon, unit:def.unit, rule:def.rule,
+      count:mine.length, items:mine };
+  });
+}
+function honorWallHtml(g){
+  const rows=honorGroups(g);
+  const any=rows.some(r=>r.count>0);
+  if(!any){
+    return `<div class="hn-empty">还没有个人奖项。射手王与助攻王按<b>联赛</b>数据评选（杯赛不计），
+      且出场需达到联赛轮次的 60%。</div>`;
+  }
+  return `<div class="hn-wall">`+rows.filter(r=>r.count>0).map(r=>
+    `<div class="hn-card">
+      ${trophyIconHtml(r.icon,32)}
+      <div class="hn-txt">
+        <div class="hn-name">${r.name}<b class="hn-count">×${r.count}</b></div>
+        <div class="hn-list">${r.items.map(a=>
+          `<span class="hn-item">${a.year} ${tierName(a.tier)} ${a.value}${r.unit}</span>`).join('')}</div>
+      </div>
+    </div>`).join('')+`</div>`;
+}
+/* 评选标准说明（生涯页与数据面板共用；玩家明确要求「思考怎么生成一个评选标准」，
+   标准必须能被玩家看到，不能是黑箱）。 */
+function awardRuleHtml(){
+  return `<div class="hn-rule">
+    <div class="hn-rule-t">评选标准</div>
+    <div class="hn-rule-row"><b>口径</b><span>只算联赛进球 / 助攻，杯赛不计</span></div>
+    <div class="hn-rule-row"><b>门槛</b><span>出场 ≥ 联赛轮次的 60%（38 轮 → 23 场）</span></div>
+    <div class="hn-rule-row"><b>对手</b><span>全联赛 20 队各一名头号射手 / 助攻手，按球队真实进球、
+      队内份额、球队风格与球员能力推算</span></div>
+    <div class="hn-rule-row"><b>并列</b><span>产量相同先比场均效率，再比球队排名</span></div>
+  </div>`;
+}
+
+/* 本赛季实时评选（数据面板用）：零 RNG，可每次渲染重算。
+   还没踢完的赛季给的是「当下排名」，不是最终结果 —— 文案写清「暂列」。 */
+function liveAwardHtml(g){
+  const gg=g||G;
+  if(!gg||!gg.league) return '';
+  const S=gg.seasonStats||{};
+  const board=leagueAwardBoard(gg.league,{
+    name:gg.name, clubIdx:gg.clubIdx,
+    goals:S.lgGoals||0, assists:S.lgAssists||0, apps:S.lgApps||0
+  });
+  const cards=AWARD_DEFS.map(def=>{
+    const mine=awardMyRow(board,def.kind);
+    if(!mine) return '';
+    const top=board[def.kind][0];
+    const gap=Math.max(0,Math.round(top.value)-Math.round(mine.value));
+    const lead=mine.eligible&&mine.rank===1;
+    const state=lead?'暂列第一':`暂列第 ${mine.rank}`;
+    const note=!mine.eligible
+      ? `出场 ${mine.apps}/${board.minApps} 场，未达评选门槛`
+      : (lead?`领先第二名 ${Math.max(0,Math.round(mine.value)-Math.round((board[def.kind][1]||{value:0}).value))} ${def.unit}`
+             :`距榜首 ${gap} ${def.unit}（${top.club}）`);
+    return `<div class="lv-card${lead?' lead':''}">
+      ${trophyIconHtml(def.icon,28)}
+      <div class="lv-txt">
+        <div class="lv-name">${def.name}<b>${Math.round(mine.value)} ${def.unit}</b></div>
+        <div class="lv-state">${state}</div>
+        <div class="lv-note">${note}</div>
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="lv-wall">${cards}</div>`;
 }
 
 /* ---------- 生涯页（每场同步更新） ---------- */
@@ -4198,6 +4815,7 @@ function renderCareer(){
       <div class="stat-card"><div class="num">${G.careerStats.goals}</div><div class="lab">进球</div></div>
       <div class="stat-card"><div class="num">${G.careerStats.assists}</div><div class="lab">助攻</div></div>
       <div class="stat-card"><div class="num">${G.trophies.length}</div><div class="lab">冠军</div></div>
+      <div class="stat-card"><div class="num">${(G.awards||[]).length}</div><div class="lab">个人荣誉</div></div>
       <div class="stat-card"><div class="num">${avg}</div><div class="lab">生涯评分</div></div>
     </div>`;
   const hist=$('#career-history'); hist.innerHTML='';
@@ -4217,9 +4835,14 @@ function renderCareer(){
     hist.appendChild(tbl);
   }
   const tp=$('#trophies-list');
-  tp.innerHTML=G.trophies.length?
-    G.trophies.map(t=>`<span class="trophy-chip">${t.year} ${t.name}</span>`).join(''):
-    '<span class="muted">暂无冠军奖杯。</span>';
+  if(tp){
+    /* 1205.0b：冠军室改分组计数（赛事名 + ×N + 年份），不再每座一条金底 chip */
+    tp.innerHTML=G.trophies.length?trophyWallHtml(G):
+      '<span class="muted">暂无冠军奖杯。</span>';
+  }
+  /* 1205.0b：个人荣誉区（射手王 / 助攻王），与团队冠军分开陈列 */
+  const hn=$('#honors-list');
+  if(hn) hn.innerHTML=honorWallHtml(G)+awardRuleHtml();
 }
 
 /* ---------- 成就页 ---------- */
@@ -4399,6 +5022,24 @@ function hudScoreAfter(score,ms){
   },ms);
 }
 
+/* 1204.8c 延迟推评分（用户：「评分会先于事件结果刷新，看一眼评分
+   就知道成功还是失败了」）。
+   ------------------------------------------------------------
+   引擎在 push 节拍前就把 rating 算完了（成功 +0.x / 失败 −0.x），
+   旧实现在**铺垫段**就 setHud(b.rating) —— 结果框还没弹，HUD 评分
+   已经跳了：涨=成功、跌=失败，提前剧透。
+   现在评分与比分同一条纪律：铺垫段只推分钟，评分等结果徽章落定
+   （1100ms，与 hudScoreAfter 同拍）再确认。
+   token 校验同理：迟到回调不得把上一场的评分写进新一场。 */
+function hudRatingAfter(rating,ms){
+  if(typeof rating!=='number'||!isFinite(rating)) return;
+  const t=matchToken;
+  setTimeout(()=>{
+    if(t!==matchToken) return;
+    setHud(null,null,rating);
+  },ms);
+}
+
 /* v1138：体能数值的三色提示。
    玩家要求体能回到「显示数值」，但纯黑数字读不出危险 ——
    63% 和 28% 在小字号下是一个感觉。所以数值为主、颜色为辅：
@@ -4493,7 +5134,11 @@ async function runMatchBeats(token){
        这里不推比分不会丢状态。 */
     if(b.type==='key' && lastMin && !b.__hudCaught){
       b.__hudCaught=true;
-      setHud(b.minute,null,(typeof b.rating==='number')?b.rating:lastRating);
+      /* 1204.8c：评分与比分同一条纪律。这里只补**被跳过时段**的
+         历史评分 lastRating，绝不推 b.rating —— 那是本拍已算完的
+         成败加减值，提前跳等于剧透结果（涨=成功、跌=失败）。
+         本拍评分交给 renderBeat 内的 hudRatingAfter(1100) 等徽章落定再确认。 */
+      setHud(b.minute,null,lastRating);
     }
     try{
       const jumped=await renderBeat(b,token,i,beats);
@@ -4803,7 +5448,9 @@ async function renderBeat(b,token,idx,beats){
        版式完全一致，也顺带把这一拍的高度又降下来 ——
        之前「行数多就出滚动条」的根源正是它多占的那一行。 */
     const waitText=b.side===1?'危险…':'机会来了…';
-    setHud(b.minute,null,(typeof b.rating==='number')?b.rating:null);
+    /* 1204.8c：铺垫段不推评分 —— b.rating 已含本拍成败加减，
+       先跳评分等于剧透结果。只推分钟，评分等结果落定再确认。 */
+    setHud(b.minute,null,null);
     stage(`<div class="stage key-stage">
       <div class="key-moment" id="km">
         <div class="km-minute">${b.minute}'</div>
@@ -4864,8 +5511,13 @@ async function renderBeat(b,token,idx,beats){
        问题原样复现。
        1100ms 留出 ~420ms 容错：动画哪怕晚起跑半帧到一帧也追不上；
        同时仍短于结果框最短停留 1500ms，比分在结果框还在屏上时就跳完，
-       读起来还是「徽章落定 → 记分牌确认」同一拍，不会拖到下一个镜头。 */
-    setHud(b.minute,null,(typeof b.rating==='number')?b.rating:null);
+       读起来还是「徽章落定 → 记分牌确认」同一拍，不会拖到下一个镜头。
+
+       1204.8c：评分也加入同一条延迟纪律（用户：「看一眼评分就知道
+       成功还是失败」）。b.rating 含本拍成败加减，即时推=剧透；
+       现在与比分同拍（1100ms）确认，分钟仍即时。 */
+    setHud(b.minute,null,null);
+    hudRatingAfter(b.rating,1100);
     if(isGoal) hudScoreAfter(b.score,1100);
     await wait(resultMs);
   } else if(b.type==='key'){
@@ -4946,13 +5598,17 @@ async function renderBeat(b,token,idx,beats){
        没有徽章的分支（射失/扑救/失误）不存在"谁先谁后"，即时更新即可。
        v1201.17：700 → 1100，理由同 bg 分支 —— 700 只比徽章标称 680ms
        多 20ms，动画起跑晚几十毫秒就会被回调反超，玩家实测仍能撞见
-       「记分牌先跳」。1100 留足容错，且仍 < tGoal 最短 1500ms。 */
+       「记分牌先跳」。1100 留足容错，且仍 < tGoal 最短 1500ms。
+       1204.8c：评分一律延迟到结果落定（hudRatingAfter）——
+       b.rating 含本拍成败加减，即时推等于用评分剧透结果。
+       射失/失误分支比分没变，即时推比分无害，评分仍走延迟。 */
     if(scoreUp){
-      setHud(b.minute,null,b.rating);
+      setHud(b.minute,null,null);
       hudScoreAfter(b.score,1100);
     }else{
-      setHud(b.minute,b.score,b.rating);
+      setHud(b.minute,b.score,null);
     }
+    hudRatingAfter(b.rating,1100);
     /* 结果停留时间已由 tGoal 统一给出（进球/助攻 1900ms，其余 1500ms），
        与档位无关。 */
     await wait(tGoal);
@@ -4967,14 +5623,18 @@ function renderNotPlayed(m){
   setHud(m.minutes||90,m.score,6.0);
   /* 杯赛轮休：球队照样踢，胜负决定晋级与否 —— 必须说清楚 */
   const cup=m.cupId?cupOutcomeText(m):null;
+  /* 1205.0c：伤缺与轮休/未登场区分 —— 玩家要知道「为什么没上、还缺几周」 */
+  const kicker=m.injured
+    ?`你因伤缺阵（还剩 ${m.injuryWeeks||0} 周）—— 球队没有你也照常踢`
+    :(m.rested?'本场你轮休，没有登场':'本场比赛你并未上场');
   stage(`<div class="stage center">
     ${cup?`<div class="cup-kicker">${m.cupName} · ${m.cupRound}</div>`:''}
-    <div class="result-kicker">${m.rested?'本场你轮休，没有登场':'本场比赛你并未上场'}</div>
+    <div class="result-kicker">${kicker}</div>
     <div class="final-score">${m.score[0]} : ${m.score[1]}</div>
     <div class="final-teams">${home} <span>vs</span> ${away}</div>
     ${cup?`<div class="cup-outcome ${cup.cls}">${cup.txt}</div>`:''}
     <div class="result-sub">${m.win?'球队取胜':m.draw?'双方战平':'球队失利'}${m.rested?' · 体能已完整恢复':''}</div>
-    <div class="final-note">未登场不计入场均评分</div>
+    <div class="final-note">${m.injured?'伤缺不计入场均评分 · 训练照常':'未登场不计入场均评分'}</div>
   </div>`);
 }
 /* 杯赛终场的一句话结论：晋级 / 出局 / 夺冠，含加时点球说明 */

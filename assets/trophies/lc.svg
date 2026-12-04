@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- 联赛杯（EFL Cup）：细高银杯 + 大圆弧双耳 + 球状颈节 + 圆台底座 -->
+  <g stroke="#1b1b2f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+    <!-- 杯口 -->
+    <path d="M15 7 H33 V10 H15 Z" fill="#cfd6e0"/>
+    <!-- 大圆弧耳 -->
+    <path d="M15 11 C6 12 6 26 16 27" fill="none"/>
+    <path d="M33 11 C42 12 42 26 32 27" fill="none"/>
+    <!-- 细高杯身 -->
+    <path d="M16 10 H32 L29 26 C28.5 30 26.5 32 24 32 C21.5 32 19.5 30 19 26 Z" fill="#e8ecf2"/>
+    <!-- 球状颈节（联赛杯的标志） -->
+    <circle cx="24" cy="35" r="3.4" fill="#cfd6e0"/>
+    <!-- 圆台底座 -->
+    <path d="M18 38.5 H30 L32 44 H16 Z" fill="#25253c"/>
+  </g>
+  <path d="M20 13 L22.5 13 L21 26 L19.5 24 Z" fill="#fffdf5" opacity=".8"/>
+</svg>

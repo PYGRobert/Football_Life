@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- 足总杯：带盖银罐 + 尖顶钮 + 双细耳 + 三层底座（真实足总杯轮廓） -->
+  <g stroke="#1b1b2f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+    <!-- 盖顶尖钮 -->
+    <path d="M24 3 L26.5 7 H21.5 Z" fill="#e8ecf2"/>
+    <!-- 杯盖 -->
+    <path d="M16 11 C16 8 20 7 24 7 C28 7 32 8 32 11 Z" fill="#e8ecf2"/>
+    <path d="M14 11 H34 V13.5 H14 Z" fill="#cfd6e0"/>
+    <!-- 双细耳 -->
+    <path d="M15 17 C9 17 9 25 15 25" fill="none"/>
+    <path d="M33 17 C39 17 39 25 33 25" fill="none"/>
+    <!-- 罐身 -->
+    <path d="M15 13.5 H33 L31.5 27 C31 31 28 33 24 33 C20 33 17 31 16.5 27 Z" fill="#e8ecf2"/>
+    <!-- 三层底座 -->
+    <path d="M21 33 H27 V36 H21 Z" fill="#cfd6e0"/>
+    <path d="M17 36 H31 V39 H17 Z" fill="#e8ecf2"/>
+    <path d="M13 39 H35 L36.5 44 H11.5 Z" fill="#25253c"/>
+  </g>
+  <path d="M19 16 L21.5 16 L20 27 L18 25 Z" fill="#fffdf5" opacity=".8"/>
+</svg>
