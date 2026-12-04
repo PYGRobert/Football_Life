@@ -237,8 +237,8 @@ ok('老档 duty 快照按 origin id 刷新（改名不丢档）',
   /if\(S\.origin\)\{[\s\S]{0,160}S\.duty=og\.name;/.test(eng));
 ok('开档新闻自述按实际定位取（不再硬编码 starter）',
   /pick\(ROLE_SELF\[gg\.roleId\]\|\|ROLE_SELF\.starter\)/.test(eng));
-ok('版本号已 bump 到 202612041300（7 处）',
-  (html.match(/202612041300/g)||[]).length===7&&!html.includes('202612041200'));
+ok('版本号已 bump 到 202612041400（7 处）',
+  (html.match(/202612041400/g)||[]).length===7&&!html.includes('202612041300'));
 
 /* ---------- 引擎上下文 ---------- */
 const ctx=vm.createContext({console,Math,JSON,Date,Array,Object,Number,String,Boolean,isFinite,isNaN,parseInt,parseFloat,Set,Map});
@@ -1689,6 +1689,126 @@ console.log('\n-- H 社区盾队徽 --');
   })()`));
   ok('抽查 5 支英超队：队徽键与队名严格对应', mapOk.length===0, JSON.stringify(mapOk));
 }
+
+/* ---------- I 章 · 1204.8d 玩家 PA 整体下调 ----------
+   用户原话：「玩家的 PA 给的太高了，5 星的数据没问题，但是后面还会
+   CA 持续上涨，最终到平均 19 这样的怪物时，数据就夸张的不行了。」
+   并强调：「我就用的模拟，你不仅要算训练，还要算比赛。」
+   ------------------------------------------------------------
+   所以这一章的曲线锁必须走**真实模拟路径**（simTrainLine/simTrainDays
+   反解满血天数 → doTraining → cupPlayWeek 按定位出场 → simMatchWithPlan
+   → applyWeekResult 内含 matchGrowth），不能用「每周固定练 3 天 +
+   体能地板作弊」的简化探针 —— 那条路量出来的峰值比真实模拟低 20 CA，
+   会把怪物误判成正常。 */
+console.log('\n-- I PA 下调（1204.8d）--');
+ok('开档潜力：天才 17~18 / 其余 16~18（旧 18~20 / 17~19）',
+  /const capBase=origin\.id==='genius'\?ri\(17,18\):ri\(16,18\);/.test(eng));
+ok('旧的高 PA 档已彻底移除（不再有 ri(18,20) / ri(17,19)）',
+  !/ri\(18,20\)/.test(eng)&&!/ri\(17,19\)/.test(eng));
+ok('PA 下限仍是「当前 CA + 30」，上限仍是 CA_CEIL（机制不动）',
+  /G\.potential=clamp\(capBase\*15,Math\.round\(ca\/15\)\*15\+30,CA_CEIL\);/.test(eng));
+ok('paAttrCap 换算与 clamp(6,20) 保持不变（老档 PA300 仍可读）',
+  /function paAttrCap\(\)\{\s*return clamp\(Math\.round\(\(G\.potential\|\|CA_CEIL\)\/15\),6,20\);/.test(eng));
+ok('CA_CEIL 仍是 300（虚量口径不动，只动开档 PA）',
+  /const CA_CEIL=300;/.test(data));
+ok('突破通道仍在（潜力墙是软约束，20 级是传说不是日常）',
+  /const TRAIN_BREAKTHROUGH=true;/.test(data)&&/Math\.max\(0\.05, 0\.22\*Math\.pow\(0\.55,lv-cap\)\)/.test(eng));
+ok('老档迁移：3 级 8 队时代 PA 保底 17 不被下调（兼容不破坏）',
+  /if\(oldTierSchema\) S\.potential=Math\.max\(S\.potential,17\*15\);/.test(eng));
+
+/* 真实模拟生涯：6 seed × 18 季，三出身各跑一遍 */
+const PA_CAREER=`(function(origin,seed,seasons){
+  newGame('PA锁','前锋',origin,'tech','poacher','none',seed);
+  const pa=G.potential, cap=paAttrCap();
+  const plan=normalizeSimPlan({line:'avg',fit:'focus',half:'normal',stop:false});
+  const rows=[];
+  for(let s=0;s<seasons&&!G.retired;s++){
+    fixtures=genFixture(G); viewRound=0;
+    let guard=0;
+    while(viewRound<fixtures.length&&guard++<80){
+      const shieldWk=shieldPending(G);
+      let days=0;
+      if(!weekTrained(G)){
+        const line=simTrainLine(plan,viewRound);
+        days=simTrainDays(plan,line);
+        if(days>0) doTraining(line,'basic',days,[]);
+        G.trainPlan={line,nature:'basic',days,picks:[]};
+        G.trainLine=line; G.trainNature='basic'; G.trainDays=days;
+        G.planRound=viewRound;
+      }else days=G.trainDays||0;
+      if(cupWeekPreview(G)) cupPlayWeek(null,G);
+      if(shieldWk) continue;
+      prepareMatchFitness();
+      const fx=fixtures[viewRound]; if(!fx) break;
+      const m=simMatchWithPlan(plan,fx.opp,fx.home);
+      viewRound++;
+      applyWeekResult(m,days);
+      updateValue(G);
+      checkAchievements({match:m,season:true});
+      if(G.pendingReport&&!G.pendingReport.seasonTail) G.pendingReport=null;
+      takeRoleTalk(G);
+    }
+    const all=Object.keys(G.attr);
+    rows.push({age:G.age,tier:G.clubTier,ca:calcCA(G),
+      avg:all.reduce((t,k)=>t+G.attr[k],0)/all.length,
+      top5:keyAttrList(G).reduce((t,k)=>t+G.attr[k],0)/5,
+      n19:all.filter(k=>G.attr[k]>=19).length,
+      n20:all.filter(k=>G.attr[k]>=20).length,
+      g:G.seasonStats.goals});
+    const r=advanceSeason(); if(r.retired) break;
+    G.offers=[]; G.fitness=fitMax(G);
+  }
+  const best=rows.reduce((b,r)=>r.ca>b.ca?r:b,rows[0]);
+  return JSON.stringify({pa,cap,peakCA:best.ca,peakAge:best.age,
+    avg:+best.avg.toFixed(2),top5:+best.top5.toFixed(2),
+    n19:best.n19,n20:best.n20,
+    maxG:Math.max.apply(null,rows.map(r=>r.g)),
+    ca31:(rows.find(r=>r.age===31)||{ca:0}).ca});
+})`;
+const PA_SEEDS=[20261203,777,424242,1077,555,60221];
+const paAvg=(a,k)=>a.reduce((s,r)=>s+r[k],0)/a.length;
+const paRun={};
+['genius','hometown','youth'].forEach(o=>{
+  paRun[o]=PA_SEEDS.map(s=>JSON.parse(run(`${PA_CAREER}('${o}',${s},18)`)));
+});
+/* 开档 PA 区间：天才 255~270、其余 240~270（capBase×15，下限 CA+30 不会顶上去） */
+ok('天才开档 PA 全部落在 255~270',
+  paRun.genius.every(o=>o.pa>=255&&o.pa<=270),
+  paRun.genius.map(o=>o.pa).join('/'));
+ok('其余出身开档 PA 全部落在 240~270',
+  ['hometown','youth'].every(o=>paRun[o].every(x=>x.pa>=240&&x.pa<=270)),
+  paRun.hometown.map(o=>o.pa).join('/')+' | '+paRun.youth.map(o=>o.pa).join('/'));
+ok('单属性上限不再出现 19/20（天才 17~18、其余 16~18）',
+  ['genius','hometown','youth'].every(o=>paRun[o].every(x=>x.cap>=16&&x.cap<=18)),
+  paRun.genius.map(o=>o.cap).join('/'));
+/* 核心护栏：峰值 CA 必须贴着英超 5★ 门槛（caStars(230,1)=5★），
+   不能再像旧值那样冲到 250~265（那一段没有任何星级回报，纯膨胀产量）。 */
+ok('天才峰值 CA 均值 ≤240（旧值 250，5★ 门槛 230）',
+  paAvg(paRun.genius,'peakCA')<=240, paAvg(paRun.genius,'peakCA').toFixed(1));
+ok('天才峰值 CA 均值 ≥225（仍够得着英超 5★，没砍废）',
+  paAvg(paRun.genius,'peakCA')>=225, paAvg(paRun.genius,'peakCA').toFixed(1));
+ok('天才峰值全属性均 ≤16（用户：别再涨到平均 19 的怪物）',
+  paAvg(paRun.genius,'avg')<=16, paAvg(paRun.genius,'avg').toFixed(2));
+ok('天才峰值前五属性均 ≤16.5（长板也不许堆成怪物）',
+  paAvg(paRun.genius,'top5')<=16.5, paAvg(paRun.genius,'top5').toFixed(2));
+ok('天才峰值季没有任何一项 ≥19（旧值高 PA 种子能摸到 19~20）',
+  paRun.genius.every(o=>o.n19===0), paRun.genius.map(o=>o.n19).join('/'));
+ok('天才峰值季进球均值 ≤45（旧值 50.5，最高 64）',
+  paAvg(paRun.genius,'maxG')<=45, paAvg(paRun.genius,'maxG').toFixed(1));
+ok('天才 CA 峰值出现在 26~28 岁（不再一路涨到 31 岁）',
+  paAvg(paRun.genius,'peakAge')>=25&&paAvg(paRun.genius,'peakAge')<=28.5,
+  paAvg(paRun.genius,'peakAge').toFixed(1));
+ok('天才 31 岁 CA 低于峰值（平台期后只降不升）',
+  paRun.genius.every(o=>o.ca31>0&&o.ca31<o.peakCA),
+  paRun.genius.map(o=>o.ca31+'<'+o.peakCA).join(' '));
+/* 另两条出身本来就不产怪物，只降一档，保住「扛进球 / 重新证明」的爽感 */
+ok('中流砥柱峰值季进球 ≥18（核心得分手没被砍废）',
+  paAvg(paRun.hometown,'maxG')>=18, paAvg(paRun.hometown,'maxG').toFixed(1));
+ok('豪门弃子峰值 CA ≥225（仍能爬到英超 5★ 门口）',
+  paAvg(paRun.youth,'peakCA')>=225, paAvg(paRun.youth,'peakCA').toFixed(1));
+ok('三出身峰值全属性均都 ≤16（怪物通道整体关闭）',
+  ['genius','hometown','youth'].every(o=>paAvg(paRun[o],'avg')<=16),
+  ['genius','hometown','youth'].map(o=>paAvg(paRun[o],'avg').toFixed(2)).join('/'));
 
 console.log(`\n==== voice-1204: ${pass} PASS / ${fail} FAIL ====`);
 process.exit(fail?1:0);
