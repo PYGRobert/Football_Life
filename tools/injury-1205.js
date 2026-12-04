@@ -103,6 +103,135 @@ ok('1205.0c 新增文案零 emoji',
   !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(
     eng.slice(eng.indexOf('1205.0c · 球员伤病'),eng.indexOf('function newGame'))));
 
+/* ---------- A2 章 · 1205.0d 关键事件 + 观战转播 + 死循环热修 ----------
+   玩家原话：「模拟过程中如果遭遇伤病会卡住，这个应该加入到模拟的
+   关键战逻辑中（更名关键事件），遇到伤病是否停下，同时现在遇到伤病时，
+   比赛画面太粗糙，且继续不减少伤病时间，进入死循环」。
+   四件事各上一道结构锁，端到端实调在 F/G 章。 */
+console.log('\n-- A2 关键事件与观战转播 --');
+ok('normalizeSimPlan 新增 stopInjury（默认开、旧档兼容）',
+  /stopInjury: p\.stopInjury!==false/.test(eng));
+ok('stopInjury 用 !==false 而非 !!（旧档缺字段必须迁移成开）',
+  !/stopInjury: !!p\.stopInjury/.test(eng));
+ok('面板更名「关键事件前停下」，旧标题「关键战前停下」已不在',
+  html.includes('关键事件前停下')&&!html.includes('<h4>关键战前停下</h4>'));
+ok('面板两个开关组齐全（stop / stopInjury）',
+  html.includes('data-ss="stop"')&&html.includes('data-ss="stopInjury"'));
+ok('两个开关都有说明文案（伤病停下讲清「训练照常 + 关闭则跑完」）',
+  /data-ss="stopInjury"[\s\S]{0,400}训练照常/.test(html)
+  &&/data-ss="stopInjury"[\s\S]{0,400}模拟继续跑完/.test(html));
+ok('openSimSeason 布尔键集中列表（新增开关不用改两处判断）',
+  /const SS_BOOL_KEYS=\['stop','stopInjury'\]/.test(ui)
+  &&/SS_BOOL_KEYS\.indexOf\(key\)>=0/.test(ui));
+ok('队医报告层 z-index 高于模拟过场（否则点不到「知道了」→ 模拟卡死）',
+  (function(){
+    const inj=(css.match(/#inj-layer\{z-index:(\d+)\}/)||[])[1];
+    const cine=(css.match(/\.sim-cine\{z-index:(\d+)\}/)||[])[1];
+    const cf=(css.match(/#confirm-layer\{z-index:(\d+)\}/)||[])[1];
+    return inj&&cine&&cf&&+inj>+cine&&+inj<+cf;
+  })(), (css.match(/#inj-layer\{z-index:(\d+)\}/)||['无'])[0]);
+ok('模拟循环把伤病纳入停下判定（plan.stopInjury → exitReason=injury）',
+  /if\(plan\.stopInjury\)\{[\s\S]{0,160}exitReason='injury';/.test(ui));
+ok('伤病停下有独立收尾分支且在 endSeason 之前 return',
+  (function(){
+    const s=ui.indexOf('async function runSimSeason');
+    const seg=ui.slice(s,ui.indexOf('/* ---------- 通用确认弹层 ---------- */'));
+    const a=seg.indexOf("if(exitReason==='injury'&&stoppedInj)");
+    const b=seg.lastIndexOf('endSeason()');
+    return a>0&&b>a&&seg.slice(a,b).includes('return');
+  })());
+ok('伤病停下不触发赛季结算（剩下的伤缺周交给玩家）',
+  /模拟已暂停：第 \$\{stoppedInj\.round\} 轮后遭遇/.test(ui));
+ok('伤缺观战走真实播放路径（不再用 showMatchLayer 置空 matchState）',
+  (function(){
+    const s=ui.indexOf('function playMatch(');
+    const seg=ui.slice(s,s+3000);
+    const a=seg.indexOf('if(playerInjured(G))');
+    const b=seg.indexOf('预生成两版比赛');
+    const branch=seg.slice(a,b>a?b:a+1200);
+    return branch.includes('startMatchPlayback(mi,fx,roundNo')
+      &&branch.includes('spectateTimeline(mi,fx)')
+      &&!branch.includes('showMatchLayer(');
+  })());
+ok('观战时间轴生成器快照/恢复 rngState（纯表现层零引擎消耗）',
+  (function(){
+    const s=ui.indexOf('function spectateTimeline(');
+    const e=ui.indexOf('function renderSpectateFinal(');
+    const seg=ui.slice(s,e>s?e:s+4000);
+    return /const snap=\(G&&typeof G\.rngState==='number'\)\?G\.rngState:0;/.test(seg)
+      &&/G\.rngState=snap;/.test(seg);
+  })());
+ok('观战复用 BG_EVENTS 球队文案（不写具体人名、场边视角）',
+  (function(){
+    const s=ui.indexOf('function spectateTimeline(');
+    const seg=ui.slice(s,s+4000);
+    return ['BG_EVENTS.teamGoal','BG_EVENTS.oppGoal','BG_EVENTS.teamMiss','BG_EVENTS.oppMiss']
+      .every(t=>seg.includes(t));
+  })());
+ok('观战终场卡独立（伤情 + 康复进度，不摆个人数据宫格）',
+  /function renderSpectateFinal\(m\)\{/.test(ui)
+  &&/renderSpectateFinal\(matchState\.m\)/.test(ui)
+  &&/renderSpectateFinal\(m\)/.test(ui));
+ok('观战 HUD 第三格写「伤缺」而不是假评分',
+  html.includes('id="mh-rating-label"')&&/rtLab\.textContent='伤缺'/.test(ui));
+ok('观战半场拍带 spectate 标记（不给战术选择权）',
+  /if\(b\.spectate\)\{[\s\S]{0,300}ht-coach-line/.test(ui));
+ok('CSS 观战终场卡齐全（sp-inj / sp-inj-head / sp-inj-note / ss-sub）',
+  ['.sp-inj','.sp-inj-head','.sp-inj-note','.ss-sub'].every(c=>css.includes(c)));
+ok('1205.0d 新增文案零 emoji',
+  !/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/u.test(
+    ui.slice(ui.indexOf('1205.0d · 伤缺观战转播'),ui.indexOf('async function runMatchBeats'))));
+
+/* 观战时间轴：各比分下进球数/终场比分/分钟序/随机流守恒（纯函数级） */
+{
+  const tctx=vm.createContext({console,Math,JSON,Date,Array,Object,Number,String,Boolean,
+    isFinite,isNaN,parseInt,parseFloat,Set,Map,Promise,
+    setTimeout:()=>0,clearTimeout:()=>{},setInterval:()=>0,clearInterval:()=>{},requestAnimationFrame:()=>0});
+  tctx.window={addEventListener:()=>{},innerHeight:800,innerWidth:400,onerror:null};
+  tctx.document={getElementById:()=>null,querySelector:()=>null,querySelectorAll:()=>[],
+    createElement:()=>({style:{},classList:{add(){},remove(){},toggle(){}},appendChild(){},setAttribute(){}}),
+    addEventListener:()=>{},body:{}};
+  tctx.localStorage={getItem:()=>null,setItem:()=>{},removeItem:()=>{}};
+  tctx.location={reload:()=>{}};
+  vm.runInContext(['leagues.js','data.js','league.js','cups.js','engine.js','ui.js']
+    .map(f=>read('js/'+f)).join('\n'),tctx);
+  const trun=x=>vm.runInContext(x,tctx);
+  const res=JSON.parse(trun(`(function(){
+    newGame('T','前锋','genius','tech','poacher','none',99,'drama');
+    G.clubTier=1; G.clubIdx=8;
+    G.league=createLeague(1,8,null,calcCA(G),false,G.clubName,G.clubCrestKey,0,G.squadShift);
+    fixtures=genFixture(G); viewRound=0;
+    G.playerInjury={weeks:3,total:3,minor:false,name:'腿筋撕裂',note:'x',week:1,reported:true};
+    const out=[];
+    [[0,0],[1,0],[0,2],[3,3],[5,2],[7,6]].forEach(sc=>{
+      const before=G.rngState;
+      const m={score:sc,win:sc[0]>sc[1],draw:sc[0]===sc[1]};
+      const bs=spectateTimeline(m,{opp:'X',home:true});
+      const gs=bs.filter(b=>b.type==='bg'&&!b.near);
+      const ft=bs[bs.length-1];
+      const mins=bs.filter(b=>typeof b.minute==='number').map(b=>b.minute);
+      const dup=gs.map(b=>b.minute).filter((v,i,a)=>a.indexOf(v)!==i);
+      out.push({sc:sc.join('-'),
+        countOk:gs.filter(b=>b.side===0).length===sc[0]&&gs.filter(b=>b.side===1).length===sc[1],
+        ftOk:ft.score[0]===sc[0]&&ft.score[1]===sc[1],
+        rngOk:G.rngState===before, dupOk:dup.length===0,
+        orderOk:mins.every((v,i)=>i===0||v>=mins[i-1]),
+        htOk:bs.some(b=>b.type==='halftime'&&b.spectate)});
+    });
+    return JSON.stringify(out);
+  })()`));
+  ok('观战时间轴：六种比分进球数都对得上', res.every(r=>r.countOk), JSON.stringify(res.map(r=>r.sc)));
+  ok('观战时间轴：终场比分 = 引擎掷定的比分', res.every(r=>r.ftOk));
+  ok('观战时间轴：零引擎随机消耗（六种比分逐一守恒）', res.every(r=>r.rngOk));
+  ok('观战时间轴：进球分钟不重复（同分钟两球读起来像 bug）', res.every(r=>r.dupOk));
+  ok('观战时间轴：分钟单调不减（含半场 45 与终场 90）', res.every(r=>r.orderOk));
+  ok('观战时间轴：0-0 也有内容（射失镜头，不是空画面）',
+    trun(`(function(){
+      const bs=spectateTimeline({score:[0,0],win:false,draw:true},{opp:'X',home:true});
+      return bs.filter(b=>b.type==='bg'&&b.near).length>=1;
+    })()`)===true);
+}
+
 /* ---------- 引擎沙箱 ---------- */
 const mkCtx=srcs=>{
   const ctx=vm.createContext({console,Math,JSON,Date,Array,Object,Number,String,Boolean,isFinite,isNaN,parseInt,parseFloat,Set,Map});
@@ -607,19 +736,89 @@ console.log('\n-- F UI 实调 --');
   ok('康复消息走 maybeShowInjury（返回 true 且清 news）',
     urun('maybeShowInjury()')===true&&urun('G.injuryNews')===null);
 
-  /* 伤缺观战文字层（手动路径） */
+  /* 伤缺观战转播（手动路径）
+     1205.0d：旧版走 showMatchLayer 三行文字，且该函数把 matchState 置 null，
+     closeMatchLayer 的结算闸门 `pendingSettle && matchState` 恒 false ——
+     伤缺周永不结算、伤病周数永不递减（玩家实测死循环）。
+     现在走真实播放路径：spectate 标记 + 球队级时间轴 + matchState 齐全。 */
   let e4=null;
   try{ urun(`${TO20}('drama');
     G.playerInjury={weeks:2,total:2,minor:true,name:'肌肉拉伤',note:'x',week:20,reported:true};
     G.trainPlan={line:'tech',nature:'basic',days:3,picks:[]};
     playMatch(false);`); }
   catch(e){ e4=e.message; }
-  ok('手动伤缺走文字观战层（不播个人转播）',
+  ok('手动伤缺走观战转播层（标题明说伤缺观战）',
     !e4&&els['match-layer']._cls.has('show')
-    &&String(els['match-title'].textContent).includes('伤缺观战')
-    &&els['match-lines'].innerHTML.includes('伤缺'), e4||'');
-  ok('观战层说明「队友替你踢完 + 训练照常」',
-    els['match-lines'].innerHTML.includes('队友替你踢完')&&els['match-lines'].innerHTML.includes('训练照常'));
+    &&String(els['match-title'].textContent).includes('伤缺观战'), e4||'');
+  ok('观战建立真实 matchState（死循环根因已修：关层能结算）',
+    urun('!!matchState && !!pendingSettle && matchState.m.spectate===true')===true);
+  ok('观战时间轴非空：kickoff + 进球/射失 + 半场 + 终场',
+    urun(`(function(){
+      const bs=matchState.m.beats;
+      return Array.isArray(bs)&&bs.length>=3
+        && bs[0].type==='kickoff'
+        && bs.some(b=>b.type==='halftime'&&b.spectate)
+        && bs[bs.length-1].type==='fulltime';
+    })()`)===true);
+  ok('观战时间轴进球数 = 比分（逐球累加，终场对得上）',
+    urun(`(function(){
+      const m=matchState.m, gs=m.beats.filter(b=>b.type==='bg'&&!b.near);
+      const my=gs.filter(b=>b.side===0).length, op=gs.filter(b=>b.side===1).length;
+      const ft=m.beats[m.beats.length-1];
+      return my===m.score[0]&&op===m.score[1]
+        && ft.score[0]===m.score[0]&&ft.score[1]===m.score[1];
+    })()`)===true);
+  ok('观战半场不给战术选择权（你不在场上，喊不了这一嗓子）',
+    urun(`matchState.m.beats.filter(b=>b.type==='halftime').every(b=>b.spectate===true)`)===true);
+  ok('观战画面零引擎随机消耗（生成前后 rngState 一致）',
+    urun(`(function(){
+      const before=G.rngState;
+      const m2={score:[2,1],win:true,draw:false};
+      spectateTimeline(m2,{opp:'X',home:true});
+      return G.rngState===before;
+    })()`)===true);
+  /* 跳过 → 终场卡：伤情 + 康复进度 + 「队友替你踢完 / 训练照常」 */
+  urun('skipMatchPlayback();');
+  ok('观战终场卡说明「队友替你踢完 + 训练照常」',
+    els['match-lines'].innerHTML.includes('队友替你踢完')
+    &&els['match-lines'].innerHTML.includes('训练照常'),
+    els['match-lines'].innerHTML.slice(0,60));
+  ok('观战终场卡带伤情 + 还剩几周 + 康复进度条',
+    els['match-lines'].innerHTML.includes('肌肉拉伤')
+    &&els['match-lines'].innerHTML.includes('sp-inj')
+    &&els['match-lines'].innerHTML.includes('st-inj-bar')
+    &&els['match-lines'].innerHTML.includes('康复进度'));
+  ok('观战终场不摆个人数据六宫格（0 分钟没有数据可展示）',
+    !els['match-lines'].innerHTML.includes('final-grid'));
+  /* 死循环回归：关层必须真的结算 —— 联赛轮次推进 + 伤病周数递减 */
+  {
+    const before=urun(`(function(){
+      return JSON.stringify({vr:viewRound,lg:G.league.round,w:G.playerInjury?G.playerInjury.weeks:null});
+    })()`);
+    const b=JSON.parse(before);
+    let e5=null;
+    try{ urun('closeMatchLayer();'); }catch(e){ e5=e.message; }
+    const a=JSON.parse(urun(`(function(){
+      return JSON.stringify({vr:viewRound,lg:G.league.round,w:G.playerInjury?G.playerInjury.weeks:null});
+    })()`));
+    ok('关层真的结算：联赛已推进到本轮（旧版恒停在上一轮）',
+      !e5&&a.lg===b.vr, `${e5||''} lg ${b.lg}→${a.lg} / vr=${b.vr}`);
+    ok('关层后伤病周数递减（死循环已修：2 周 → 1 周）',
+      !e5&&b.w===2&&a.w===1, `${b.w} → ${a.w}`);
+    ok('结算后 pendingSettle 已清（不会重复入账）', urun('pendingSettle')===null);
+  }
+  /* 连续伤缺两周：第二周照常结算，归零自动康复 */
+  {
+    let e6=null;
+    try{ urun(`G.trainPlan={line:'tech',nature:'basic',days:3,picks:[]};
+      G.roundTrained=-1; G.planRound=viewRound;
+      playMatch(false); skipMatchPlayback(); closeMatchLayer();`); }
+    catch(e){ e6=e.message; }
+    ok('伤缺最后一周结算后自动康复（playerInjury 归 null）',
+      !e6&&urun('G.playerInjury')===null, e6||'');
+    ok('康复消息已写 injuryNews.recovered（UI 弹一次放行提示）',
+      urun('!!(G.injuryNews&&G.injuryNews.recovered)')===true);
+  }
 
   /* 表格「伤缺」文案（renderDataPanel 用 createElement 建表，桩里读 children） */
   urun(`G.matchLog=[{round:21,opp:'X',home:true,score:[1,0],rating:6.0,goals:0,assists:0,
@@ -630,8 +829,11 @@ console.log('\n-- F UI 实调 --');
   ok('数据面板最近比赛：伤缺（不是未登场）',
     logHtml.includes('伤缺')&&!logHtml.includes('未登场'), logHtml.slice(0,80));
 
-  /* 主界面现状格：伤缺文案 */
-  urun(`renderTiles();`);
+  /* 主界面现状格：伤缺文案
+     —— 上面两周伤缺已结算到康复（这正是死循环修复的证明），
+     这里重新置一份在伤状态再测展示层。 */
+  urun(`G.playerInjury={weeks:2,total:3,minor:true,name:'肌肉拉伤',note:'x',week:20,reported:true};
+    renderTiles();`);
   ok('主界面现状格：伤缺 · 还剩 2 周（定位保留）',
     String(els['tile-minutes'].textContent).includes('伤缺')
     &&String(els['tile-minutes'].textContent).includes('2 周')
@@ -677,5 +879,171 @@ console.log('\n-- F UI 实调 --');
       ui.slice(ui.indexOf('1205.0c · 队医报告'),ui.indexOf('/* 用指定的比赛对象结算本周'))));
 }
 
-console.log(`\n==== injury-1205: ${pass} PASS / ${fail} FAIL ====`);
-process.exit(fail?1:0);
+/* ---------- G 章 · 模拟关键事件端到端（真跑异步 runSimSeason） ----------
+   这一章是「模拟遇到伤病会卡住」的直接回归：
+   旧版 #inj-layer 继承 .overlay 的 z-index:50，被 .sim-cine(56) 完全盖住，
+   玩家点不到「知道了」→ runSimSeason 里 `await new Promise(res=>showInjuryReport(fi,res))`
+   永不 resolve → 模拟卡死。这里用真 setTimeout + 真异步循环验证：
+     · 开了 stopInjury：报告弹出 → 点掉 → 模拟停下（不跑满、不结算赛季）
+     · 关了 stopInjury：报告弹出 → 点掉 → 模拟继续跑满
+   两种情况都必须在有限时间内 resolve（卡死会触发超时判 FAIL）。 */
+console.log('\n-- G 模拟关键事件端到端 --');
+{
+  const gctx=vm.createContext({console,Math,JSON,Date,Array,Object,Number,String,Boolean,
+    isFinite,isNaN,parseInt,parseFloat,Set,Map,Promise,setTimeout,clearTimeout,
+    setInterval,clearInterval,requestAnimationFrame:f=>f()});
+  function gEl(id){
+    const el={id,tagName:'DIV',_text:'',_html:'',_cls:new Set(),dataset:{},_attr:{},
+      style:{setProperty(){},removeProperty(){},getPropertyValue:()=>''},
+      children:[],disabled:false,onclick:null,parentNode:null,
+      get textContent(){return this._text;}, set textContent(v){this._text=String(v);},
+      get innerHTML(){return this._html;},
+      set innerHTML(v){this._html=String(v); if(this._html==='') this.children.length=0;},
+      get className(){return [...this._cls].join(' ');},
+      set className(v){this._cls=new Set(String(v).split(/\s+/).filter(Boolean));},
+      classList:{add:(...c)=>c.forEach(x=>el._cls.add(x)),remove:(...c)=>c.forEach(x=>el._cls.delete(x)),
+        contains:c=>el._cls.has(c),
+        toggle:(c,on)=>{if(on===undefined)on=!el._cls.has(c);on?el._cls.add(c):el._cls.delete(c);return on;}},
+      appendChild:c=>{el.children.push(c);return c;},
+      removeChild:c=>{const i=el.children.indexOf(c);if(i>=0)el.children.splice(i,1);return c;},
+      remove(){},insertBefore:c=>{el.children.unshift(c);return c;},
+      querySelector:sel=>{
+        if(!sel) return null;
+        if(sel[0]==='#') return gels[sel.slice(1)]||null;
+        el._tags=el._tags||{};
+        if(!el._tags[sel]) el._tags[sel]=gEl(el.id+'>'+sel);
+        return el._tags[sel];
+      },
+      querySelectorAll:()=>[],addEventListener(){},
+      setAttribute:(k,v)=>{el._attr[k]=String(v);el.dataset[k]=String(v);},
+      getAttribute:k=>el._attr[k]!=null?el._attr[k]:null,
+      removeAttribute:k=>{delete el._attr[k];delete el.dataset[k];},
+      focus(){},blur(){},click(){if(el.onclick&&!el.disabled)el.onclick({target:el});},
+      closest:()=>null,insertAdjacentHTML(){},scrollTop:0,scrollHeight:0,offsetHeight:0,getContext:()=>null};
+    return el;
+  }
+  const gels={};
+  [...new Set((html.match(/id="([^"]+)"/g)||[]).map(s=>s.slice(4,-1)))].forEach(id=>{ gels[id]=gEl(id); });
+  ['ht-desc','cd-list','btn-attr-legend','btn-newseason'].forEach(id=>{ if(!gels[id]) gels[id]=gEl(id); });
+  const gstore={};
+  gctx.document={getElementById:id=>gels[id]||null,
+    querySelector:sel=>(sel&&sel[0]==='#')?(gels[sel.slice(1)]||null):null,
+    querySelectorAll:()=>[],
+    createElement:tag=>{const e=gEl('');e.tagName=String(tag).toUpperCase();return e;},
+    addEventListener:()=>{},body:gEl('body')};
+  gctx.window={addEventListener:()=>{},innerHeight:800,innerWidth:400,onerror:null};
+  gctx.localStorage={getItem:k=>(k in gstore?gstore[k]:null),
+    setItem:(k,v)=>{gstore[k]=String(v);},removeItem:k=>{delete gstore[k];}};
+  gctx.location={reload:()=>{}};
+  vm.runInContext(['leagues.js','data.js','league.js','cups.js','engine.js','ui.js']
+    .map(f=>read('js/'+f)).join('\n'),gctx);
+  const grun=s=>vm.runInContext(s,gctx);
+  const gtoasts=[];
+  gctx.__toasts=gtoasts;
+  grun(`(function(){ const _t=toast; toast=function(m){ __toasts.push(String(m)); return _t(m); }; })()`);
+
+  /* 造一个「本周必受伤」的局。
+     不能简单桩 rnd 的第一次调用 —— 那一次属于 simMatch 的比分泊松，
+     不是伤病掷骰（实测一场比赛要消耗 70+ 次随机）。
+     正确做法：桩 advancePlayerInjury 本身，先调原函数（保持随机流
+     推进量不变），若这一周没掷出新伤就补一份确定性伤情。
+     这样「受伤」确定发生，且随机流消耗与真实路径一致。 */
+  const setup=`(function(seed){
+    newGame('模拟伤病','前锋','genius','tech','poacher','none',seed,'drama');
+    G.clubTier=1; G.clubIdx=8; G.roleId='key'; G.attr.stamina=16;
+    G.league=createLeague(1,8,null,calcCA(G),false,G.clubName,G.clubCrestKey,0,G.squadShift);
+    fixtures=genFixture(G); viewRound=0;
+    G.fitness=fitMax(G);
+    G.trainPlan={line:'tech',nature:'basic',days:3,picks:[]}; G.planRound=0;
+    G.saveSlot=1;
+    const _adv=advancePlayerInjury; let forced=false;
+    advancePlayerInjury=function(g,w){
+      const r=_adv(g,w);
+      const gg=g||G;
+      if(!forced&&!r.fresh&&!r.recovered&&!gg.playerInjury&&(gg.league?gg.league.round:0)>=2){
+        forced=true;
+        gg.playerInjury={weeks:3,total:3,minor:false,name:'腿筋撕裂',
+          note:'需要完整康复周期。',week:1,reported:false};
+        gg.injuryBudgetPlayer=Math.max(0,(gg.injuryBudgetPlayer||2)-1);
+        return {fresh:gg.playerInjury,recovered:false};
+      }
+      return r;
+    };
+  })`;
+
+  /* 跑一次模拟：报告弹出后自动点「知道了」（模拟玩家），
+     带 8 秒超时 —— 卡死（Promise 永不 resolve）会在这里被判 FAIL。
+     跑满整季时 endSeason 会先弹「整季成长报告」等玩家点确认才归档
+     （既有设计），所以这里也要点掉 #rp-ok，否则 history 恒 0。 */
+  async function runOnce(stopInjury,seed){
+    grun(`${setup}(${seed});`);
+    grun('simTestNoWait=true;');
+    gtoasts.length=0;
+    const p=grun(`runSimSeason(normalizeSimPlan({stop:false,stopInjury:${stopInjury}}))`);
+    /* 轮询：报告层亮了就点掉；赛季报告亮了也点掉（模拟玩家一路确认） */
+    let clicked=false, waited=0, tailConfirmed=false;
+    while(waited<8000){
+      if(gels['inj-layer']._cls.has('show')){
+        const b=gels['inj-ok']; if(b&&b.onclick) b.onclick({target:b});
+        clicked=true;
+      }
+      if(gels['ov-report']&&gels['ov-report']._cls.has('show')){
+        const b=gels['rp-ok']; if(b&&b.onclick){ b.onclick({target:b}); tailConfirmed=true; }
+      }
+      if(clicked&&waited>1200) break;
+      await new Promise(r=>setTimeout(r,20)); waited+=20;
+    }
+    let timedOut=false;
+    await Promise.race([p,new Promise(r=>setTimeout(()=>{timedOut=true;r();},8000))]);
+    /* 收尾提示链是 3400ms 的延迟 toast（与关键战停下同一套节奏），
+       等它落定再读，否则第二条提示还没发出来就被判缺失。 */
+    await new Promise(r=>setTimeout(r,3600));
+    return {clicked,timedOut,tailConfirmed,
+      vr:grun('viewRound'),flen:grun('fixtures.length'),
+      lgRound:grun('G.league?G.league.round:0'),season:grun('G.season'),
+      histApps:grun('G.history.length?G.history[G.history.length-1].apps:0'),
+      histCup:grun('G.history.length?(G.history[G.history.length-1].cupApps||0):0'),
+      hist:grun('G.history.length'),
+      cineShown:gels['sim-cine']._cls.has('show'),
+      injShown:gels['inj-layer']._cls.has('show'),
+      toasts:gtoasts.slice(),
+      shown:Object.keys(gels).filter(k=>gels[k]._cls&&gels[k]._cls.has('show'))};
+  }
+
+  (async()=>{
+    const on=await runOnce(true,20261205);
+    ok('开启「遭遇伤病停下」：队医报告真的弹出（不再被过场层盖住）',
+      on.clicked&&!on.timedOut, `clicked=${on.clicked} timeout=${on.timedOut}`);
+    ok('点掉报告后模拟自行停下（有限时间内 resolve，不卡死）', !on.timedOut);
+    ok('停下时未跑满整季（剩下的伤缺周交给玩家）',
+      on.vr<on.flen, `${on.vr}/${on.flen}`);
+    ok('停下时未触发赛季结算（不替玩家把赛季做完）', on.hist===0, `history=${on.hist}`);
+    ok('停下后过场层已收起、报告层也已收起', !on.cineShown&&!on.injShown);
+    ok('停下提示说清「第 N 轮后遭遇伤情 + 预计缺阵几周」',
+      on.toasts.some(t=>t.includes('模拟已暂停')&&t.includes('预计缺阵')),
+      on.toasts.filter(t=>t.includes('模拟已暂停')).join(' | '));
+    ok('停下提示告诉玩家伤期训练照常、剩下几轮自己安排',
+      on.toasts.some(t=>t.includes('训练照常')&&t.includes('交给你安排')),
+      on.toasts.filter(t=>t.includes('训练照常')).join(' | '));
+
+    const off=await runOnce(false,20261205);
+    ok('关闭「遭遇伤病停下」：报告仍弹一次（伤情必须让玩家知道）',
+      off.clicked&&!off.timedOut, JSON.stringify({clicked:off.clicked,to:off.timedOut,vr:off.vr,shown:off.shown,tail:off.tailConfirmed}));
+    ok('关闭后模拟继续跑满整季（开关真的生效）',
+      off.histApps>=30, `apps=${off.histApps} cup=${off.histCup} season=${off.season}`);
+    ok('关闭后正常走赛季结算', off.hist>=1, `history=${off.hist}`);
+    ok('关闭后不弹「模拟已暂停」（那是停下才有的话）',
+      !off.toasts.some(t=>t.includes('模拟已暂停')));
+
+    /* 旧档兼容：没有 stopInjury 字段 → 迁移成「开」 */
+    ok('旧档 simPlan 缺 stopInjury → 归一化成 true（新功能对老玩家生效）',
+      grun(`normalizeSimPlan({line:'avg',half:'normal',stop:false}).stopInjury`)===true);
+    ok('显式关闭 stopInjury 保留 false（玩家选择被尊重）',
+      grun(`normalizeSimPlan({stopInjury:false}).stopInjury`)===false);
+    ok('非法 stopInjury 值按 !==false 处理（只有 false 才关）',
+      grun(`normalizeSimPlan({stopInjury:0}).stopInjury`)===true);
+
+    console.log(`\n==== injury-1205: ${pass} PASS / ${fail} FAIL ====`);
+    process.exit(fail?1:0);
+  })();
+}

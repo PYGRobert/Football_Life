@@ -761,7 +761,10 @@ function bindActions(){
    UI 只负责编排与展示。1202.7：定位纯表现驱动，不再有意愿选项。 */
 /* 1203.21：fit 恒为 focus（体能分配选项已关闭，模拟一律专注比赛）。
    normalizeSimPlan 会强制覆盖，这里的初值只是语义对齐。 */
-let ssPick={line:'avg',fit:'focus',half:'normal',stop:true};
+let ssPick={line:'avg',fit:'focus',half:'normal',stop:true,stopInjury:true};
+/* 1205.0d：布尔开关有两个（关键战 stop / 遭遇伤病 stopInjury），
+   HTML 里都是 data-v="1"/"0"。集中列出来，新增开关不用再改两处判断。 */
+const SS_BOOL_KEYS=['stop','stopInjury'];
 function openSimSeason(){
   if(!G||G.retired) return;
   if(viewRound>=fixtures.length){ toast('本赛季已经结束，直接点「继续」看成绩单。'); return; }
@@ -769,12 +772,13 @@ function openSimSeason(){
   $('#ss-range').textContent=`将从第 ${viewRound+1} 轮模拟到第 ${fixtures.length} 轮（共 ${fixtures.length-viewRound} 轮），期间无需操作。`;
   $$('#sim-season-layer .ss-opts').forEach(box=>{
     const key=box.dataset.ss;
+    const isBool=SS_BOOL_KEYS.indexOf(key)>=0;
     box.querySelectorAll('.ss-btn').forEach(b=>{
-      /* stop 是布尔：HTML 里 data-v="1"/"0"，显示时转成字符串比较 */
-      const cur=(key==='stop')?(ssPick[key]?'1':'0'):ssPick[key];
+      /* 布尔键：HTML 里 data-v="1"/"0"，显示时转成字符串比较 */
+      const cur=isBool?(ssPick[key]?'1':'0'):ssPick[key];
       b.classList.toggle('active',b.dataset.v===cur);
       b.onclick=()=>{
-        ssPick[key]=(key==='stop')?(b.dataset.v==='1'):b.dataset.v;
+        ssPick[key]=isBool?(b.dataset.v==='1'):b.dataset.v;
         box.querySelectorAll('.ss-btn').forEach(x=>x.classList.toggle('active',x===b));
       };
     });
@@ -884,11 +888,15 @@ async function runSimSeason(plan){
   G.simPlan=plan;
   const roleChanges=[];
   let stoppedAt=null;
+  /* 1205.0d：伤病停下时记一份伤情（收尾提示用，与关键战 stoppedAt 分开 ——
+     关键战停在「还没开打」，伤病停在「这一周已入账」，文案不能混） */
+  let stoppedInj=null;
   /* 1203.14：exitReason 记录这次为什么结束 ——
-       null    = 赛季跑满，走 endSeason（成绩单/转会）
-       'key'   = 撞上关键战，交还指挥权（1203.1 既有行为）
-       'user'  = 玩家按了「回到游戏」，中途接管
-       'stale' = 被新一轮模拟顶掉，旧的静默退场，不许碰 UI
+       null     = 赛季跑满，走 endSeason（成绩单/转会）
+       'key'    = 撞上关键战，交还指挥权（1203.1 既有行为）
+       'injury' = 遭遇伤病且开了「伤病停下」，交还指挥权（1205.0d 新增）
+       'user'   = 玩家按了「回到游戏」，中途接管
+       'stale'  = 被新一轮模拟顶掉，旧的静默退场，不许碰 UI
      旧版这四种情况都写成裸 return，于是「回到游戏」一旦作废令牌，
      循环直接 return，过场层永远留在屏幕上、进度也不存档。
      现在统一 break 到收尾段，按 reason 分流。 */
@@ -1051,10 +1059,15 @@ async function runSimSeason(plan){
     simCineRow('lg '+resCls,`联赛 R${roundNo}`,
       `${crestHtml(null,null,fx.opp,13)}${fx.home?'主':'客'} ${fx.opp} · ${myG}-${opG} · ${pers}`);
     await simWait(SIM_T_LEAGUE);
-    /* 1205.0c 球员伤病：受伤那一周插一行「伤缺 N 周」，然后暂停模拟、
-       弹一次队医报告（玩家点掉才继续）。康复周插一行「康复复出」。
-       之后各周只有联赛行里的「伤缺」二字，不再有任何额外播报。
-       stable 恒无 → 过场行数与节奏与 1204.x 完全一致。 */
+    /* 1205.0c 球员伤病：受伤那一周插一行「伤缺 N 周」+ 弹一次队医报告。
+       康复周插一行「康复复出」。之后各周只有联赛行里的「伤缺」二字。
+       stable 恒无 → 过场行数与节奏与 1204.x 完全一致。
+
+       1205.0d「关键事件」：伤病与关键战同级 —— 开了 stopInjury 就在
+       报告关掉后**停下模拟**，把剩下的伤缺周交还玩家（伤期训练照常，
+       正是手动模式的价值所在）。关掉则只弹一次报告，模拟继续跑完。
+       报告层 z-index 已抬到 58（高于过场 56），否则玩家点不到「知道了」，
+       下面这个 await 永不 resolve —— 那正是「模拟遇到伤病会卡住」的根因。 */
     const injNews=G.injuryNews;
     if(injNews&&injNews.fresh){
       const fi=injNews.fresh;
@@ -1063,6 +1076,11 @@ async function runSimSeason(plan){
       if(token!==simCineToken){ exitReason=exitReq.asked?'user':'stale'; break; }
       await new Promise(res=>showInjuryReport(fi,res));
       if(token!==simCineToken){ exitReason=exitReq.asked?'user':'stale'; break; }
+      if(plan.stopInjury){
+        stoppedInj={name:fi.name,weeks:fi.weeks,round:roundNo};
+        exitReason='injury';
+        break;
+      }
     }else if(injNews&&injNews.recovered){
       simCineRow('inj ok',`康复 R${roundNo}`,'队医放行 · 下周重新上场');
       await simWait(SIM_T_INJURY);
@@ -1101,6 +1119,22 @@ async function runSimSeason(plan){
     if(roleChanges.length){
       const txt=roleChanges.map(c=>`第 ${c.round} 轮${c.dir==='up'?'升':'降'}为${ROLE_PLAN[c.to].name}`).join('；');
       setTimeout(()=>toast(`定位变动：${txt}`),3400);
+    }
+    return;
+  }
+  /* 1205.0d：关键事件之「遭遇伤病」停下 —— 这一周已完整入账
+     （训练+杯赛+联赛+伤病倒数），交还的是「接下来几周怎么养」。
+     必须排在 endSeason 之前 return：赛季还没跑完，提前结算等于
+     把剩下的伤缺周一次性替玩家踢掉。 */
+  if(exitReason==='injury'&&stoppedInj){
+    const left=fixtures.length-viewRound;
+    toast(`模拟已暂停：第 ${stoppedInj.round} 轮后遭遇${stoppedInj.name}，预计缺阵 ${stoppedInj.weeks} 周`);
+    setTimeout(()=>toast(left>0
+      ? `伤期训练照常，剩下 ${left} 轮交给你安排（不想手动可再开模拟并关掉「遭遇伤病」停下）`
+      : '本赛季轮次刚好跑完，点「继续」看成绩单'),3400);
+    if(roleChanges.length){
+      const txt=roleChanges.map(c=>`第 ${c.round} 轮${c.dir==='up'?'升':'降'}为${ROLE_PLAN[c.to].name}`).join('；');
+      setTimeout(()=>toast(`定位变动：${txt}`),6800);
     }
     return;
   }
@@ -1389,19 +1423,23 @@ function playMatch(auto,note){
 
   prepareMatchFitness();
   /* 1205.0c 伤缺观战：在伤 → 球队照常踢、你不能上场。
-     不播个人转播（没有你的关键点可播），用文字层给结果 + 伤缺说明，
-     结算仍走 pendingSettle（关层时入账，队医报告随后弹）。 */
+     1205.0d 死循环热修（玩家实测：「继续不减少伤病时间，进入死循环」）：
+     旧版这里走 showMatchLayer —— 那个函数会把 matchState 置 null，
+     而 closeMatchLayer 的结算闸门是 `if(pendingSettle && matchState)`，
+     于是伤缺周**永远不结算**：viewRound 已自增，联赛积分榜没动、
+     advancePlayerInjury 没跑、G.playerInjury.weeks 永不递减，
+     玩家点「继续」永远停在同一周。
+     现在改走真实播放路径（startMatchPlayback 建立 matchState），
+     关层时照常入账 → 伤病周数正常倒数。
+     画面同时升级：不再只有三行文字，而是球队级进球时间轴转播
+     （spectateTimeline 在 UI 层生成，快照/恢复 rngState，零引擎随机消耗）。 */
   if(playerInjured(G)){
     const mi=simMatch(G,fx.opp,fx.home,'normal');
     viewRound++;
-    const inj=G.playerInjury;
-    const res=mi.win?'胜':mi.draw?'平':'负';
+    mi.spectate=true;
+    mi.beats=spectateTimeline(mi,fx);
     pendingSettle={daysTrained,fx,roundNo,double:isDoubleWeekNow(G),weekNo:roundNo};
-    showMatchLayer([
-      `第 ${roundNo} 轮 · ${fx.home?'主':'客'} ${fx.opp}`,
-      `球队 ${mi.score[0]}-${mi.score[1]} ${res} —— 没有你的这场，队友替你踢完了。`,
-      `你因${inj.name}伤缺（还剩 ${inj.weeks} 周）。训练照常，康复后重新上场。`
-    ],`伤缺观战 · 第 ${roundNo} 轮`);
+    startMatchPlayback(mi,fx,roundNo,[],[]);
     return;
   }
   /* 预生成两版比赛：tactical（默认/跳过用）与 free（半场可选）。
@@ -4865,10 +4903,14 @@ function startMatchPlayback(m,fx,roundNo,ups,unl){
   matchToken++;
   const token=matchToken;
   matchState={m,fx,roundNo,ups,unl,playing:true};
-  /* 1203.11：fx.title 可覆盖标题（揭幕战不写「第 N 轮」） */
-  $('#match-title').textContent=fx.title
-    ?`${fx.title} · ${fx.home?'主场':'客场'} vs ${fx.opp}`
-    :`第 ${roundNo} 轮 · ${fx.home?'主场':'客场'} vs ${fx.opp}`;
+  /* 1203.11：fx.title 可覆盖标题（揭幕战不写「第 N 轮」）
+     1205.0d：伤缺观战在标题上明说「伤缺观战」—— 玩家一眼知道
+     这场自己不在场上，看到的是球队级转播而不是个人镜头。 */
+  $('#match-title').textContent=m.spectate
+    ?`伤缺观战 · ${fx.title||`第 ${roundNo} 轮`} · ${fx.home?'主场':'客场'} vs ${fx.opp}`
+    :(fx.title
+      ?`${fx.title} · ${fx.home?'主场':'客场'} vs ${fx.opp}`
+      :`第 ${roundNo} 轮 · ${fx.home?'主场':'客场'} vs ${fx.opp}`);
   $('#match-hud').style.display='flex';
   $('#match-hud').classList.remove('hud-hidden');
   /* Phase D：HUD 队名行带双方队徽（主左客右，与比分行同序）。
@@ -4881,7 +4923,18 @@ function startMatchPlayback(m,fx,roundNo,ups,unl){
     ?`<span class="mh-teams-row">${myC}<span class="mh-name">${myN}</span><span class="mh-name">${opN}</span>${opC}</span>`
     :`<span class="mh-teams-row">${opC}<span class="mh-name">${opN}</span><span class="mh-name">${myN}</span>${myC}</span>`;
   /* 注：两种写法都是「主队徽-主队名-客队名-客队徽」，主左客右。 */
-  setHud(0,[0,0],m.startRating||6.0);
+  /* 1205.0d：伤缺观战没有个人评分可播（你 0 分钟出场）。
+     HUD 第三格改写成「伤缺」而不是摆一个 6.0 的假评分 ——
+     那个数字会让玩家以为自己上场了还被打了低分。 */
+  const rtLab=$('#mh-rating-label');
+  if(m.spectate){
+    setHud(0,[0,0],null);
+    const rt=$('#mh-rating'); if(rt) rt.textContent='—';
+    if(rtLab) rtLab.textContent='伤缺';
+  }else{
+    setHud(0,[0,0],m.startRating||6.0);
+    if(rtLab) rtLab.textContent='评分';
+  }
   const body=$('#match-lines');
   body.scrollTop=0; body.innerHTML='';
   $('#match-layer').classList.add('show');
@@ -5086,9 +5139,122 @@ function stage(html){
   body.scrollTop=0;
 }
 
+/* ============================================================
+   1205.0d · 伤缺观战转播（球队级进球时间轴）
+   ------------------------------------------------------------
+   玩家原话：「现在遇到伤病时，比赛画面太粗糙」。旧版伤缺只有三行
+   纯文字（第 N 轮 / 球队 x-y / 你因伤缺阵），玩家看不到这场比赛
+   是怎么踢的 —— 而伤期恰恰是最需要「球队没有我也在踢」这件事
+   有画面感的时候。
+
+   这里在 **UI 表现层** 把已掷定的比分铺成一条时间轴：
+     · 进球分钟/文案：复用 BG_EVENTS 的 teamGoal / oppGoal
+       （你不在场上，视角就是场边旁观者，正是这套文案的立场）
+     · 射门未果：teamMiss / oppMiss，让 0-0 也有内容可看
+     · 半场拍：伤缺**不给战术选择权**（你不在场上，喊不了这一嗓子），
+       只播一句「教练在中场休息时布置，你在看台上听着」
+     · 终场：走 renderSpectateFinal（伤情 + 康复进度 + 还剩几周）
+
+   随机纪律（硬约束）：生成前后快照/恢复 G.rngState。
+   观战画面是纯表现，**绝不能消耗引擎随机流** —— 否则同一存档
+   「看不看这场转播」会改变后续所有掷骰，stable 叙事档的逐比特
+   基线当场崩掉。stable 档 playerInjury 恒 null，这条路径根本不会走。
+   ============================================================ */
+function spectateTimeline(m,fx){
+  const snap=(G&&typeof G.rngState==='number')?G.rngState:0;
+  const beats=[];
+  const my=clamp(m.score[0]||0,0,12), op=clamp(m.score[1]||0,0,12);
+  beats.push({type:'kickoff',minute:0,
+    text:`你因${(G.playerInjury&&G.playerInjury.name)||'伤'}缺阵，坐在看台上。哨响，球队没有你也照常开踢。`});
+  /* 进球事件：side 0=我方 / 1=对手。分钟互不重复（同分钟两球读起来像 bug） */
+  const goals=[];
+  for(let i=0;i<my;i++) goals.push({side:0});
+  for(let i=0;i<op;i++) goals.push({side:1});
+  const used=new Set();
+  const minuteIn=(lo,hi)=>{
+    for(let k=0;k<24;k++){ const v=ri(lo,hi); if(!used.has(v)){ used.add(v); return v; } }
+    for(let v=lo;v<=hi;v++) if(!used.has(v)){ used.add(v); return v; }
+    return hi;
+  };
+  goals.forEach(g=>{ g.minute=minuteIn(3,89); });
+  goals.sort((a,b)=>a.minute-b.minute);
+  /* 射门未果：按进球数配 2 倍上下（与引擎 BG_MISS_RATIO 同口径），
+     封顶 5 个 —— 观战没有个人镜头，无效进攻铺太多会把节奏拖垮。 */
+  const missN=clamp(Math.round((my+op)*1.6)+1,1,5);
+  const misses=[];
+  for(let i=0;i<missN;i++){
+    misses.push({side:ri(0,1),minute:minuteIn(4,88),near:true});
+  }
+  /* 比分逐球累加：每一拍都带「到这一分钟为止」的比分，
+     HUD 与结果框才对得上（引擎 bg 拍就是这个结构） */
+  let s0=0,s1=0;
+  const evs=[...goals.map(g=>({...g,near:false})),...misses]
+    .sort((a,b)=>a.minute-b.minute);
+  const h1=[];
+  evs.forEach(e=>{
+    if(!e.near){ if(e.side===0) s0++; else s1++; }
+    const pool=e.near
+      ?(e.side===0?BG_EVENTS.teamMiss:BG_EVENTS.oppMiss)
+      :(e.side===0?BG_EVENTS.teamGoal:BG_EVENTS.oppGoal);
+    const t=pick(pool);
+    const b={type:'bg',minute:e.minute,side:e.side,offPitch:true,near:e.near,
+      phase:'open',goal:!e.near,
+      narrative:t.narrative,
+      outcome:e.near?t.miss:t.goal,
+      score:[s0,s1]};
+    /* 半场拍插在 45' 之前最后一个事件之后 */
+    if(e.minute<=45) h1.push(b); else beats.push(b);
+  });
+  const h1Score=h1.length?h1[h1.length-1].score:[0,0];
+  /* 半场：伤缺没有战术选择权，只播一句旁观者视角的中场休息 */
+  const ht={type:'halftime',minute:45,score:[h1Score[0],h1Score[1]],
+    spectate:true,
+    text:`中场休息 ${h1Score[0]}-${h1Score[1]}。教练在更衣室布置下半场，你在看台上听着。`};
+  const out=[beats[0],...h1,ht,...beats.slice(1)];
+  out.push({type:'fulltime',minute:90,score:[my,op],rating:6.0,spectate:true});
+  if(G) G.rngState=snap;   /* 恢复随机流：观战画面零引擎消耗 */
+  return out;
+}
+
+/* 伤缺终场卡：比分 + 伤情 + 康复进度。
+   与 renderFinal（个人数据六宫格）分开 —— 你没有出场数据可展示，
+   摆六个 0 只会让玩家以为系统坏了。这里展示的是「球队踢成什么样」
+   与「你还要缺几周」，那才是伤期真正关心的两件事。 */
+function renderSpectateFinal(m){
+  const fx=matchState.fx;
+  const home=fx.home?myClubName(G):fx.opp;
+  const away=fx.home?fx.opp:myClubName(G);
+  const inj=G.playerInjury||{};
+  const left=inj.weeks||0, total=Math.max(left,inj.total||left||1);
+  const done=clamp(total-left,0,total);
+  const pct=total?Math.round(done/total*100):0;
+  const cup=m.cupId?cupOutcomeText(m):null;
+  $('#match-hud').classList.add('hud-hidden');
+  setHud(m.minutes>90?120:90,m.score,null);
+  stage(`<div class="stage center">
+    <div class="final-card ${m.win?'win':(m.draw?'draw':'loss')}">
+      ${m.cupId?`<div class="cup-kicker">${m.cupName} · ${m.cupRound}</div>`:''}
+      <div class="result-kicker">伤缺观战 · ${m.win?'球队取胜':m.draw?'双方战平':'球队失利'}</div>
+      <div class="final-score">${m.score[0]} : ${m.score[1]}</div>
+      ${m.penalties?`<div class="final-pens">点球 ${m.penalties.score[0]} - ${m.penalties.score[1]}</div>`
+        :(m.extraTime?`<div class="final-pens">加时决胜</div>`:'')}
+      <div class="final-teams">${home} <span>vs</span> ${away}</div>
+      ${cup?`<div class="cup-outcome ${cup.cls}">${cup.txt}</div>`:''}
+      <div class="sp-inj">
+        <div class="sp-inj-head"><b>${inj.name||'伤病'}</b><span>还剩 ${left} 周</span></div>
+        <div class="st-inj-bar"><i style="width:${pct}%"></i></div>
+        <div class="sp-inj-note">康复进度 ${done}/${total} 周 · 归零自动复出</div>
+      </div>
+      <div class="final-note">队友替你踢完了这场 · 训练照常 · 伤缺不计入场均评分</div>
+    </div>
+  </div>`);
+}
+
 async function runMatchBeats(token){
   const m=matchState.m;
-  if(!m.played){
+  /* 1205.0d：伤缺观战走球队级转播（有 beats），不再落进「未登场」文字层。
+     轮休/未登场（无 beats）仍走原来的等待 + renderNotPlayed。 */
+  if(!m.played && !(m.spectate && Array.isArray(m.beats) && m.beats.length)){
     stage(`<div class="stage center">
       <div class="loader-text">比赛模拟中<span class="waiting"><i></i><i></i><i></i></span></div>
       <p class="stage-sub">教练正在观察场上局势……</p>
@@ -5160,7 +5326,10 @@ async function runMatchBeats(token){
     if(token!==matchToken) return;
     i++;
   }
-  renderFinal(matchState.m);
+  /* 1205.0d：伤缺观战走专用终场卡（伤情 + 康复进度），
+     不摆六个 0 的个人数据宫格 */
+  if(matchState.m.spectate) renderSpectateFinal(matchState.m);
+  else renderFinal(matchState.m);
   finishPlayback();
 }
 
@@ -5170,8 +5339,9 @@ async function renderBeat(b,token,idx,beats){
        原来是「实时评分 +4.20 +2.82 … → 最终评分」的逐项明细，
        相当于把引擎的加减法摊开给玩家看 —— 读起来像对账单，
        而且每项 450ms 的停留把终场拖得很长。
-       现在只把评分与比分落到 HUD 上，直接进结果页。 */
-    setHud(b.minute||90,b.score,b.rating);
+       现在只把评分与比分落到 HUD 上，直接进结果页。
+       1205.0d：伤缺观战没有个人评分，第三格保持「—/伤缺」，不推 6.0。 */
+    setHud(b.minute||90,b.score,b.spectate?null:b.rating);
     return;
   }
   /* ---- 1203 Phase C：杯赛加时 / 点球 ---- */
@@ -5239,7 +5409,7 @@ async function renderBeat(b,token,idx,beats){
       <div class="scene-text">${b.text}</div>
       <div class="waiting"><i></i><i></i><i></i></div>
     </div>`);
-    setHud(0,[0,0],matchState.m.startRating||6.0);
+    setHud(0,[0,0],matchState.m.spectate?null:(matchState.m.startRating||6.0));
     await wait(640);
   } else if(b.type==='benchOn'){
     setHud(b.minute,[0,0],matchState.m.startRating||6.4);
@@ -5265,6 +5435,17 @@ async function renderBeat(b,token,idx,beats){
     await wait(760+clamp(textLen(b.text)*47,0,600));
   } else if(b.type==='halftime'){
     setHud(45,b.score,null);
+    /* 1205.0d 伤缺观战：你不在场上，喊不了中场这一嗓子 ——
+       不给战术选择权（给了也改不了球队的基本盘踢法），
+       只播一句旁观者视角的中场休息，然后直接进下半场。 */
+    if(b.spectate){
+      stage(`<div class="stage center ht-stage">
+        <div class="half-badge">半场 ${b.score[0]}-${b.score[1]}</div>
+        <div class="ht-coach-line">${b.text}</div>
+      </div>`);
+      await wait(1250);
+      return;
+    }
     /* 半场战术（v1135 改版）
        玩家的反馈很准：「不要显示几次关键处理、几次打成，这样的数据直给」。
        足球本该是感觉，不是报表。于是三件事一起改：
@@ -5704,7 +5885,8 @@ function skipMatchPlayback(){
   const m=matchState.m;
   /* 跳过时未做半场选择 → 默认「围绕战术」 */
   if(!matchState.tactic) matchState.tactic='normal';
-  if(m.played) renderFinal(m); else renderNotPlayed(m);
+  if(m.spectate) renderSpectateFinal(m);
+  else if(m.played) renderFinal(m); else renderNotPlayed(m);
   finishPlayback();
 }
 

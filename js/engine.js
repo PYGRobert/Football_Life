@@ -3471,14 +3471,23 @@ function keyMatchOf(g){
    根本恢复不上来。应该把体能分配这个模拟选项关了，默认就是专注比赛。
    玩家想要卡着体能更多训练就手动操作，算是一种奖励。」
    归一化层强制 fit='focus'：旧档的 full/balance/rest 一律迁移过来，
-   引擎内部保留三档算法（手动玩法与测试仍可用），但模拟入口只走 focus。 */
+   引擎内部保留三档算法（手动玩法与测试仍可用），但模拟入口只走 focus。
+
+   1205.0d：「关键战」扩成「关键事件」—— 除了关键战，遭遇伤病也算
+   一件要玩家知道的大事。两个开关分开给：
+     stop        关键战前停下（既有行为，默认关，尊重旧档选择）
+     stopInjury  遭遇伤病时停下（新增，**默认开**）
+   stopInjury 用 `p.stopInjury!==false` 而不是 `!!p.stopInjury`：
+   旧档没有这个字段，必须迁移成「开」，否则老玩家升级后伤病照样
+   一路模拟过去，等于新功能对他们不生效。 */
 function normalizeSimPlan(p){
   p=p||{};
   return {
     line: (p.line==='avg'||SIM_LINES.indexOf(p.line)>=0)?p.line:'avg',
     fit:  'focus',
     half: (['normal','tempo','cautious','adaptive'].indexOf(p.half)>=0)?p.half:'normal',
-    stop: !!p.stop
+    stop: !!p.stop,
+    stopInjury: p.stopInjury!==false
   };
 }
 

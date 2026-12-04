@@ -1270,6 +1270,12 @@ body{
 .overlay{position:fixed;inset:0;background:rgba(27,27,47,.75);z-index:50;display:none;
   align-items:center;justify-content:center;padding:20px}
 #confirm-layer{z-index:70}   /* 确认框需要叠在其他弹层（存档槽）之上 */
+/* 1205.0d 死锁热修：队医报告必须压在模拟过场（.sim-cine z-index:56）之上。
+   旧版 #inj-layer 只继承 .overlay 的 50，模拟中弹报告时整层被过场盖住 ——
+   玩家点不到「知道了」，runSimSeason 里那个 await Promise 永不 resolve，
+   模拟就此卡死（玩家实测：「模拟过程中如果遭遇伤病会卡住」）。
+   58 高于过场 56 与训练过场 55，仍低于确认框 70（确认框永远最上）。 */
+#inj-layer{z-index:58}
 .overlay.show{display:flex;animation:fadeIn .2s ease both}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 .panel{background:#fff;border:4px solid var(--ink);border-radius:20px;max-width:420px;width:100%;max-height:82vh;
@@ -2570,6 +2576,10 @@ input:focus-visible{outline:3px solid var(--cyan);outline-offset:1px}
    ============================================================ */
 .ss-group{margin:14px 0}
 .ss-group h4{margin:0 0 8px;font-size:13px;letter-spacing:1px}
+/* 1205.0d：一个分组里两个开关（关键战 / 遭遇伤病），各带一行小标题 */
+.ss-sub{font-size:11.5px;font-weight:900;color:var(--ink-2);letter-spacing:.6px;
+  margin:10px 0 6px}
+.ss-sub:first-of-type{margin-top:0}
 .ss-opts{display:flex;flex-wrap:wrap;gap:8px}
 .ss-btn{flex:1 1 auto;min-width:calc(50% - 8px);border:2.5px solid var(--ink);border-radius:10px;
   background:var(--bg);color:var(--ink);font-size:12.5px;font-weight:700;padding:10px 6px;
@@ -3177,6 +3187,18 @@ input:focus-visible{outline:3px solid var(--cyan);outline-offset:1px}
 .sim-row.inj .sr-k{background:var(--comic-red-d)}
 .sim-row.inj.ok{background:var(--grass-bg)}
 .sim-row.inj.ok .sr-k{background:var(--grass-d)}
+
+/* ---- 1205.0d 伤缺观战终场卡：伤情 + 康复进度 ----
+   伤期玩家真正关心的两件事是「球队踢成什么样」（上面的比分）
+   与「我还要缺几周」（这一块）。复用现状格的 .st-inj-bar 进度条，
+   两处视觉语言一致，玩家不用重新学一套读法。 */
+.sp-inj{margin:10px 0 2px;padding:10px 12px;background:var(--red-bg);
+  border:2.5px solid var(--ink);border-radius:12px;text-align:left;
+  box-shadow:2px 2px 0 rgba(27,27,47,.18)}
+.sp-inj-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.sp-inj-head b{font-size:15px;font-weight:900;color:var(--ink)}
+.sp-inj-head span{font-size:12.5px;font-weight:900;color:#a3202c;white-space:nowrap}
+.sp-inj-note{font-size:11px;font-weight:800;color:var(--ink-2);margin-top:5px}
 
 /* 队医报告层：复用 coach-panel 的卡片语言，标题行伤情 + 周数胶囊 */
 .inj-panel{max-width:420px}
