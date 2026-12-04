@@ -233,6 +233,8 @@ function bindPanels(){
          尤其「回到游戏」会结束这次模拟，不该由一次空白点击触发。
          要加速或退出，明确点那两个按钮（或按 ESC 退出）。 */
       if(ov.id==='sim-cine') return;
+      /* 1205.0c：队医报告点背景 = 点「知道了」（模拟循环在等这个回调） */
+      if(ov.id==='inj-layer'){ const b=$('#inj-ok'); if(b) b.click(); return; }
       /* 1203.11：有来源的面板只收自己，父面板露出来 */
       dismissPanel(ov.id);
     });
@@ -252,6 +254,8 @@ function bindPanels(){
          往看不见的层里写行，最后照样弹成绩单。走同一个 requestSimExit，
          让循环自己在检查点退出并存档，屏幕与状态一起干净。 */
     if(top.id==='sim-cine'){ const b=$('#sim-exit'); if(b&&!b.disabled) b.click(); else requestSimExit(); return; }
+    /* 1205.0c：队医报告 ESC = 点「知道了」（模拟循环在等这个回调） */
+    if(top.id==='inj-layer'){ const b=$('#inj-ok'); if(b) b.click(); return; }
     dismissPanel(top.id);
   });
 }
@@ -824,7 +828,7 @@ let simCineToken=0;
 const SIM_T_CUP=810;      /* 杯赛结果行 */
 const SIM_T_CHAMP=2100;   /* 杯赛夺冠：金光扫过 + 停一拍，这是赛季高光 */
 const SIM_T_LEAGUE=900;   /* 联赛结果行 */
-const SIM_T_INJURY=700;   /* 伤停播报行（1205.0：比结果行短，不抢戏） */
+const SIM_T_INJURY=700;   /* 伤缺行（1205.0c：受伤那一周的过场行，比结果行短） */
 const SIM_T_KEY=1300;     /* 关键战横幅（要接管指挥，停久一点） */
 const SIM_T_TAIL=950;     /* 收尾定格 */
 function simWait(ms){
@@ -995,7 +999,7 @@ async function runSimSeason(plan){
              两条战线上自己的状态；未登场也要明说，不能只留比分。 */
           const cupPers=cm.played
             ?` · ${cm.goals}球${cm.assists}助 · ${cm.rating.toFixed(1)}分`
-            :' · 未登场';
+            :(cm.injured?' · 伤缺':' · 未登场');
           det=`${crestHtml(null,null,cr.pend&&cr.pend.opp?cr.pend.opp.name:null,13,cr.pend&&cr.pend.opp?cr.pend.opp.crestKey:null)}${cm.score[0]}-${cm.score[1]} ${resTxt}${cupPers}`;
           cupCls=champion?'won':(advanced?'win':'lose');
         }
@@ -1028,7 +1032,7 @@ async function runSimSeason(plan){
     applyWeekResult(m,days);
     G.matchLog.push({round:roundNo,opp:fx.opp,home:fx.home,
       score:[m.score[0],m.score[1]],rating:m.rating,goals:m.goals,assists:m.assists,
-      minutes:m.minutes,subbed:m.subbed,motm:m.motm,played:m.played,impact:m.impact});
+      minutes:m.minutes,subbed:m.subbed,motm:m.motm,played:m.played,injured:!!m.injured,impact:m.impact});
     if(G.matchLog.length>12) G.matchLog.shift();
     updateValue(G);
     checkAchievements({match:m,season:true});
@@ -1042,15 +1046,24 @@ async function runSimSeason(plan){
     /* 联赛行：比分 + 个人产出（1203.5：去掉体能百分比，玩家关注结果与数据） */
     const myG=m.score[0], opG=m.score[1];
     const resCls=myG>opG?'win':myG<opG?'lose':'draw';
-    const pers=m.played?`${m.goals}球${m.assists}助 · ${m.rating.toFixed(1)}分`:'未登场';
+    const pers=m.played?`${m.goals}球${m.assists}助 · ${m.rating.toFixed(1)}分`:(m.injured?'伤缺':'未登场');
     simCineRow('lg '+resCls,`联赛 R${roundNo}`,
       `${crestHtml(null,null,fx.opp,13)}${fx.home?'主':'客'} ${fx.opp} · ${myG}-${opG} · ${pers}`);
     await simWait(SIM_T_LEAGUE);
-    /* 1205.0 P2b 伤停播报：只在真有新增伤停的周插一行（drama 档平均每周 0~2 条）。
-       stable 恒空 → 过场行数与节奏与 1204.x 完全一致。 */
-    const injBrief=injuryNewsBrief(G);
-    if(injBrief){
-      simCineRow('inj',`伤停 R${roundNo}`,injBrief);
+    /* 1205.0c 球员伤病：受伤那一周插一行「伤缺 N 周」，然后暂停模拟、
+       弹一次队医报告（玩家点掉才继续）。康复周插一行「康复复出」。
+       之后各周只有联赛行里的「伤缺」二字，不再有任何额外播报。
+       stable 恒无 → 过场行数与节奏与 1204.x 完全一致。 */
+    const injNews=G.injuryNews;
+    if(injNews&&injNews.fresh){
+      const fi=injNews.fresh;
+      simCineRow('inj',`伤缺 R${roundNo}`,`${fi.name} · 预计 ${fi.weeks} 周无法上场`);
+      await simWait(SIM_T_INJURY);
+      if(token!==simCineToken){ exitReason=exitReq.asked?'user':'stale'; break; }
+      await new Promise(res=>showInjuryReport(fi,res));
+      if(token!==simCineToken){ exitReason=exitReq.asked?'user':'stale'; break; }
+    }else if(injNews&&injNews.recovered){
+      simCineRow('inj ok',`康复 R${roundNo}`,'队医放行 · 下周重新上场');
       await simWait(SIM_T_INJURY);
     }
     /* 这一轮已完整入账（训练+杯赛+联赛+成长+身价），退出零损失。
@@ -1284,29 +1297,55 @@ function bindDemoteUI(){
   if(ok) ok.onclick=()=>{ $('#demote-layer').classList.remove('show'); saveGame(); };
 }
 
-/* 1205.0 P2b 本周新增伤停的播报文案（确定性，只读 injuryNews，不掷骰）。
-   优先级：自己队 > 争冠/欧战集团的核心 > 其余核心 > 轮换。
-   stable 档 injuryNews 恒空 → 返回 ''，调用方一行都不加。
-   注意 injuryNews 由 applyWeekResult 写入，必须在结算**之后**读。 */
-function injuryNewsBrief(g){
-  const gg=g||G;
-  if(!gg||!narrativeCfg(gg).injuryEvents) return '';
-  const fresh=Array.isArray(gg.injuryNews)?gg.injuryNews:[];
-  if(!fresh.length) return '';
-  /* 排序键：自己队最前，其次按当前积分排名（争冠集团的核心伤停最值得播报）。
-     leagueSort 是纯排序、零 RNG，可以随便调。 */
-  const L=gg.league;
-  const order=(L&&Array.isArray(L.teams))?leagueSort(L.teams).map(t=>t.idx):[];
-  const rankOf=i=>{ const k=order.indexOf(i); return k<0?99:k; };
-  const sorted=fresh.slice().sort((a,b)=>
-    ((b.idx===gg.clubIdx)-(a.idx===gg.clubIdx))
-    ||(rankOf(a.idx)-rankOf(b.idx))
-    ||((b.core?1:0)-(a.core?1:0)));
-  const top=sorted[0];
-  const who=top.idx===gg.clubIdx?'你的球队':top.name;
-  const what=top.core?'核心球员伤停':'轮换球员伤停';
-  const more=fresh.length>1?` · 本轮另有 ${fresh.length-1} 队伤停`:'';
-  return `${who}${what} ${top.weeks} 轮${more}`;
+/* ============================================================
+   1205.0c · 队医报告（球员伤病弹窗）
+   ------------------------------------------------------------
+   受伤只弹这一次：伤情 + 预计几周 + 「可以训练、不能上场」的说明。
+   手动路径在周结算后弹（maybeShowReport 优先于月报），
+   模拟路径暂停过场弹（runSimSeason 内 await）。
+   reported 标记防重复：读档/重渲染都不会再弹第二次。
+   ============================================================ */
+function showInjuryReport(inj,onDone){
+  if(!inj) { if(onDone) onDone(); return; }
+  const layer=$('#inj-layer');
+  if(!layer){ if(onDone) onDone(); return; }
+  $('#inj-name').textContent=inj.name||'伤病';
+  $('#inj-note').textContent=inj.note||'队医建议休战几周，别硬撑。';
+  $('#inj-weeks').textContent=`${inj.weeks} 周`;
+  $('#inj-plan').innerHTML=
+    `<div class="inj-plan-row"><b>无法上场</b><span>未来 ${inj.weeks} 周的比赛你只能观战，球队按没有你的阵容踢。</span></div>`+
+    `<div class="inj-plan-row"><b>照常训练</b><span>训练面板不受限 —— 伤期练的东西康复后都在。</span></div>`+
+    `<div class="inj-plan-row"><b>逐周康复</b><span>每周结算倒数，归零自动复出，定位不会因伤缺被降。</span></div>`+
+    ((G.medicalTier||0)>0?`<div class="inj-plan-med">医疗中心已生效：康复周期比常规更短。</div>`:'');
+  const ok=$('#inj-ok');
+  if(ok) ok.onclick=()=>{
+    layer.classList.remove('show');
+    if(G&&G.playerInjury) G.playerInjury.reported=true;
+    saveGame();
+    if(onDone) onDone();
+  };
+  layer.classList.add('show');
+}
+/* 周结算后统一检查：新伤 → 队医报告（优先于月报）；康复 → 一条 toast。
+   返回 true = 弹了东西（调用方不再叠月报/toast）。 */
+function maybeShowInjury(){
+  const news=G&&G.injuryNews;
+  if(!news) return false;
+  if(news.fresh&&!news.fresh.reported){
+    const fi=news.fresh;
+    fi.reported=true;          /* 打开即算已报告 —— ESC/遮罩关掉也不会再弹 */
+    G.injuryNews=null;
+    saveGame();
+    showInjuryReport(fi);
+    return true;
+  }
+  if(news.recovered){
+    G.injuryNews=null;
+    setTimeout(()=>toast('队医放行：你康复了，下一场重新上场。'),260);
+    return true;
+  }
+  G.injuryNews=null;
+  return false;
 }
 
 /* 用指定的比赛对象结算本周：数据/成长/身价/成就/存档 */
@@ -1316,7 +1355,7 @@ function settleMatchWith(m,daysTrained,fx,roundNo){
     round:roundNo, opp:fx.opp, home:fx.home,
     score:[m.score[0],m.score[1]], rating:m.rating,
     goals:m.goals, assists:m.assists, minutes:m.minutes,
-    subbed:m.subbed, motm:m.motm, played:m.played, impact:m.impact
+    subbed:m.subbed, motm:m.motm, played:m.played, injured:!!m.injured, impact:m.impact
   });
   if(G.matchLog.length>12) G.matchLog.shift();
   updateValue(G);
@@ -1348,6 +1387,22 @@ function playMatch(auto,note){
   const daysTrained=weekTrained(G)?(G.trainDays||0):0;
 
   prepareMatchFitness();
+  /* 1205.0c 伤缺观战：在伤 → 球队照常踢、你不能上场。
+     不播个人转播（没有你的关键点可播），用文字层给结果 + 伤缺说明，
+     结算仍走 pendingSettle（关层时入账，队医报告随后弹）。 */
+  if(playerInjured(G)){
+    const mi=simMatch(G,fx.opp,fx.home,'normal');
+    viewRound++;
+    const inj=G.playerInjury;
+    const res=mi.win?'胜':mi.draw?'平':'负';
+    pendingSettle={daysTrained,fx,roundNo,double:isDoubleWeekNow(G),weekNo:roundNo};
+    showMatchLayer([
+      `第 ${roundNo} 轮 · ${fx.home?'主':'客'} ${fx.opp}`,
+      `球队 ${mi.score[0]}-${mi.score[1]} ${res} —— 没有你的这场，队友替你踢完了。`,
+      `你因${inj.name}伤缺（还剩 ${inj.weeks} 周）。训练照常，康复后重新上场。`
+    ],`伤缺观战 · 第 ${roundNo} 轮`);
+    return;
+  }
   /* 预生成两版比赛：tactical（默认/跳过用）与 free（半场可选）。
      free 版复用 tactical 版的上半场（时间轴/比分/半场评分），只有下半场不同——
      这样半场切换战术不会让已播放的内容变化。 */
@@ -1415,10 +1470,9 @@ function playMatch(auto,note){
     settleMatchWith(m,daysTrained,fx,roundNo);
     renderAll();
     const res=m.win?'胜':m.draw?'平':'负';
-    /* 1205.0 P2b：自动模拟这一路没有过场层，伤停并进结果 toast 尾巴，
-       不另弹一条（两条 toast 会互相顶掉）。stable 恒空 → 文案不变。 */
-    const inj=injuryNewsBrief(G);
-    toast(`模拟完成：${m.score[0]}-${m.score[1]} ${res} ${fx.opp} · ${m.played?`评分 ${m.rating.toFixed(1)}`:'未登场'}${note?' · '+note:''}${inj?' · '+inj:''}`);
+    toast(`模拟完成：${m.score[0]}-${m.score[1]} ${res} ${fx.opp} · ${m.played?`评分 ${m.rating.toFixed(1)}`:(m.injured?'伤缺':'未登场')}${note?' · '+note:''}`);
+    /* 1205.0c：自动模拟受伤 → 弹一次队医报告（优先于月报） */
+    if(!maybeShowInjury()) maybeShowReport();
     return;
   }
 
@@ -2882,7 +2936,8 @@ function renderTop(){
   const btn=$('#btn-continue');
   if(btn){
     btn.disabled = !!G.retired;
-    btn.textContent = G.retired?'已退役':seasonOver?'赛季收官':'继续';
+    btn.textContent = G.retired?'已退役':seasonOver?'赛季收官'
+      :(playerInjured(G)?`继续 · 伤缺 ${G.playerInjury.weeks} 周`:'继续');
   }
   /* 1204.6：退役回看模式下模拟按钮同步禁用（openSimSeason 本有守卫，
      但按钮亮着会误导玩家以为还能推进赛季） */
@@ -2935,9 +2990,11 @@ function renderTiles(){
     $('#tile-role').textContent='赛季结束';
     $('#tile-minutes').textContent='等待赛季结算';
     $('#tile-play-foot').textContent='—';
-  }else{
+  }else if(playerInjured(G)){
+    /* 1205.0c：伤期主界面现状格 —— 定位保留（不因伤降档），
+       预期上场改「伤缺 N 周」，玩家一眼知道这周上不了 */
     $('#tile-role').textContent=appr.role;
-    $('#tile-minutes').textContent=`预期上场 ${appr.expectMinutes} 分钟`;
+    $('#tile-minutes').textContent=`伤缺 · 还剩 ${G.playerInjury.weeks} 周`;
     /* 脚注改「赛季场均出场」（v1201.19）
        ------------------------------------------------------------
        玩家原话：「现状中下边的体能显示有些多余，因为显然训练下面的
@@ -3371,7 +3428,7 @@ function renderCupCompPanel(id){
           const sc=r.score?`${r.score[0]}-${r.score[1]}`:'—';
           const extra=r.pens?`<small> 点球${r.pens[0]}-${r.pens[1]}</small>`:(r.et?'<small> 加时</small>':'');
           const rating=r.played===false||r.rating==null
-            ?'—<small> 未登场</small>':Number(r.rating).toFixed(1);
+            ?`—<small> ${r.injured?'伤缺':'未登场'}</small>`:Number(r.rating).toFixed(1);
           const res=r.win?'<small class="up-txt"> 晋级</small>':'<small class="down-txt"> 出局</small>';
           return `<tr><td>${r.round}</td><td>${crestHtml(null,null,r.opp,14)} ${r.home?'主':'客'} ${r.opp||'—'}</td>
             <td>${sc}${extra}${res}</td><td>${r.minutes||0}</td>
@@ -3413,7 +3470,7 @@ function playCupMatch(auto){
     renderAll();
     const champion=!!(r.res&&r.res.won);
     const res=champion?'夺冠':(m.penalties?(m.penWin?'点球晋级':'点球出局'):(m.win?'胜':'负'));
-    toast(`${pv.cupName}：${m.score[0]}-${m.score[1]} ${res} ${pv.opp}${m.played?` · 评分 ${m.rating.toFixed(1)}`:' · 未登场'}`);
+    toast(`${pv.cupName}：${m.score[0]}-${m.score[1]} ${res} ${pv.opp}${m.played?` · 评分 ${m.rating.toFixed(1)}`:(m.injured?' · 伤缺':' · 未登场')}`);
     afterCupSettled(r);
     /* 1203.9：自动模式（模拟/收官）杯赛结算后直接续联赛，
        恢复已在 cupPlayWeek 入账；播放模式由 closeMatchLayer 续播。
@@ -3788,7 +3845,11 @@ function renderFixturePanel(){
   }
   const calNote=$('#fx-cal-note');
   if(calNote){
-    if(shieldPending(G)){
+    /* 1205.0c：伤期日历说明 —— 训练照常、比赛观战，还剩几周 */
+    if(playerInjured(G)){
+      calNote.innerHTML=`伤缺期：周一~周五<b>照常训练</b> → 比赛日你只能观战（球队按没有你的阵容踢）。还剩 <b>${G.playerInjury.weeks} 周</b>康复，归零自动复出。`;
+      calNote.style.display='';
+    }else if(shieldPending(G)){
       calNote.innerHTML=`揭幕周：周一~周五照常训练 → <b>周六社区盾</b> → 周日休整。联赛第一轮下周才开打，本周只有这一场比赛。`;
       calNote.style.display='';
     }else if(isDoubleWeekNow(G)){
@@ -4026,7 +4087,7 @@ function renderDataPanel(){
   tbl.innerHTML='<tr><th>轮</th><th>对手</th><th>比分</th><th>分钟</th><th>球/助</th><th>评分</th></tr>';
   arr.forEach(h=>{
     const tr=document.createElement('tr');
-    const rating=h.played===false?`${Number(h.rating).toFixed(1)}<small> 未登场</small>`:`${Number(h.rating).toFixed(1)}`;
+    const rating=h.played===false?`${Number(h.rating).toFixed(1)}<small> ${h.injured?'伤缺':'未登场'}</small>`:`${Number(h.rating).toFixed(1)}`;
     tr.innerHTML=`<td>${h.round}</td><td>${h.home?'主':'客'} ${h.opp}</td>
       <td>${h.score[0]}-${h.score[1]}</td><td>${h.minutes||0}</td>
       <td>${h.goals}/${h.assists}</td><td>${rating}</td>`;
@@ -4048,14 +4109,14 @@ function renderDataCompDetail(){
     minutes=S.minutes||0; ratings=S.ratings||[]; motm=S.motm||0;
     rows=(G.matchLog||[]).slice().reverse().slice(0,5).map(h=>({
       tag:'联赛',round:h.round,opp:h.opp,home:h.home,score:h.score,
-      minutes:h.minutes,goals:h.goals,assists:h.assists,rating:h.rating,played:h.played}));
+      minutes:h.minutes,goals:h.goals,assists:h.assists,rating:h.rating,played:h.played,injured:h.injured}));
   }else if(dataCompFocus==='league'){
     name='联赛';
     apps=S.lgApps||0; goals=S.lgGoals||0; assists=S.lgAssists||0;
     minutes=S.lgMinutes||0; ratings=S.lgRatings||[]; motm=S.lgMotm||0;
     rows=(G.matchLog||[]).slice().reverse().slice(0,5).map(h=>({
       tag:'联赛',round:h.round,opp:h.opp,home:h.home,score:h.score,
-      minutes:h.minutes,goals:h.goals,assists:h.assists,rating:h.rating,played:h.played}));
+      minutes:h.minutes,goals:h.goals,assists:h.assists,rating:h.rating,played:h.played,injured:h.injured}));
   }else{
     const def=CUP_DEFS[dataCompFocus];
     name=def?def.name:dataCompFocus;
@@ -4064,7 +4125,7 @@ function renderDataCompDetail(){
     minutes=cb.minutes||0; ratings=cb.ratings||[]; motm=cb.motm||0;
     rows=(G.cupLog||[]).filter(r=>r.cup===dataCompFocus).slice().reverse().slice(0,5).map(r=>({
       tag:r.round,round:null,opp:r.opp,home:r.home,score:r.score,
-      minutes:r.minutes,goals:r.goals,assists:r.assists,rating:r.rating,played:r.played}));
+      minutes:r.minutes,goals:r.goals,assists:r.assists,rating:r.rating,played:r.played,injured:r.injured}));
   }
   const avg=ratings.length?(ratings.reduce((a,b)=>a+b,0)/ratings.length):0;
   const avgMin=apps?Math.round(minutes/apps):0;
@@ -4082,7 +4143,7 @@ function renderDataCompDetail(){
   }else{
     logHtml='<table class="season-table"><tr><th>赛事</th><th>对手</th><th>比分</th><th>分钟</th><th>球/助</th><th>评分</th></tr>'+
       rows.map(r=>{
-        const rating=r.played===false?`${Number(r.rating||0).toFixed(1)}<small> 未登场</small>`:`${Number(r.rating||0).toFixed(1)}`;
+        const rating=r.played===false?`${Number(r.rating||0).toFixed(1)}<small> ${r.injured?'伤缺':'未登场'}</small>`:`${Number(r.rating||0).toFixed(1)}`;
         const sc=r.score?`${r.score[0]}-${r.score[1]}`:'—';
         return `<tr><td>${r.tag}</td><td>${r.home?'主':'客'} ${r.opp||'—'}</td>
           <td>${sc}</td><td>${r.minutes||0}</td><td>${r.goals}/${r.assists}</td><td>${rating}</td></tr>`;
@@ -4224,7 +4285,7 @@ function renderImpactPanel(){
   const arr=(G.matchLog||[]).slice().reverse().slice(0,5);
   $('#impact-log').innerHTML=arr.length?arr.map(h=>{
     const imp=typeof h.impact==='number'?h.impact:(h.played===false?null:0);
-    if(imp===null) return `<div class="il-row"><span>第 ${h.round} 轮 · ${h.opp}</span><b class="muted">未登场 · 无法评估</b></div>`;
+    if(imp===null) return `<div class="il-row"><span>第 ${h.round} 轮 · ${h.opp}</span><b class="muted">${h.injured?'伤缺':'未登场'} · 无法评估</b></div>`;
     const cls=imp>0.15?'up':imp<-0.15?'down':'flat';
     return `<div class="il-row"><span>第 ${h.round} 轮 · ${h.home?'主':'客'} ${h.opp}</span>
       <b class="${cls}">${imp>0?'+':''}${imp.toFixed(1)}</b></div>`;
@@ -4347,13 +4408,11 @@ function closeMonthReport(){
   $('#ov-report').classList.remove('show');
 }
 function maybeShowReport(){
+  /* 1205.0c：队医报告优先于月报 —— 受伤是大事，先让玩家知道要缺几周，
+     月报随后再弹（pendingReport 不丢，下次 maybeShowReport 会取到）。 */
+  if(maybeShowInjury()) return true;
   const rep=takePendingReport();
   if(rep){ showMonthReport(rep); return true; }
-  /* 1205.0 P2b：没有月报的普通周，用一条 toast 播报本周新增伤停。
-     月报周不播 —— 报告层已经占住屏幕，再叠 toast 是噪音。
-     stable 恒空 → 一条都不弹。 */
-  const brief=injuryNewsBrief(G);
-  if(brief){ setTimeout(()=>toast('伤停消息：'+brief),260); return true; }
   return false;
 }
 
@@ -4509,7 +4568,10 @@ function renderStatusPanel(){
         :`已连续 ${streak} 场 ≥${min.toFixed(1)}，下一场结算升${ROLE_PLAN[to].name}`;
     }
   }
-  $('#st-expect').textContent=plan.expectMinutes+' 分钟';
+  /* 1205.0c：伤期预期上场 = 0（观战），康复后回到定位计划 */
+  $('#st-expect').textContent=playerInjured(G)
+    ?`0 分钟 · 伤缺 ${G.playerInjury.weeks} 周`
+    :plan.expectMinutes+' 分钟';
   /* 近5场评分 */
   const recent=G.seasonStats.ratings.slice(-5);
   const recentAvg=recent.length?(recent.reduce((a,b)=>a+b,0)/recent.length):null;
@@ -4536,29 +4598,31 @@ function renderStatusPanel(){
   if(exEl) exEl.textContent=`第 ${bandDef.basePos} 名`;
   /* 1203.1：球迷态度已移除 —— 杯赛加入后，球队氛围由赛事成绩承载，
      不再单独维护一条「球迷满意度」读数（玩家要求删除）。 */
+  /* 1205.0c：伤期教练态度 = 安心养伤（不拿近 5 场评分说事，
+     那段时间你根本没上场；定位也不会因伤缺被降档） */
+  if(playerInjured(G)) $('#st-coach').textContent='安心养伤，位置给你留着';
   renderInjuryBlock();
 }
-/* 1205.0 P2b 伤停名单（现状面板底部）。
-   只读 injuryReport（确定性，零 RNG）。stable 档名单恒空 → 整块隐藏，
-   面板与 1204.x 完全一样。伤的是队友，所以这里只讲「球队少了谁」，
-   玩家自己的属性/体能/出场计划一律不受影响。 */
+/* 1205.0c 球员伤病块（现状面板底部）。
+   只在「你本人」在伤时显示：伤情 + 还剩几周 + 康复进度条。
+   stable 档 playerInjury 恒 null → 整块隐藏，面板与 1204.x 完全一样。 */
 function renderInjuryBlock(){
   const box=$('#st-injury');
   if(!box||!G) return;
-  const list=narrativeCfg(G).injuryEvents?injuryReport(G):[];
-  const mine=list.filter(r=>r.mine);
-  box.style.display=mine.length?'':'none';
-  if(!mine.length) return;
+  const inj=playerInjured(G)?G.playerInjury:null;
+  box.style.display=inj?'':'none';
+  if(!inj) return;
   const cnt=$('#st-inj-count');
-  if(cnt) cnt.textContent=`${mine.length} 人`;
+  if(cnt) cnt.textContent=`还缺 ${inj.weeks} 周`;
   const lb=$('#st-inj-list');
   if(lb){
-    /* 队内伤停只报「核心/轮换 + 还缺几轮」——
-       游戏里没有真实球员名单，编造人名反而出戏。 */
-    lb.innerHTML=mine.map(r=>
-      `<div class="st-inj-row"><span>${r.core?'核心球员':'轮换球员'}</span>
-        <b>还缺 ${r.weeks} 轮</b></div>`).join('')
-      +`<div class="st-inj-note">伤的是队友，不是你 —— 你的属性与出场不受影响，但球队这段时间的基本盘会打折。${(G.medicalTier||0)>0?'医疗中心已生效：伤停更短、影响更小。':''}</div>`;
+    const done=Math.max(0,(inj.total||inj.weeks)-inj.weeks);
+    const total=inj.total||inj.weeks;
+    const pct=Math.round(done/total*100);
+    lb.innerHTML=
+      `<div class="st-inj-row"><span>${inj.name}</span><b>${inj.minor?'轻伤':'重伤'}</b></div>`+
+      `<div class="st-inj-bar"><i style="width:${pct}%"></i></div>`+
+      `<div class="st-inj-note">康复进度 ${done}/${total} 周 · 伤期照常训练，比赛只能观战（球队按没有你的阵容踢）。${(G.medicalTier||0)>0?'医疗中心已生效：康复更快。':''}</div>`;
   }
 }
 
@@ -5554,14 +5618,18 @@ function renderNotPlayed(m){
   setHud(m.minutes||90,m.score,6.0);
   /* 杯赛轮休：球队照样踢，胜负决定晋级与否 —— 必须说清楚 */
   const cup=m.cupId?cupOutcomeText(m):null;
+  /* 1205.0c：伤缺与轮休/未登场区分 —— 玩家要知道「为什么没上、还缺几周」 */
+  const kicker=m.injured
+    ?`你因伤缺阵（还剩 ${m.injuryWeeks||0} 周）—— 球队没有你也照常踢`
+    :(m.rested?'本场你轮休，没有登场':'本场比赛你并未上场');
   stage(`<div class="stage center">
     ${cup?`<div class="cup-kicker">${m.cupName} · ${m.cupRound}</div>`:''}
-    <div class="result-kicker">${m.rested?'本场你轮休，没有登场':'本场比赛你并未上场'}</div>
+    <div class="result-kicker">${kicker}</div>
     <div class="final-score">${m.score[0]} : ${m.score[1]}</div>
     <div class="final-teams">${home} <span>vs</span> ${away}</div>
     ${cup?`<div class="cup-outcome ${cup.cls}">${cup.txt}</div>`:''}
     <div class="result-sub">${m.win?'球队取胜':m.draw?'双方战平':'球队失利'}${m.rested?' · 体能已完整恢复':''}</div>
-    <div class="final-note">未登场不计入场均评分</div>
+    <div class="final-note">${m.injured?'伤缺不计入场均评分 · 训练照常':'未登场不计入场均评分'}</div>
   </div>`);
 }
 /* 杯赛终场的一句话结论：晋级 / 出局 / 夺冠，含加时点球说明 */

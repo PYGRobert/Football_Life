@@ -615,16 +615,16 @@ function genAttrByCA(skel){
    1204.7 叙事风格（NARRATIVE）
    ------------------------------------------------------------
    玩家在创建流程里选一种「这段生涯要怎么被讲述」：
-     · stable 稳定发挥 —— 当前优化后的全部逻辑。没有换教练、没有随机
-       伤病 debuff，成绩基本由实力与决策决定。适合想安心刷生涯的人。
-     · drama  戏剧性   —— 加入教练任期体系、管理层谈话、球队伤病 debuff、
-       班底漂移。你的生涯会被别人的决定改写（真实球员就是这样）。
+     · stable 稳定发挥 —— 当前优化后的全部逻辑。没有换教练、没有伤病，
+       成绩基本由实力与决策决定。适合想安心刷生涯的人。
+     · drama  戏剧性   —— 你自己会受伤（队医报告 + 伤缺观战）、对手班底
+       起伏、半程多开一个冬季转会窗。真实球员的生涯就是这样。
      · brutal 残酷挑战 —— 在 drama 之上再加压：转会门槛更高、强弱压制
        更狠、个人发挥更不稳定、下课线更严、伤病预算更大。
    ------------------------------------------------------------
    实装进度（每版只承诺**已经落地**的玩法，绝不让玩家选了个空壳）：
      · P1 1204.7：字段 + 创建 UI，三档都在表里，只有 stable enabled。
-     · P2 1205.0：drama 解锁 —— 班底漂移、球队伤病、冬季转会窗。
+     · P2 1205.0：drama 解锁 —— 班底漂移、球员伤病（1205.0c 重做）、冬季转会窗。
        教练更迭（coachSystem）留给 P3，所以 drama 的 desc **不提教练**，
        coachSystem 在 P2 期间置 false（参数保留，P3 直接翻 true 即可）。
      · P3 1205.1：教练实体 + 管理层谈话 + 队长袖标，随后 brutal 解锁。
@@ -639,7 +639,7 @@ const NARRATIVE={
     lead:'适合第一次玩，或者想把一段生涯完整刷到退役。',
     /* 以下参数是 P2/P3 的挂钩点，stable 全部取「不改变现有行为」的值 */
     coachSystem:false,      /* 教练任期 / 管理层谈话 / 下课 */
-    injuryEvents:false,     /* 球队伤病 debuff 随机事件 */
+    injuryEvents:false,     /* 球员伤病随机事件（1205.0c：伤的是你本人） */
     squadDrift:false,       /* AI 队班底均值回归 + 随机游走 */
     transferGateAdd:0,      /* 转会兴趣门槛额外加分（brutal +15~20） */
     tierGapMul:1,           /* GROUP_TIERS 强弱差距倍率（brutal 拉大） */
@@ -649,8 +649,8 @@ const NARRATIVE={
   },
   drama:{
     id:'drama', name:'戏剧性', tag:'真实起伏', enabled:true,
-    desc:'队友会伤停，对手的班底会起伏，半程还多开一个冬季转会窗。你的生涯会被别人的决定改写。',
-    lead:'适合已经熟悉系统、想要真实足坛起伏的玩家。你自己的成长与出场不受影响。',
+    desc:'你会受伤（队医报告 + 伤缺观战），对手的班底会起伏，半程还多开一个冬季转会窗。真实足坛的生涯就是这样。',
+    lead:'适合已经熟悉系统、想要真实足坛起伏的玩家。伤期照常训练，康复后重新上场。',
     /* coachSystem 留到 P3（1205.1）：现在置 true 会让 desc 承诺一个没有的玩法 */
     coachSystem:false, injuryEvents:true, squadDrift:true,
     transferGateAdd:0, tierGapMul:1, formVarMul:1, sackLineShift:0, injuryBudgetMul:1
@@ -718,73 +718,64 @@ function resetSquadShift(g){
 }
 
 /* ============================================================
-   1205.0 P2b · 球队伤病事件（injuryEvents，仅 drama/brutal）
+   1205.0c · 球员伤病（injuryEvents，仅 drama/brutal）
    ------------------------------------------------------------
-   用户要的「戏剧性」不是玩家自己受伤（那会直接掐断成长曲线，
-   而且玩家没有阵容可轮换，伤停只能干等，纯负体验）。
-   真实足坛改写生涯的是**队友**伤停：核心前锋伤了，你的球队突然
-   不会进球；中卫组合散了，本该赢的比赛变成平局。
+   1205.0 P2b 曾做「队友伤停 + 每周播报」，玩家实测反馈：
+   模拟赛季里每周出信息太乱，「伤停」措辞吓人，而且伤的是别人，
+   跟自己没关系。本版按玩家方案重做 —— 伤病只发生在**你本人**身上：
 
-   模型：每周按预算掷一次「谁伤了」，命中则该队进入伤停状态，
-   持续 N 周，期间球队基本盘打折（进攻 −X% / 防守 +Y%）。
+     · 受伤时弹一次「队医报告」：伤情 + N 周无法上场；
+     · 伤期照常训练（训练面板不受限），点「继续」= 看比赛但不能上场，
+       比赛结果按「没有你」的球队基本盘结算（AI 泊松，剔除球员份额）；
+     · 逐周康复倒数，归零自动复出，定位不因伤缺被降档；
+     · 模拟赛季同样只弹一次报告，后续比赛行显示「伤缺」，不再每周播报。
 
-   预算制（不是每周独立抛硬币）：
-     每季每队伤病预算 = INJURY_BUDGET_BASE × narrativeCfg.injuryBudgetMul
-     drama 6 次/季/队，brutal 8.4 次/季/队。
-     每周命中概率 = 剩余预算 / 剩余周数 —— 期望正好用完预算，
-     且赛季末不会「攒着没用」突然爆发。
-
-   减灾：玩家队若有医疗中心（medicalTier=1），伤停周数 ×0.7、
-   幅度 ×0.8 —— 「要求改善设施」这条话语权路线终于有了第二个回报。
+   频率（真实档）：预算制每季最多 2 次（期望约 1~2），
+   轻伤 1~2 周（70%）/ 重伤 3~4 周（30%）。
+   医疗中心（medicalTier=1）：周数 ×0.7（四舍五入，至少 1 周）——
+   「要求改善设施」这条话语权路线的第二个回报。
 
    三条铁律：
      ① stable 档整段跳过（injuryEvents:false），零 RNG 消耗；
-     ② 伤停只改**球队基本盘**（baseAtk/baseDef），
-        球员份额 plAtk/plDef 完全不动 —— 伤的是队友，不是你；
-     ③ 玩家本人**永不伤停**：属性、体能、出场计划一律不受影响。 */
-const INJURY_BUDGET_BASE = 6;      /* 每季每队的伤病次数预算（drama 基准） */
-const INJURY_WEEKS_MIN   = 2;
-const INJURY_WEEKS_MAX   = 6;
-const INJURY_ATK_HIT     = 0.10;   /* 核心伤停：进攻 −10% */
-const INJURY_DEF_HIT     = 0.08;   /* 防守 +8%（def 越大越容易失球） */
-const INJURY_MED_WEEKS   = 0.7;    /* 医疗中心：伤停周数 ×0.7 */
-const INJURY_MED_HIT     = 0.8;    /* 医疗中心：幅度 ×0.8 */
-/* 伤停名单里「核心」的比例：其余是轮换球员，影响减半 */
-const INJURY_CORE_RATE   = 0.45;
+     ② 伤期球队强度 = 基本盘（wTeam 份），球员份额 plAtk/plDef 不兑现，
+        与冬窗「没有你的前半程」同一套口径；
+     ③ 属性/体能/训练一律不受影响 —— 伤的是出场资格，不是能力。 */
+const PLAYER_INJURY_BUDGET = 2;      /* 每季伤病次数硬上限（drama 基准） */
+const PLAYER_INJURY_TARGET = 1.4;    /* 每季目标次数（真实档 1~2 次） */
+const PLAYER_INJURY_HIT_RATE = 1.25; /* 周概率浮动系数（定标见 injury-1205 探针） */
+const PLAYER_INJURY_MINOR_RATE = 0.70; /* 轻伤占比（1~2 周），其余重伤 3~4 周 */
+const PLAYER_INJURY_MED_WEEKS = 0.7;   /* 医疗中心：康复周数 ×0.7 */
+/* 伤情文案（队医报告用）：按部位分轻伤/重伤两组，掷骰选一条。
+   措辞克制 —— 报告要传达「几周能回来」，不是吓唬玩家。 */
+const PLAYER_INJURY_MINOR = [
+  {name:'肌肉拉伤', note:'大腿后侧肌肉轻度拉伤，跑动没问题，但冲刺会疼。'},
+  {name:'脚踝扭伤', note:'落地时崴了一下，韧带没有大碍，肿两天就消。'},
+  {name:'撞伤淤青', note:'对抗里挨了一记硬的，骨头没事，就是疼得没法发力。'}
+];
+const PLAYER_INJURY_MAJOR = [
+  {name:'腿筋撕裂', note:'冲刺时腿筋拉伤了，需要完整的康复周期，急不得。'},
+  {name:'膝盖挫伤', note:'膝盖被撞了一下，积液要慢慢吸收，这几周不能冒险。'},
+  {name:'小腿肌肉伤', note:'小腿肌肉纤维受损，队医说硬上场会拖成老伤。'}
+];
 
-/* 读当前伤停表（缺省补空）。结构：{ [teamIdx]: {weeks, atk, def, core, name} } */
-function injuryListOf(g){
+/* 当前是否在伤（weeks>0）。纯读，零 RNG。 */
+function playerInjured(g){
   const gg=g||G;
-  if(!gg) return {};
-  if(!gg.injuries||typeof gg.injuries!=='object') gg.injuries={};
-  return gg.injuries;
+  const inj=gg&&gg.playerInjury;
+  return !!(inj&&inj.weeks>0);
 }
-/* 某队本周的伤病倍率（纯确定性预览，零 RNG）。
-   返回 {atk,def}，无伤停时 {1,1}。 */
-function injuryMulOf(g,teamIdx){
-  const gg=g||G;
-  const list=injuryListOf(gg);
-  const rec=list[teamIdx];
-  if(!rec||!(rec.weeks>0)) return {atk:1,def:1};
-  return {atk:1-(rec.atk||0),def:1+(rec.def||0)};
-}
-/* 把伤停倍率灌进联赛表（只改球队基本盘，球员份额不动）。
-   幂等：每次都从 baseAtkRaw 重算，反复调用不会叠乘。
-   与 migrateSave 的补强幂等锚点是同一套做法。 */
-function applyInjuries(g){
+/* 把补强点数灌进联赛表（1204.4 幂等锚点，原 applyInjuries 的补强职责）。
+   1205.0c：球队伤病系统已移除，这里只保留「从 baseAtkRaw 重算补强」——
+   反复调用不叠乘，stable 档结果与 1204.x 逐比特一致（无伤病倍率时
+   原 applyInjuries 做的就是这件事）。 */
+function applyClubBoost(g){
   const gg=g||G;
   if(!gg||!gg.league||!Array.isArray(gg.league.teams)) return;
-  const list=injuryListOf(gg);
   gg.league.teams.forEach((t,i)=>{
     if(t.baseAtkRaw==null) t.baseAtkRaw=t.baseAtk;
     if(t.baseDefRaw==null) t.baseDefRaw=t.baseDef;
-    /* 先还原到「含补强的基本盘」，再乘伤停倍率 */
     const rb=(i===gg.clubIdx)?clamp(gg.clubBoost||0,0,REINFORCE_CAP)*REINFORCE_ATK_PER_PT:0;
-    const baseA=t.baseAtkRaw*(1+rb), baseD=t.baseDefRaw/(1+rb);
-    const rec=list[i];
-    const on=rec&&rec.weeks>0;
-    const mA=on?1-(rec.atk||0):1, mD=on?1+(rec.def||0):1;
-    t.baseAtk=baseA*mA; t.baseDef=baseD*mD;
+    t.baseAtk=t.baseAtkRaw*(1+rb); t.baseDef=t.baseDefRaw/(1+rb);
     const wT=(typeof t.wTeam==='number')?t.wTeam:1;
     const wP=(typeof t.wPlayer==='number')?t.wPlayer:0;
     if(t.plAtk!=null&&wP){
@@ -796,65 +787,78 @@ function applyInjuries(g){
     t.strength=t.atk/t.def;
   });
 }
-/* 推进一周伤病：先让在伤的队减一周（到 0 就痊愈），再按预算掷新伤。
-   只在**真正结算一周**时调用（applyWeekResult 内），stable 零消耗。
-   返回本周新增的伤停记录数组（供 UI 播报）。 */
-function advanceInjuries(g,weeksLeft){
+/* 伤缺观战用的球队强度：剔除球员份额，只留基本盘（含补强）。
+   与冬窗补前半程的「wPlayer=0」同一口径 —— 没有你，球队就是基本盘水平。 */
+function teamBaseOnly(t){
+  if(!t) return {atk:1,def:1};
+  const wT=(typeof t.wTeam==='number')?t.wTeam:1;
+  return {atk:wT*(t.baseAtk!=null?t.baseAtk:(t.atk||1)),
+          def:wT*(t.baseDef!=null?t.baseDef:(t.def||1))};
+}
+/* 观战比赛对象：played:false + injured:true。
+   比分由调用方按「无你」强度掷出（联赛走 simMatch 内泊松，杯赛走 cupSimAITie）。
+   rating 给 6.0 只是占位 —— recordMatch/月报/成长全部被 played:false 挡住。 */
+function spectateResult(g,score,extra){
   const gg=g||G;
-  const list=injuryListOf(gg);
+  const inj=gg.playerInjury||{};
+  return Object.assign({
+    played:false,injured:true,starter:false,benchOn:false,onMinute:0,
+    goals:0,assists:0,keyPasses:0,tackles:0,concededPersonal:0,cleanSheet:false,
+    contribution:{atk:0,org:0,def:0},rating:6.0,motm:false,startRating:6.0,
+    score:[score[0],score[1]],win:score[0]>score[1],draw:score[0]===score[1],
+    opp:null,isHome:true,rawCA:calcCA(gg),effCA:0,
+    fitBefore:gg.fitness,fitAfter:gg.fitness,fitCost:0,
+    minutes:0,subbed:false,subMinute:0,roleId:gg.roleId,beats:[],bonus:[],
+    form:1,injuryWeeks:inj.weeks||0,
+    xg:{my:0,opp:0}
+  },extra||{});
+}
+/* 推进一周球员伤病（在 applyWeekResult 内、leaguePlayRound 之后调用）：
+   ① 在伤 → 本周过后减一周，归零即康复（弹一次「康复」由 UI 读 recovered 标记）；
+   ② 健康 → 按预算掷新伤，概率 = 剩余预算 / 剩余周数（期望正好用完预算，
+      赛季末不会攒着爆发）。新伤从下一周开始生效 —— 本周比赛已经踢完。
+   stable 档整段跳过，零 RNG。返回 {fresh,recovered}（UI 弹窗用）。 */
+function advancePlayerInjury(g,weeksLeft){
+  const gg=g||G;
+  const out={fresh:null,recovered:false};
+  if(!gg) return out;
   if(!narrativeCfg(gg).injuryEvents){
-    /* stable：清空（老档若曾开过 drama，读回来也不该留着伤停） */
-    gg.injuries={};
-    return [];
+    /* stable：清空（老档若曾开过 drama，读回来也不该留着伤） */
+    gg.playerInjury=null;
+    return out;
   }
   const total=gg.league&&gg.league.schedule?gg.league.schedule.length:38;
   const left=Math.max(1,typeof weeksLeft==='number'?weeksLeft:total);
-  /* ① 在伤的队：本周过后减一周 */
-  Object.keys(list).forEach(k=>{
-    const rec=list[k];
-    if(!rec) return;
-    rec.weeks=(rec.weeks||0)-1;
-    if(rec.weeks<=0) delete list[k];
-  });
-  /* ② 预算掷新伤：每队独立，概率 = 剩余预算 / 剩余周数 */
-  if(!gg.injuryBudget||typeof gg.injuryBudget!=='object') gg.injuryBudget={};
-  const budgetMul=narrativeCfg(gg).injuryBudgetMul||1;
-  const fresh=[];
-  const n=gg.league&&Array.isArray(gg.league.teams)?gg.league.teams.length:20;
-  for(let i=0;i<n;i++){
-    if(typeof gg.injuryBudget[i]!=='number')
-      gg.injuryBudget[i]=INJURY_BUDGET_BASE*budgetMul;
-    if(gg.injuryBudget[i]<=0) continue;
-    if(list[i]&&list[i].weeks>0) continue;   /* 已在伤停：不叠加 */
-    const p=clamp(gg.injuryBudget[i]/left,0,1);
-    if(rnd()>=p) continue;
-    gg.injuryBudget[i]=Math.max(0,gg.injuryBudget[i]-1);
-    const core=rnd()<INJURY_CORE_RATE;
-    const scale=core?1:0.5;
-    const isMe=(i===gg.clubIdx);
-    const med=isMe&&(gg.medicalTier||0)>0;
-    const wkMul=med?INJURY_MED_WEEKS:1;
-    const hitMul=(med?INJURY_MED_HIT:1)*scale;
-    const weeks=Math.max(1,Math.round(ri(INJURY_WEEKS_MIN,INJURY_WEEKS_MAX)*wkMul));
-    const rec={weeks,core,
-      atk:Math.round(INJURY_ATK_HIT*hitMul*1000)/1000,
-      def:Math.round(INJURY_DEF_HIT*hitMul*1000)/1000,
-      name:(gg.league.teams[i]&&gg.league.teams[i].name)||clubName(gg.clubTier,i),
-      week:total-left+1};
-    list[i]=rec;
-    fresh.push(Object.assign({idx:i},rec));
+  const inj=gg.playerInjury;
+  if(inj&&inj.weeks>0){
+    inj.weeks--;
+    if(inj.weeks<=0){
+      gg.playerInjury=null;
+      out.recovered=true;
+      /* 康复当周不掷新伤 —— 刚复出就再伤是纯负体验，也给一周缓冲 */
+      return out;
+    }
+    return out;   /* 在伤不叠加 */
   }
-  applyInjuries(gg);
-  return fresh;
-}
-/* 本周伤停摘要（确定性预览，UI 用）：返回 [{idx,name,weeks,core,mine}] */
-function injuryReport(g){
-  const gg=g||G;
-  const list=injuryListOf(gg);
-  return Object.keys(list).map(k=>{
-    const rec=list[k];
-    return {idx:+k,name:rec.name,weeks:rec.weeks,core:!!rec.core,mine:+k===gg.clubIdx};
-  }).filter(r=>r.weeks>0).sort((a,b)=>(b.mine-a.mine)||(b.core-a.core)||(b.weeks-a.weeks));
+  if(typeof gg.injuryBudgetPlayer!=='number')
+    gg.injuryBudgetPlayer=PLAYER_INJURY_BUDGET*(narrativeCfg(gg).injuryBudgetMul||1);
+  if(gg.injuryBudgetPlayer<=0) return out;
+  /* 预算是「上限」不是「配额」：每周基础概率 = 目标次数/总周数×浮动系数。
+     目标 1.4 次/季（真实档 1~2 次），系数 1.25 补偿「在伤/康复周跳过
+     掷骰」损失的窗口 —— 实测 288 季平均 ≈1.4、约一成赛季零伤。
+     剩余预算只做硬上限（≤2 次/季），不再参与概率（否则尾部必然用满）。 */
+  const p=clamp(PLAYER_INJURY_TARGET/total*PLAYER_INJURY_HIT_RATE,0,1);
+  if(rnd()>=p) return out;
+  gg.injuryBudgetPlayer=Math.max(0,gg.injuryBudgetPlayer-1);
+  const minor=rnd()<PLAYER_INJURY_MINOR_RATE;
+  const pool=minor?PLAYER_INJURY_MINOR:PLAYER_INJURY_MAJOR;
+  const info=pool[ri(0,pool.length-1)];
+  let weeks=minor?ri(1,2):ri(3,4);
+  if((gg.medicalTier||0)>0) weeks=Math.max(1,Math.round(weeks*PLAYER_INJURY_MED_WEEKS));
+  gg.playerInjury={weeks,total:weeks,minor,name:info.name,note:info.note,
+    week:total-left+1,reported:false};
+  out.fresh=gg.playerInjury;
+  return out;
 }
 
 function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed, narrative){
@@ -929,10 +933,10 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed, narr
        1205.0 起 stable + drama 可选，brutal 留到 P3（见 NARRATIVE 注释）。
        非法值与未实装档一律回落 stable —— 存档被手改也不会开出没有的玩法。 */
     narrative:(NARRATIVE[narrative]&&NARRATIVE[narrative].enabled)?narrative:NARRATIVE_DEFAULT,
-    /* 1205.0 P2：班底漂移偏移量（20 池位）/ 伤停表 / 每队伤病预算 /
+    /* 1205.0 P2：班底漂移偏移量（20 池位）/ 球员伤病状态 / 每季伤病预算 /
        冬窗已办标记 / 本季冬窗转会轮次。stable 档前三项恒为空/0。 */
     squadShift:new Array(20).fill(0),
-    injuries:{}, injuryBudget:{}, injuryNews:[],
+    playerInjury:null, injuryBudgetPlayer:PLAYER_INJURY_BUDGET, injuryNews:null,
     winterUsed:false, midSeasonTransfer:0,
     simPlan:null,            /* 模拟赛季策略（null=未启用；弹窗确认后写入） */
     idleWeeks:0,    seasonStats:{apps:0,minutes:0,goals:0,assists:0,keyPasses:0,tackles:0,ratings:[],motm:0,impact:0,impactAtk:0,impactOrg:0,impactDef:0,cupApps:0,cupGoals:0,cupAssists:0},
@@ -1576,11 +1580,11 @@ function myClubName(g){
 
 /* 赛程直接取联赛日程：每轮对手与主客场都由赛程表决定（20 队 = 38 轮） */
 function genFixture(G_){
-  /* 兜底建表也要带上本季班底偏移与伤停，否则「先 genFixture 后 refresh」
+  /* 兜底建表也要带上本季班底偏移与补强，否则「先 genFixture 后 refresh」
      的路径会拿到一张没有漂移的联赛（drama 档同档不同结果）。 */
   if(!G_.league){
     G_.league=createLeague(G_.clubTier, G_.clubIdx, null, calcCA(G_), false, G_.clubName, G_.clubCrestKey, G_.clubBoost||0, G_.squadShift||null);
-    applyInjuries(G_);
+    applyClubBoost(G_);
   }
   const L=G_.league;
   const rounds=[];
@@ -1909,6 +1913,31 @@ function persGoalExpect(g,teamXG,oppDef,bigChance){
    每个关键点先判断「是否关键处理」（精神线决定比例）：
    关键处理走 big 事件池（进球/助攻/扑救），普通处理走 ordinary 池。 */
 function simMatch(G_, opp, isHome, tactic, h1Seed, opts){
+  /* 1205.0c 伤缺观战：在伤 → 不登场，球队按「没有你」的基本盘踢。
+     四条路径（手动/自动/模拟/收官）都经过这里，一次拦截全覆盖。
+     比分走与 leaguePlayRound 相同的 AI 泊松（leagueMatchLambda），
+     强度剔除球员份额（teamBaseOnly）—— 与冬窗「没有你的前半程」同口径。
+     不抽 form、不消耗比赛事件 RNG；stable 档 playerInjury 恒 null，
+     整段跳过，逐比特不变。杯赛不走这里（cupPlayWeek 有独立伤缺分支）。 */
+  if(playerInjured(G_)){
+    let myT=null, opT=null;
+    if(G_.league&&G_.league.teams){
+      myT=G_.league.teams.find(x=>x.idx===G_.clubIdx)||null;
+      opT=G_.league.teams.find(x=>x.name===opp)||null;
+    }
+    const meB=myT?teamBaseOnly(myT):{atk:1,def:1};
+    let opB=opT?{atk:opT.atk||1,def:opT.def||1,style:opT.style||'balanced'}:null;
+    if(opts&&opts.oppTeam) opB={atk:opts.oppTeam.atk||1,def:opts.oppTeam.def||1,style:opts.oppTeam.style||'balanced'};
+    if(!opB) opB={atk:1,def:1,style:'balanced'};
+    const mySide={atk:meB.atk,def:meB.def,style:(myT&&myT.style)||'balanced'};
+    const h=isHome?mySide:opB, a=isHome?opB:mySide;
+    const lam=leagueMatchLambda(h,a);
+    const gh=leaguePoisson(lam.h), ga=leaguePoisson(lam.a);
+    const score=isHome?[gh,ga]:[ga,gh];
+    return spectateResult(G_,score,{opp,isHome,
+      xg:{my:isHome?lam.h:lam.a,opp:isHome?lam.a:lam.h}});
+  }
+
   /* opts（1203 Phase C，可选）：
      · oppTeam  {atk,def,style,name,tier} —— 杯赛对手不在本级联赛表里，
        必须显式传入，否则查不到会退化成 atk=def=1（均势），
@@ -3145,18 +3174,20 @@ function applyWeekResult(m, daysTrained){
     m.impact=Math.round((c.atk+c.org+c.def)*10)/10;
   }
 
-  /* 联赛：玩家这场用真实比分，其余 9 场由模型模拟，积分榜随之更新 */
+  /* 联赛：玩家这场用真实比分，其余 9 场由模型模拟，积分榜随之更新。
+     1205.0c：伤缺观战（m.injured）的比分本来就是按「没有你」的基本盘
+     掷出来的，直接传入即可 —— 与 leaguePlayRound 的 AI 路径同口径。 */
   if(G.league && m && typeof viewRound==='number'){
     const roundIdx=viewRound-1;
     if(roundIdx>=G.league.round) leaguePlayRound(G.league, roundIdx, m.score);
   }
-  /* 1205.0 P2b：本周踢完 → 推进伤病（在伤的减一周、按预算掷新伤）。
-     必须排在 leaguePlayRound **之后**：本轮其余 9 场要用「本周的」
-     伤停状态结算，新掷出的伤停从下一周开始生效。
-     stable 档 advanceInjuries 内部整段跳过，零 RNG 消耗。 */
+  /* 1205.0c：本周踢完 → 推进球员伤病（在伤的减一周、按预算掷新伤）。
+     必须排在 leaguePlayRound **之后**：新掷出的伤从下一周开始生效，
+     本周比赛已经踢完。结果写 G.injuryNews（{fresh,recovered}），
+     UI 读它弹一次队医报告/康复提示。stable 档整段跳过，零 RNG 消耗。 */
   if(G.league && typeof viewRound==='number'){
     const total=G.league.schedule?G.league.schedule.length:38;
-    G.injuryNews=advanceInjuries(G,total-viewRound);
+    G.injuryNews=advancePlayerInjury(G,total-viewRound);
   }
   /* 1203 Phase C：杯赛 AI 半区后台推进。
      玩家已出局的杯赛仍要踢完（产生冠军 → 下季社区盾资格）。
@@ -3871,8 +3902,10 @@ function advanceSeason(){
      stable 档 advanceSquadDrift 内部整段跳过，一次 rnd() 都不消耗。 */
   if(seasonSummary.promoted||seasonSummary.relegated) resetSquadShift(G_);
   else advanceSquadDrift(G_);
-  /* 1205.0 P2b：新赛季伤病表与预算清零（上季的伤停不该带进新赛季） */
-  G_.injuries={}; G_.injuryBudget={};
+  /* 1205.0c：新赛季伤病状态与预算重置（上季的伤不该带进新赛季；
+     跨季康复由队医在休赛期完成 —— 新赛季满血开打） */
+  G_.playerInjury=null; G_.injuryBudgetPlayer=PLAYER_INJURY_BUDGET*(narrativeCfg(G_).injuryBudgetMul||1);
+  G_.injuryNews=null;
   G_.league=createLeague(G_.clubTier, G_.clubIdx, groupRanks, calcCA(G_), seasonSummary.promoted,
     G_.clubName, G_.clubCrestKey, G_.clubBoost||0, G_.squadShift||null);
   const myName=G_.clubName||clubName(G_.clubTier,G_.clubIdx);
@@ -4719,7 +4752,7 @@ function makeDemand(g,kind){
       rec.clubBoost=gg.clubBoost;
       /* 班底变了必须把补强灌进联赛表。
          夏窗（round=0）整体重建无副作用；冬窗（赛季中段）走就地更新，
-         积分榜/已踢轮次/班底漂移/伤停全部保留（见 refreshClubStrength）。 */
+         积分榜/已踢轮次/班底漂移全部保留（见 refreshClubStrength）。 */
       refreshClubStrength(gg);
     }else if(kind==='payrise'){
       /* 1204.8：薪资已是合同数字，谈成后直接改合同（不再走倍率）。
@@ -4774,20 +4807,18 @@ function payRiseMaxed(g){
 /* 把当前补强点数灌进联赛表（保留集团洗牌与队名/队徽身份）。
    1205.0：整体重建会把**积分榜与已踢轮次**一起抹掉 —— 夏窗（round=0）
    无所谓，冬窗（赛季中段）就是灾难。所以有进度时改走就地更新：
-   只重算玩家队的球队份额，其余队原样不动（班底漂移/伤停都还在）。 */
+   只重算玩家队的球队份额，其余队原样不动（班底漂移还在）。 */
 function refreshClubStrength(g){
   const gg=g||G;
   if(!gg||!gg.league) return;
   const L=gg.league;
   if((L.round||0)>0){
-    /* 赛季中段（冬窗补强）：就地重算玩家队，保留积分榜/赛程/漂移/伤停 */
+    /* 赛季中段（冬窗补强）：就地重算玩家队，保留积分榜/赛程/漂移 */
     const me=L.teams[gg.clubIdx];
     if(me&&me.baseAtkRaw!=null){
       const rb=clamp(gg.clubBoost||0,0,REINFORCE_CAP)*REINFORCE_ATK_PER_PT;
       me.baseAtk=me.baseAtkRaw*(1+rb);
       me.baseDef=me.baseDefRaw/(1+rb);
-      const inj=injuryMulOf(gg,gg.clubIdx);
-      me.baseAtk*=inj.atk; me.baseDef*=inj.def;
       const wT=(typeof me.wTeam==='number')?me.wTeam:1;
       const wP=(typeof me.wPlayer==='number')?me.wPlayer:0;
       if(me.plAtk!=null&&wP){
@@ -4807,7 +4838,7 @@ function refreshClubStrength(g){
     gg.league.teams[gg.clubIdx].name=myClubName(gg);
     gg.league.teams[gg.clubIdx].ca=Math.round(calcCA(gg)*0.95);
   }
-  applyInjuries(gg);
+  applyClubBoost(gg);
 }
 /* 设施带来的恢复加成（读档兜底：老档无 facilityTier → 0，恢复率不变） */
 function fitRecoverRest(g){
@@ -5026,7 +5057,8 @@ function acceptOffer(idx){
   /* 换队后必须重建联赛：积分榜、赛程、球迷态度、排名都指向新球队；
      否则数据面板的「联赛排名」还在读旧联赛的旧队，赛季结算也会对不上。 */
   resetSquadShift(G);   /* 换了联赛池子（或至少换了身份）→ 班底偏移重来 */
-  G.injuries={}; G.injuryBudget={};
+  /* 1205.0c：伤病是「你这个人」的状态，跟着你走 —— 换队不清伤、不重置预算
+     （预算按季不按队）。新东家的队医接手同一份康复计划。 */
   G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G), false, G.clubName, G.clubCrestKey,
     0, G.squadShift);
   if(G.league.teams[G.clubIdx]){
@@ -5050,7 +5082,7 @@ function acceptOffer(idx){
       leaguePlayRound(G.league,r,null);
     Object.assign(me,keep);
     me.name=G.clubName;
-    applyInjuries(G);
+    applyClubBoost(G);
     /* 轮次指针留在原地：你从第 playedRounds+1 轮开始为新东家出场 */
     G.viewRound=playedRounds;
     G.midSeasonTransfer=playedRounds;
@@ -5421,10 +5453,33 @@ function migrateSave(S){
   if(!Array.isArray(S.squadShift)||S.squadShift.length!==20) S.squadShift=new Array(20).fill(0);
   S.squadShift=S.squadShift.map(v=>clamp(Math.round(+v||0),-SQUAD_DRIFT_CAP,SQUAD_DRIFT_CAP));
   if(!NARRATIVE[S.narrative].squadDrift) S.squadShift=new Array(20).fill(0);
-  if(!S.injuries||typeof S.injuries!=='object') S.injuries={};
-  if(!S.injuryBudget||typeof S.injuryBudget!=='object') S.injuryBudget={};
-  if(!Array.isArray(S.injuryNews)) S.injuryNews=[];
-  if(!NARRATIVE[S.narrative].injuryEvents){ S.injuries={}; S.injuryBudget={}; S.injuryNews=[]; }
+  /* 1205.0c：球队伤病系统已移除 —— 老档的 injuries/injuryBudget/injuryNews
+     一律清除；球员伤病状态做结构校验（周数钳在 1~8，防手改存档跑飞）。
+     stable 档恒 null，读回来与 1204.x 逐比特一致。 */
+  delete S.injuries; delete S.injuryBudget;
+  /* 旧 P2b 的 injuryNews 是数组（每周播报）；新结构是 {fresh,recovered}。
+     数组一律清除；未报告的 fresh 也清 —— 跨版本读档不该突然弹一份旧伤报告。 */
+  if(Array.isArray(S.injuryNews)) S.injuryNews=null;
+  else if(S.injuryNews&&typeof S.injuryNews==='object'){
+    if(S.injuryNews.fresh&&!S.injuryNews.fresh.reported) S.injuryNews.fresh=null;
+    if(!S.injuryNews.fresh&&!S.injuryNews.recovered) S.injuryNews=null;
+  }else if(S.injuryNews!=null) S.injuryNews=null;
+  if(!NARRATIVE[S.narrative].injuryEvents){ S.playerInjury=null; S.injuryNews=null; }
+  else{
+    const pi=S.playerInjury;
+    if(pi&&typeof pi==='object'&&pi.weeks>0){
+      pi.weeks=clamp(Math.round(pi.weeks),1,8);
+      pi.total=clamp(Math.round(pi.total||pi.weeks),pi.weeks,8);
+      pi.minor=!!pi.minor;
+      if(typeof pi.name!=='string') pi.name='肌肉拉伤';
+      if(typeof pi.note!=='string') pi.note='队医建议休战几周，别硬撑。';
+      pi.reported=!!pi.reported;
+      S.playerInjury=pi;
+    }else S.playerInjury=null;
+    if(typeof S.injuryBudgetPlayer!=='number') S.injuryBudgetPlayer=PLAYER_INJURY_BUDGET*(NARRATIVE[S.narrative].injuryBudgetMul||1);
+    S.injuryBudgetPlayer=clamp(S.injuryBudgetPlayer,0,PLAYER_INJURY_BUDGET*(NARRATIVE[S.narrative].injuryBudgetMul||1));
+  }
+  if(!('injuryNews' in S)) S.injuryNews=null;
   S.winterUsed=!!S.winterUsed;
   if(typeof S.midSeasonTransfer!=='number') S.midSeasonTransfer=0;
   S.midSeasonTransfer=clamp(Math.round(S.midSeasonTransfer),0,38);
@@ -5634,10 +5689,9 @@ function migrateSave(S){
        补进玩家队的**球队份额**（baseAtk/baseDef），再按存档的权重
        重新混合出 atk/def。球员份额 plAtk/plDef 与权重原样不动。
        幂等：用 baseAtkRaw（未含补强的原始基本盘）做锚，反复读档不会叠乘。
-       1205.0：改用 applyInjuries 统一处理**全部 20 支队** ——
-       它同样从 Raw 重算（幂等），并把伤停倍率一并灌回去。
-       stable 档伤停表为空 → 倍率恒 1，AI 队结果与旧版逐比特一致。 */
-    applyInjuries(S);
+       1205.0c：applyClubBoost 统一处理**全部 20 支队**（从 Raw 重算）。
+       球队伤病系统已移除，AI 队结果与旧版逐比特一致。 */
+    applyClubBoost(S);
   }
   /* 1203 Phase C：杯赛存档迁移。
      旧档没有 cups → 建一份新签表，然后把「已经过去的周」自动补完

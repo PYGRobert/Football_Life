@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=202612051400">
+<link rel="stylesheet" href="assets/style.css?v=202612051600">
 </head>
 <body>
 
@@ -305,6 +305,19 @@
       <div class="coach-say" id="demote-say">—</div>
       <div class="coach-note" id="demote-note">—</div>
       <button id="demote-ok" class="btn primary" style="background:var(--grass);color:#fff;width:100%">我会证明自己</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 队医报告层（1205.0c：球员受伤只弹这一次） ===== -->
+<div class="overlay" role="dialog" aria-modal="true" id="inj-layer">
+  <div class="panel inj-panel">
+    <div class="panel-head"><span>队医报告</span></div>
+    <div class="panel-body">
+      <div class="inj-title"><b id="inj-name">—</b><span class="inj-weeks">预计 <i id="inj-weeks">—</i> 无法上场</span></div>
+      <div class="inj-note" id="inj-note">—</div>
+      <div class="inj-plan" id="inj-plan"></div>
+      <button id="inj-ok" class="btn primary" style="width:100%">知道了，先养伤</button>
     </div>
   </div>
 </div>
@@ -680,10 +693,10 @@
       <div class="st-block"><span class="st-k">教练态度</span><b class="st-v" id="st-coach">—</b></div>
       <div class="st-block"><span class="st-k">球队预期</span><b class="st-v" id="st-team-expect">—</b></div>
       <!-- 1203.1：球迷态度已移除（杯赛加入后，球队氛围由赛事成绩承载） -->
-      <!-- 1205.0 P2b 伤停名单：仅 drama/brutal 有内容，stable 整块隐藏。
-           伤的是队友不是你 —— 这里告诉你「这周球队少了谁、还要缺几轮」。 -->
+      <!-- 1205.0c 球员伤病：仅 drama/brutal 且你在伤时显示，stable 整块隐藏。
+           伤情 + 康复进度 —— 伤期照常训练，比赛只能观战。 -->
       <div class="st-injury" id="st-injury" style="display:none">
-        <div class="st-inj-head"><span>球队伤停</span><b id="st-inj-count">—</b></div>
+        <div class="st-inj-head"><span>我的伤病</span><b id="st-inj-count">—</b></div>
         <div class="st-inj-list" id="st-inj-list"></div>
       </div>
     </div>
@@ -1027,11 +1040,11 @@
 
 
 <!-- 依赖顺序：配置数据 → 联赛内核 → 杯赛内核 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=202612051400"></script>
-<script src="js/data.js?v=202612051400"></script>
-<script src="js/league.js?v=202612051400"></script>
-<script src="js/cups.js?v=202612051400"></script>
-<script src="js/engine.js?v=202612051400"></script>
-<script src="js/ui.js?v=202612051400"></script>
+<script src="js/leagues.js?v=202612051600"></script>
+<script src="js/data.js?v=202612051600"></script>
+<script src="js/league.js?v=202612051600"></script>
+<script src="js/cups.js?v=202612051600"></script>
+<script src="js/engine.js?v=202612051600"></script>
+<script src="js/ui.js?v=202612051600"></script>
 </body>
 </html>

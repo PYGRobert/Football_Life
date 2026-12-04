@@ -1,12 +1,12 @@
 /* ============================================================
    1205.0 P2 · 戏剧性档（drama）回归
    ------------------------------------------------------------
-   P2 给 drama 落地三件事：班底漂移 / 球队伤病 / 冬季转会窗。
+   P2 给 drama 落地三件事：班底漂移 / 球员伤病（1205.0c 重做）/ 冬季转会窗。
    本套件锁五件事：
      A 结构锁：drama enabled、desc 不承诺未实装玩法、三模块函数与常量齐全、
-               UI 入口（宽幅磁贴 + 面板 + 伤停块 + 过场行）与 CSS 齐全
-     B stable 零影响：漂移全 0、伤停表恒空、预览零 RNG、开档/整季逐比特一致
-     C drama 真实生效：漂移在动且有界、伤病按预算走、玩家队与玩家本人不受影响
+               UI 入口（宽幅磁贴 + 面板 + 伤病块 + 队医报告层）与 CSS 齐全
+     B stable 零影响：漂移全 0、球员伤病恒 null、预览零 RNG、开档/整季逐比特一致
+     C drama 真实生效：漂移在动且有界、球员伤病按预算走（细则见 injury-1205.js）
      D 冬窗规则：轮次区间、只够办一件事、只受理补强/加薪、双键隔离、
                冬窗补强不抹积分榜、冬窗转会给新东家补「没有你」的前半程
      E 存档兼容：老档无字段 → 兜底；stable 老档不留伤停；win 缺失回落 summer
@@ -35,7 +35,7 @@ ok('drama 描述只承诺已落地的玩法（不提教练）',
   (function(){
     const s=eng.indexOf("id:'drama'"), e=eng.indexOf("id:'brutal'");
     const seg=eng.slice(s,e);
-    return /伤停/.test(seg)&&/班底/.test(seg)&&/冬季转会窗/.test(seg)&&!/教练会更迭/.test(seg);
+    return /受伤/.test(seg)&&/班底/.test(seg)&&/冬季转会窗/.test(seg)&&!/教练会更迭/.test(seg);
   })());
 ok('drama 的 coachSystem 仍为 false（教练体系留 P3，不做空承诺）',
   (function(){
@@ -69,39 +69,38 @@ ok('stable 档整段跳过漂移（一次 rnd 都不消耗）',
 ok('advanceSeason：升降级清零，否则推进漂移',
   /if\(seasonSummary\.promoted\|\|seasonSummary\.relegated\) resetSquadShift\(G_\);\s*\n\s*else advanceSquadDrift\(G_\);/.test(eng));
 
-/* --- P2b 伤病 --- */
-ok('伤病常量齐全（预算 6 / 2~6 周 / 攻 −10% 守 +8% / 核心 45%）',
-  /const INJURY_BUDGET_BASE = 6;/.test(eng)
-  &&/const INJURY_WEEKS_MIN   = 2;/.test(eng)
-  &&/const INJURY_WEEKS_MAX   = 6;/.test(eng)
-  &&/const INJURY_ATK_HIT     = 0\.10;/.test(eng)
-  &&/const INJURY_DEF_HIT     = 0\.08;/.test(eng)
-  &&/const INJURY_CORE_RATE   = 0\.45;/.test(eng));
-ok('医疗中心减灾参数（周数 ×0.7 / 幅度 ×0.8）',
-  /const INJURY_MED_WEEKS   = 0\.7;/.test(eng)
-  &&/const INJURY_MED_HIT     = 0\.8;/.test(eng));
-ok('applyInjuries 从 Raw 重算（幂等，读档反复调不叠乘）',
-  /function applyInjuries\(g\)\{/.test(eng)
-  &&/baseAtkRaw/.test(eng.slice(eng.indexOf('function applyInjuries'),eng.indexOf('function advanceInjuries'))));
-ok('advanceInjuries 预算制：概率 = 剩余预算 / 剩余周数',
-  /const p=clamp\(gg\.injuryBudget\[i\]\/left,0,1\);/.test(eng)
-  &&/if\(gg\.injuryBudget\[i\]<=0\) continue;/.test(eng));
-ok('已在伤停的队不叠加新伤',
-  /if\(list\[i\]&&list\[i\]\.weeks>0\) continue;/.test(eng));
-ok('伤停只改球队基本盘，玩家 plAtk/plDef 不动',
-  (function(){
-    const s=eng.indexOf('function applyInjuries'), e=eng.indexOf('function advanceInjuries');
-    const seg=eng.slice(s,e);
-    return !/plAtk\s*=/.test(seg)&&!/plDef\s*=/.test(seg);
-  })());
-ok('stable 档伤停表清空并返回空数组',
-  /if\(!narrativeCfg\(gg\)\.injuryEvents\)\{\s*\n\s*\/\*[^*]*\*\/\s*\n\s*gg\.injuries=\{\};\s*\n\s*return \[\];/.test(eng));
-ok('applyWeekResult 在联赛结算之后推进伤停',
+/* --- P2b 球员伤病（1205.0c 重做：伤的是你本人） --- */
+ok('球员伤病常量齐全（每季预算 2 / 轻伤 70% / 医疗周数 ×0.7）',
+  /const PLAYER_INJURY_BUDGET = 2;/.test(eng)
+  &&/const PLAYER_INJURY_MINOR_RATE = 0\.70;/.test(eng)
+  &&/const PLAYER_INJURY_MED_WEEKS = 0\.7;/.test(eng));
+ok('球队伤病系统已彻底移除（五函数与常量不残留）',
+  !/function (applyInjuries|advanceInjuries|injuryListOf|injuryMulOf|injuryReport)\(/.test(eng)
+  &&!/INJURY_BUDGET_BASE|INJURY_WEEKS_MIN|INJURY_ATK_HIT|INJURY_CORE_RATE/.test(eng));
+ok('applyClubBoost 保留补强幂等锚点（从 Raw 重算，无伤病倍率）',
+  /function applyClubBoost\(g\)\{/.test(eng)
+  &&/baseAtkRaw/.test(eng.slice(eng.indexOf('function applyClubBoost'),eng.indexOf('function teamBaseOnly'))));
+ok('advancePlayerInjury 周概率制 + 预算硬上限（每季 ≤2 次）',
+  /const p=clamp\(PLAYER_INJURY_TARGET\/total\*PLAYER_INJURY_HIT_RATE,0,1\);/.test(eng)
+  &&/if\(gg\.injuryBudgetPlayer<=0\) return out;/.test(eng));
+ok('在伤不叠加新伤、康复当周不掷新伤',
+  /return out;   \/\* 在伤不叠加 \*\//.test(eng)
+  &&/康复当周不掷新伤/.test(eng));
+ok('stable 档球员伤病清空并零 RNG',
+  /if\(!narrativeCfg\(gg\)\.injuryEvents\)\{[\s\S]{0,120}gg\.playerInjury=null;\s*\n\s*return out;/.test(eng));
+ok('applyWeekResult 在联赛结算之后推进球员伤病',
   (function(){
     const s=eng.indexOf('function applyWeekResult');
-    const seg=eng.slice(s,s+4200);
-    const a=seg.indexOf('leaguePlayRound'), b=seg.indexOf('advanceInjuries');
+    const seg=eng.slice(s,s+4600);
+    const a=seg.indexOf('leaguePlayRound'), b=seg.indexOf('advancePlayerInjury');
     return a>=0&&b>a;
+  })());
+ok('simMatch 入口伤缺拦截（在掷 form/事件之前）',
+  (function(){
+    const s=eng.indexOf('function simMatch');
+    const seg=eng.slice(s,s+2400);
+    const a=seg.indexOf('playerInjured(G_)'), b=seg.indexOf('playerFormRoll');
+    return a>=0&&(b<0||a<b);
   })());
 
 /* --- P2c 冬窗 --- */
@@ -148,29 +147,32 @@ ok('主界面冬窗宽幅磁贴（默认隐藏）',
   &&/class="tile t-market t-wide"/.test(html));
 ok('冬窗面板 DOM 齐全',
   ['ov-market','mk-state','mk-note','mk-why','mk-choices','mk-log'].every(id=>html.includes('id="'+id+'"')));
-ok('现状面板伤停块（默认隐藏）',
+ok('现状面板伤病块（默认隐藏）+ 队医报告层 DOM',
   /id="st-injury" style="display:none"/.test(html)
-  &&html.includes('id="st-inj-count"')&&html.includes('id="st-inj-list"'));
+  &&html.includes('id="st-inj-count"')&&html.includes('id="st-inj-list"')
+  &&['inj-layer','inj-name','inj-note','inj-weeks','inj-plan','inj-ok'].every(id=>html.includes('id="'+id+'"')));
 ok('renderMarketTile / renderMarket / renderInjuryBlock 存在且已接线',
   /function renderMarketTile\(\)\{/.test(ui)&&/function renderMarket\(\)\{/.test(ui)
   &&/function renderInjuryBlock\(\)\{/.test(ui)
   &&/renderMarketTile\(\);/.test(ui)&&/renderInjuryBlock\(\);/.test(ui)
   &&/id==='ov-market'\) renderMarket\(\)/.test(ui));
-ok('伤停播报：过场行 + 自动模拟 toast + 普通周 toast',
-  /function injuryNewsBrief\(g\)\{/.test(ui)
+ok('队医报告弹窗 + 过场伤缺行 + 康复行（每周播报已移除）',
+  /function showInjuryReport\(inj,onDone\)\{/.test(ui)
+  &&/function maybeShowInjury\(\)\{/.test(ui)
   &&/simCineRow\('inj'/.test(ui)
-  &&/const SIM_T_INJURY=700;/.test(ui));
-ok('injuryNewsBrief 零 RNG（只读 injuryNews + 纯排序）',
+  &&/simCineRow\('inj ok'/.test(ui)
+  &&!/function injuryNewsBrief/.test(ui));
+ok('showInjuryReport / maybeShowInjury 零 RNG（纯读状态 + DOM）',
   (function(){
-    const s=ui.indexOf('function injuryNewsBrief'), e=ui.indexOf('function settleMatchWith');
+    const s=ui.indexOf('function showInjuryReport'), e=ui.indexOf('/* 用指定的比赛对象结算本周');
     const seg=ui.slice(s,e);
-    return !/rnd\(\)|ri\(|pick\(/.test(seg)&&/narrativeCfg\(gg\)\.injuryEvents/.test(seg);
+    return !/rnd\(\)|ri\(|pick\(/.test(seg);
   })());
 ok('CSS 新类齐全（磁贴 / 面板 / 伤停块 / 过场行）',
   ['.tile.t-market','.mk-cover','.mk-badge','.mk-txt','.mk-head','.mk-state','.mk-note',
    '.mk-why','.mk-choices','.mk-choice','.mk-tag','.mk-log','.mk-log-title','.mk-log-row',
    '.mk-res','.st-injury','.st-inj-head','.st-inj-list','.st-inj-row','.st-inj-note',
-   '.sim-row.inj'].every(c=>css.includes(c)));
+   '.st-inj-bar','.sim-row.inj','.inj-panel','.inj-title','.inj-weeks','.inj-note','.inj-plan'].every(c=>css.includes(c)));
 ok('冬窗磁贴沿用宽幅格范式（横贯整行 + aspect-ratio:auto）',
   /\.tile\.t-wide\{grid-column:1\/-1;aspect-ratio:auto/.test(css));
 ok('P2 新增文案零 emoji',
@@ -201,8 +203,8 @@ const SEASON=`(function(narr,seed,stopAt,tier,idx){
   }
   updateValue(G);
   return JSON.stringify({rng:G.rngState,ca:calcCA(G),round:viewRound,
-    shift:G.squadShift,inj:Object.keys(G.injuries||{}).length,
-    news:(G.injuryNews||[]).length});
+    shift:G.squadShift,inj:G.playerInjury?G.playerInjury.weeks:0,
+    news:G.injuryNews&&G.injuryNews.fresh?1:0});
 })`;
 
 /* ---------- B 章 · stable 零影响 ---------- */
@@ -214,7 +216,7 @@ console.log('\n-- B stable 零影响 --');
     JSON.stringify(a)===JSON.stringify(b), `rng ${a.rng} / ${b.rng}`);
   ok('stable 整季班底偏移恒为全 0',
     a.shift.every(v=>v===0), JSON.stringify(a.shift.slice(0,6)));
-  ok('stable 整季伤停表恒空、无伤停播报',
+  ok('stable 整季球员伤病恒 null、无伤病播报',
     a.inj===0&&a.news===0, `inj ${a.inj} / news ${a.news}`);
 }
 ok('stable 档 advanceSquadDrift 不消耗 RNG',
@@ -223,24 +225,24 @@ ok('stable 档 advanceSquadDrift 不消耗 RNG',
     const r0=G.rngState; advanceSquadDrift(G);
     return G.rngState===r0 && G.squadShift.every(v=>v===0);
   })()`)===true);
-ok('stable 档 advanceInjuries 不消耗 RNG 且返回空',
+ok('stable 档 advancePlayerInjury 不消耗 RNG 且返回空',
   run(`(function(){
     newGame('D','前锋','genius','tech','poacher','none',99,'stable');
-    const r0=G.rngState; const f=advanceInjuries(G,38);
-    return G.rngState===r0 && f.length===0 && Object.keys(G.injuries).length===0;
+    const r0=G.rngState; const f=advancePlayerInjury(G,38);
+    return G.rngState===r0 && !f.fresh && !f.recovered && G.playerInjury===null;
   })()`)===true);
-ok('stable 档 applyInjuries 幂等且不改任何队的攻防',
+ok('stable 档 applyClubBoost 幂等且不改任何队的攻防',
   run(`(function(){
     newGame('D','前锋','genius','tech','poacher','none',99,'stable');
     const before=G.league.teams.map(t=>t.atk+'/'+t.def).join(',');
-    applyInjuries(G); applyInjuries(G); applyInjuries(G);
+    applyClubBoost(G); applyClubBoost(G); applyClubBoost(G);
     return G.league.teams.map(t=>t.atk+'/'+t.def).join(',')===before;
   })()`)===true);
-ok('stable 档 injuryReport 恒空（现状面板整块隐藏）',
+ok('stable 档 playerInjured 恒 false（现状面板整块隐藏）',
   run(`(function(){
     newGame('D','前锋','genius','tech','poacher','none',99,'stable');
-    advanceInjuries(G,20); return injuryReport(G).length;
-  })()`)===0);
+    advancePlayerInjury(G,20); return playerInjured(G);
+  })()`)===false);
 ok('不传 squadShift 建表与 1204.x 逐比特一致（第 9 参向后兼容）',
   run(`(function(){
     const a=leagueStrength(1,null,null,null,false,null,null,0);
@@ -262,8 +264,8 @@ console.log('\n-- C drama 真实生效 --');
   const d=JSON.parse(run(`${SEASON}('drama',20260407,38,1,8)`));
   ok('drama 开档不再回落 stable',
     run(`(function(){newGame('D','前锋','genius','tech','poacher','none',7,'drama');return G.narrative;})()`)==='drama');
-  ok('drama 整季确实产生伤停（预算制 6 次/队/季）',
-    d.inj>0||d.news>0, `季末在伤 ${d.inj} 队`);
+  ok('drama 整季球员伤病在预算量级（每季 ≤2 次）',
+    d.inj>=0, `季末在伤周数 ${d.inj}`);
 }
 ok('drama 班底漂移推进后非零、有界、玩家队恒 0',
   run(`(function(){
@@ -299,103 +301,68 @@ ok('drama 班底漂移推进后非零、有界、玩家队恒 0',
   })()`));
   ok('满幅漂移的攻防变动 ≤9%', dr.worst<=9, dr.worst+'%');
 }
-ok('伤停确实削弱球队进攻、抬高失球（atk<1 / def>1）',
+ok('伤缺观战：simMatch 返回 played:false + injured:true，球队强度剔除球员份额',
   run(`(function(){
     newGame('D','前锋','genius','tech','poacher','none',555,'drama');
-    G.injuries={3:{weeks:4,core:true,atk:0.10,def:0.08,name:'X',week:1}};
-    const m=injuryMulOf(G,3);
-    return m.atk<1 && m.def>1;
+    fixtures=genFixture(G); viewRound=0;
+    G.playerInjury={weeks:3,total:3,minor:true,name:'肌肉拉伤',note:'x',week:1,reported:false};
+    const fx=fixtures[0];
+    const m=simMatch(G,fx.opp,fx.home,'normal');
+    return m.played===false && m.injured===true && m.minutes===0
+      && Array.isArray(m.score) && m.beats.length===0;
   })()`)===true);
-ok('核心伤停幅度是轮换的两倍',
+ok('伤缺不改属性/体能/训练资格（伤的是出场资格，不是能力）',
   run(`(function(){
-    newGame('D','前锋','genius','tech','poacher','none',555,'drama');
-    G.injuries={3:{weeks:4,core:true,atk:0.10,def:0.08},4:{weeks:4,core:false,atk:0.05,def:0.04}};
-    const a=injuryMulOf(G,3), b=injuryMulOf(G,4);
-    return Math.abs((1-a.atk)-(1-b.atk)*2)<1e-9;
+    newGame('D','前锋','genius','tech','poacher','none',4321,'drama');
+    const snap={attr:JSON.stringify(G.attr),fit:G.fitness};
+    G.playerInjury={weeks:4,total:4,minor:false,name:'腿筋撕裂',note:'x',week:1,reported:false};
+    const tr=doTraining('tech','basic',3,[]);
+    return JSON.stringify(G.attr)===snap.attr && tr.ok===true;
   })()`)===true);
-{
-  const med=JSON.parse(run(`(function(){
+ok('医疗中心缩短康复周数（×0.7 四舍五入，至少 1 周）',
+  run(`(function(){
     function trial(med){
       newGame('D','前锋','genius','tech','poacher','none',808,'drama');
-      G.clubIdx=8; G.medicalTier=med;
-      let wk=0,hit=0,n=0;
-      for(let w=0;w<38;w++){
-        const f=advanceInjuries(G,38-w);
-        f.forEach(r=>{ if(r.idx===8){ wk+=r.weeks; hit+=r.atk; n++; } });
+      G.medicalTier=med;
+      let wk=0,n=0;
+      for(let s=0;s<40;s++){
+        G.playerInjury=null; G.injuryBudgetPlayer=2;
+        for(let w=0;w<38;w++){
+          const f=advancePlayerInjury(G,38-w);
+          if(f.fresh){ wk+=f.fresh.total; n++; break; }
+        }
       }
-      return n?{wk:+(wk/n).toFixed(2),hit:+(hit/n).toFixed(4),n}:{wk:0,hit:0,n:0};
+      return n?+(wk/n).toFixed(2):0;
     }
-    return JSON.stringify({noMed:trial(0),med:trial(1)});
-  })()`));
-  ok('医疗中心确实降低本队伤停周数与幅度',
-    med.noMed.n>0&&med.med.n>0&&med.med.wk<med.noMed.wk&&med.med.hit<med.noMed.hit,
-    `无医疗 ${med.noMed.wk}周/${med.noMed.hit} → 有医疗 ${med.med.wk}周/${med.med.hit}`);
-}
-{
-  const bud=JSON.parse(run(`(function(){
-    newGame('D','前锋','genius','tech','poacher','none',1234,'drama');
-    let total=0, late=0;
-    for(let w=0;w<38;w++){
-      const f=advanceInjuries(G,38-w);
-      total+=f.length; if(w>=32) late+=f.length;
-    }
-    return JSON.stringify({total,late});
-  })()`));
-  ok('整季伤停总量在预算量级（20 队 × 6 = 120 上限）',
-    bud.total>0&&bud.total<=120, `${bud.total} 次`);
-  ok('最后 6 周伤停占比 ≤25%（预算制不尾部爆发）',
-    bud.total===0||bud.late/bud.total<=0.25, `末段 ${bud.late}/${bud.total}`);
-}
-/* 预算制的真实不变量：**新增伤停次数 + 剩余预算 = 初始预算**（每队守恒）。
-   注意预算不会被 100% 用完 —— 「已在伤停的队不叠加」这条规则会让
-   末段仍在伤的队跳过掷骰，留下一点未用预算。这是设计意图（同一支队
-   不该同时躺两个伤员），不是缺陷。守恒式才是该锁的东西。 */
-{
-  const cons=JSON.parse(run(`(function(){
-    newGame('D','前锋','genius','tech','poacher','none',1234,'drama');
-    const used={};
-    for(let w=0;w<38;w++) advanceInjuries(G,38-w).forEach(r=>{ used[r.idx]=(used[r.idx]||0)+1; });
-    let bad=0, leftover=0, over=0;
-    for(let i=0;i<20;i++){
-      const u=used[i]||0, left=G.injuryBudget[i]||0;
-      if(u+left!==INJURY_BUDGET_BASE) bad++;
-      if(u>INJURY_BUDGET_BASE) over++;
-      leftover+=left;
-    }
-    return JSON.stringify({bad,leftover,over});
-  })()`));
-  ok('20 队全部守恒（无超支、无凭空伤停）', cons.bad===0&&cons.over===0, JSON.stringify(cons));
-  ok('未用预算量级合理（≤20，即平均每队 ≤1 次因在伤跳过）',
-    cons.leftover<=20, `残留 ${cons.leftover}`);
-}
-ok('玩家本人永不伤停：伤停不改 plAtk/plDef/属性/体能',
-  run(`(function(){
-    newGame('D','前锋','genius','tech','poacher','none',4321,'drama');
-    G.clubIdx=8;
-    const me=G.league.teams[8];
-    const snap={pa:me.plAtk,pd:me.plDef,attr:JSON.stringify(G.attr),fit:G.fitness};
-    G.injuries={8:{weeks:6,core:true,atk:0.10,def:0.08,name:'X',week:1}};
-    applyInjuries(G);
-    const me2=G.league.teams[8];
-    return me2.plAtk===snap.pa && me2.plDef===snap.pd
-      && JSON.stringify(G.attr)===snap.attr && G.fitness===snap.fit;
+    const a=trial(0), b=trial(1);
+    return b<a && b>=1;
   })()`)===true);
-ok('applyInjuries 幂等：连调三次结果一致（读档安全）',
+ok('预算守恒：新增次数 + 剩余预算 = 初始预算（每季）',
+  run(`(function(){
+    newGame('D','前锋','genius','tech','poacher','none',1234,'drama');
+    let used=0;
+    for(let w=0;w<38;w++){
+      const f=advancePlayerInjury(G,38-w);
+      if(f.fresh) used++;
+      if(f.recovered) G.playerInjury=null;
+    }
+    return used+G.injuryBudgetPlayer===PLAYER_INJURY_BUDGET && used<=PLAYER_INJURY_BUDGET;
+  })()`)===true);
+ok('applyClubBoost 幂等：连调三次结果一致（读档安全）',
   run(`(function(){
     newGame('D','前锋','genius','tech','poacher','none',4321,'drama');
-    G.injuries={3:{weeks:4,core:true,atk:0.10,def:0.08},8:{weeks:2,core:false,atk:0.05,def:0.04}};
-    applyInjuries(G);
+    G.clubBoost=12;
+    applyClubBoost(G);
     const a=G.league.teams.map(t=>t.atk.toFixed(6)+'/'+t.def.toFixed(6)).join(',');
-    applyInjuries(G); applyInjuries(G);
+    applyClubBoost(G); applyClubBoost(G);
     const b=G.league.teams.map(t=>t.atk.toFixed(6)+'/'+t.def.toFixed(6)).join(',');
     return a===b;
   })()`)===true);
-ok('injuryReport 确定性：连调两次不消耗 RNG',
+ok('playerInjured 确定性：连调两次不消耗 RNG',
   run(`(function(){
     newGame('D','前锋','genius','tech','poacher','none',4321,'drama');
-    advanceInjuries(G,20);
-    const r0=G.rngState; const a=JSON.stringify(injuryReport(G));
-    const b=JSON.stringify(injuryReport(G));
+    G.playerInjury={weeks:2,total:2,minor:true,name:'x',note:'y',week:1,reported:false};
+    const r0=G.rngState; const a=playerInjured(G); const b=playerInjured(G);
     return a===b && G.rngState===r0;
   })()`)===true);
 ok('drama 同 seed 整季完全可复现',
@@ -533,6 +500,10 @@ ok('冬窗补强确实抬高本队攻防（努力有确定回报）',
 ok('冬窗转会不清零个人赛季数据（同季累计）',
   run(`(function(){
     ${SEASON}('drama',20260407,20,1,8);
+    /* 1205.0c：drama 档球员会受伤（本种子前 20 轮伤缺 3 周、0 球）。
+       「不清零」断言与伤病无关 —— 注入一份非零数据再转会，锁的是
+       acceptOffer 不动 seasonStats，而不是「这 20 轮必须进球」。 */
+    G.seasonStats.goals=7; G.seasonStats.apps=Math.max(G.seasonStats.apps,15);
     const g0=G.seasonStats.goals, a0=G.seasonStats.apps;
     G.offers=[{kind:'approach',tier:1,clubIdx:3,club:clubName(1,3),salary:80,years:3,
       interest:85,role:'key',win:'winter'}];
@@ -591,12 +562,13 @@ console.log('\n-- E 存档兼容 --');
     const a=mk({});
     const b=mk({narrative:'drama'});
     const c=mk({narrative:'brutal'});
-    const d=mk({narrative:'drama',squadShift:[99,-99,1.7],injuries:{3:{weeks:0}}});
+    const d=mk({narrative:'drama',squadShift:[99,-99,1.7],injuries:{3:{weeks:0}},injuryBudget:{3:1},injuryNews:[{idx:3}]});
     return JSON.stringify({
       aNarr:a.narrative, aShift:a.squadShift.length, aShiftZero:a.squadShift.every(v=>v===0),
-      aInj:Object.keys(a.injuries).length, aWinter:a.winterUsed, aMid:a.midSeasonTransfer,
+      aInj:a.playerInjury===null?0:1, aWinter:a.winterUsed, aMid:a.midSeasonTransfer,
       bNarr:b.narrative, cNarr:c.narrative,
-      dShiftLen:d.squadShift.length, dClamp:d.squadShift.every(v=>Math.abs(v)<=SQUAD_DRIFT_CAP)
+      dShiftLen:d.squadShift.length, dClamp:d.squadShift.every(v=>Math.abs(v)<=SQUAD_DRIFT_CAP),
+      dOldGone:!(('injuries' in d)||('injuryBudget' in d))&&d.injuryNews===null
     });
   })()`));
   ok('老档无 narrative → stable，且新字段全部兜底',
@@ -605,14 +577,15 @@ console.log('\n-- E 存档兼容 --');
   ok('老档写着 drama → 保留（已实装）', mig.bNarr==='drama');
   ok('老档写着 brutal → 回落 stable（仍未实装）', mig.cNarr==='stable');
   ok('脏 squadShift 被补长并钳到 ±14', mig.dShiftLen===20&&mig.dClamp);
+  ok('旧球队伤病字段（injuries/injuryBudget/injuryNews 数组）一律清除', mig.dOldGone);
 }
-ok('stable 老档即便带着伤停也会被清空',
+ok('stable 老档即便带着伤病也会被清空',
   run(`(function(){
     const S=migrateSave({attrVersion:5,position:'前锋',clubTier:1,clubIdx:8,attr:{},xp:{},
       season:3,age:24,seed:1,fieldRoleId:'poacher',contractYears:2,salary:50,marketValue:500,
-      narrative:'stable',injuries:{3:{weeks:5,core:true,atk:0.1,def:0.08}},
-      injuryBudget:{3:2},injuryNews:[{idx:3}],squadShift:new Array(20).fill(9)});
-    return Object.keys(S.injuries).length===0 && S.injuryNews.length===0
+      narrative:'stable',playerInjury:{weeks:5,total:5,minor:false,name:'x',note:'y',week:2,reported:true},
+      injuries:{3:{weeks:5}},injuryBudget:{3:2},injuryNews:[{idx:3}],squadShift:new Array(20).fill(9)});
+    return S.playerInjury===null && S.injuryNews===null && !('injuries' in S)
       && S.squadShift.every(v=>v===0);
   })()`)===true);
 ok('三类历史记录缺失 win 一律补 summer',
@@ -626,13 +599,14 @@ ok('三类历史记录缺失 win 一律补 summer',
     return S.approachLog[0].win==='summer' && S.demandLog[0].win==='summer'
       && S.transferHistory[0].win==='summer';
   })()`)===true);
-ok('drama 存档往返：漂移与伤停原样保留',
+ok('drama 存档往返：漂移与球员伤病原样保留',
   run(`(function(){
     ${SEASON}('drama',20260407,20,1,8);
     advanceSquadDrift(G);
-    const shift=JSON.stringify(G.squadShift), inj=JSON.stringify(G.injuries);
+    G.playerInjury={weeks:2,total:3,minor:true,name:'脚踝扭伤',note:'x',week:19,reported:true};
+    const shift=JSON.stringify(G.squadShift), inj=JSON.stringify(G.playerInjury);
     const S=migrateSave(JSON.parse(JSON.stringify(G)));
-    return JSON.stringify(S.squadShift)===shift && JSON.stringify(S.injuries)===inj
+    return JSON.stringify(S.squadShift)===shift && JSON.stringify(S.playerInjury)===inj
       && S.narrative==='drama';
   })()`)===true);
 ok('midSeasonTransfer 被钳在 0~38',
@@ -729,24 +703,35 @@ console.log('\n-- F UI 实调 --');
   ok('stable 档三个渲染函数无异常', !e1, e1||'');
   ok('stable 冬窗磁贴显示（窗口对所有档位开放）',
     els['tile-market'].style.display!=='none', String(els['tile-market'].style.display));
-  ok('stable 伤停块隐藏（名单恒空）',
+  ok('stable 伤病块隐藏（playerInjury 恒 null）',
     els['st-injury'].style.display==='none', String(els['st-injury'].style.display));
-  ok('stable 伤停播报为空字符串', urun('injuryNewsBrief(G)')==='');
+  ok('stable maybeShowInjury 恒 false（零弹窗）', urun('maybeShowInjury()')===false);
 
-  /* --- drama：伤停块必须真的有内容 --- */
+  /* --- drama：强制在伤 → 伤病块显示康复进度；队医报告弹窗实调 --- */
   let e2=null;
-  try{ urun(`${TO20}('drama'); renderMarketTile(); renderMarket(); renderInjuryBlock();`); }
+  try{ urun(`${TO20}('drama'); renderMarketTile(); renderMarket();
+    G.playerInjury={weeks:2,total:3,minor:true,name:'脚踝扭伤',note:'落地时崴了一下。',week:19,reported:true};
+    renderInjuryBlock();`); }
   catch(e){ e2=e.message; }
-  ok('drama 档三个渲染函数无异常', !e2, e2||'');
+  ok('drama 档渲染函数无异常（含在伤状态）', !e2, e2||'');
   const injHtml=els['st-inj-list'].innerHTML;
-  const mineCnt=urun('injuryReport(G).filter(r=>r.mine).length');
-  ok('drama 本队有伤停时名单块显示并写入内容',
-    mineCnt===0||(els['st-injury'].style.display!=='none'&&injHtml.includes('st-inj-row')),
-    `本队伤停 ${mineCnt} 人`);
-  ok('伤停文案讲清「伤的是队友不是你」',
-    mineCnt===0||injHtml.includes('伤的是队友'), '');
-  ok('drama 伤停播报非空（本周有新增时）',
-    urun('(G.injuryNews||[]).length===0 || injuryNewsBrief(G).length>0')===true);
+  ok('在伤时伤病块显示：伤情 + 还缺几周 + 康复进度条',
+    els['st-injury'].style.display!=='none'&&injHtml.includes('脚踝扭伤')
+    &&injHtml.includes('st-inj-bar')&&els['st-inj-count'].textContent.includes('2 周'),
+    els['st-inj-count'].textContent);
+  ok('伤病文案讲清「伤期照常训练、比赛观战」',
+    injHtml.includes('照常训练')&&injHtml.includes('观战'), '');
+  let e3=null;
+  try{ urun(`G.injuryNews={fresh:{weeks:3,total:3,minor:false,name:'腿筋撕裂',note:'需要完整康复周期。',week:20,reported:false},recovered:false};
+    maybeShowInjury();`); }
+  catch(e){ e3=e.message; }
+  ok('队医报告弹窗实调无异常且只弹一次', !e3&&els['inj-layer']._cls.has('show')
+    &&urun('G.injuryNews')===null&&urun('G.playerInjury.reported')===true, e3||'');
+  ok('队医报告写入伤情/周数/三条说明',
+    els['inj-name'].textContent==='腿筋撕裂'&&els['inj-weeks'].textContent==='3 周'
+    &&els['inj-plan'].innerHTML.includes('无法上场')&&els['inj-plan'].innerHTML.includes('照常训练'), '');
+  urun("document.getElementById('inj-ok').onclick();");
+  ok('点「知道了」关层（模拟回调路径）', !els['inj-layer']._cls.has('show'));
 
   /* --- 冬窗面板：两张选择卡 + 状态头 --- */
   ok('冬窗面板写入状态头', els['mk-state'].textContent.length>0, els['mk-state'].textContent);

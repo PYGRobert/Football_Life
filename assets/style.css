@@ -3140,13 +3140,12 @@ input:focus-visible{outline:3px solid var(--cyan);outline-offset:1px}
 .mk-log-row .mk-res.no{color:var(--comic-red-d)}
 
 /* ============================================================
-   1205.0 P2b 伤停名单（现状面板底部）
+   1205.0c 球员伤病（现状面板底部 + 队医报告层）
    ------------------------------------------------------------
    红系但克制：底用 --red-bg（已经是「落后/危险」的既有淡红），
-   描边仍是墨色，只有标题条与轮次数字用 --comic-red-d。
-   为什么不整块鲜红：这是**队友**的坏消息，不是玩家自己的失败，
-   视觉权重必须低于比赛输球行，否则每周都在喊「出事了」。
-   stable 档整块 display:none，面板与 1204.x 完全一致。
+   描边仍是墨色，只有标题条与周数数字用深红。
+   为什么不整块鲜红：这是「几周能回来」的坏消息，不是赛季报销，
+   视觉权重必须低于比赛输球行。stable 档整块 display:none。
    ============================================================ */
 .st-injury{border:2.5px solid var(--ink);border-radius:12px;overflow:hidden;
   background:#fff;box-shadow:var(--hard-sh-sm);margin-top:2px}
@@ -3165,7 +3164,38 @@ input:focus-visible{outline:3px solid var(--cyan);outline-offset:1px}
 .st-inj-note{font-size:11px;font-weight:700;line-height:1.6;color:var(--muted);
   padding-top:8px}
 
-/* 模拟过场的伤停行：淡红底 + 深红标签，权重低于联赛胜负行。
-   没有 .win/.lose 变体 —— 伤停不是「结果」，不该被读成输赢。 */
+/* 康复进度条：墨描边 + 草绿填充（康复是好事，用正向色） */
+.st-inj-bar{height:10px;border:2px solid var(--ink);border-radius:6px;
+  background:#fff;overflow:hidden;margin:8px 0 2px}
+.st-inj-bar i{display:block;height:100%;background:var(--grass);
+  border-right:2px solid var(--ink);transition:width .4s}
+
+/* 模拟过场的伤缺行：淡红底 + 深红标签，权重低于联赛胜负行。
+   没有 .win/.lose 变体 —— 伤缺不是「结果」，不该被读成输赢。
+   康复行（.inj.ok）反过来用淡绿底：好消息。 */
 .sim-row.inj{background:var(--red-bg)}
 .sim-row.inj .sr-k{background:var(--comic-red-d)}
+.sim-row.inj.ok{background:var(--grass-bg)}
+.sim-row.inj.ok .sr-k{background:var(--grass-d)}
+
+/* 队医报告层：复用 coach-panel 的卡片语言，标题行伤情 + 周数胶囊 */
+.inj-panel{max-width:420px}
+.inj-title{display:flex;justify-content:space-between;align-items:center;
+  gap:10px;margin-bottom:8px}
+.inj-title b{font-size:19px;font-weight:900;color:var(--ink);letter-spacing:.3px}
+.inj-weeks{font-size:12px;font-weight:900;color:#a3202c;
+  background:var(--red-bg);border:2px solid var(--ink);border-radius:999px;
+  padding:4px 10px;white-space:nowrap}
+.inj-weeks i{font-style:normal;font-size:14px}
+.inj-note{font-size:13px;font-weight:700;line-height:1.7;color:var(--ink-2);
+  padding:10px 12px;background:var(--red-bg);border:2px solid var(--ink);
+  border-radius:10px;margin-bottom:10px}
+.inj-plan{margin-bottom:12px}
+.inj-plan-row{display:flex;gap:10px;align-items:baseline;
+  padding:7px 2px;border-bottom:1.5px dashed rgba(27,27,47,.12);
+  font-size:12.5px;line-height:1.6}
+.inj-plan-row b{flex:0 0 64px;font-weight:900;color:var(--ink)}
+.inj-plan-row span{color:var(--ink-2);font-weight:700}
+.inj-plan-med{margin-top:8px;font-size:11.5px;font-weight:800;
+  color:var(--grass-d);background:var(--grass-bg);
+  border:2px solid var(--ink);border-radius:8px;padding:6px 10px}

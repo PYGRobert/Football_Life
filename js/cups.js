@@ -858,7 +858,7 @@ function settleCupMatch(m,cupId,appearance,g){
     score:[m.score[0],m.score[1]],result:win?'win':'out',
     appearance,rating:m.played?m.rating:null,
     goals:m.goals||0,assists:m.assists||0,minutes:m.minutes||0,
-    played:!!m.played,et,pens,impact:m.impact||0});
+    played:!!m.played,injured:!!m.injured,et,pens,impact:m.impact||0});
   /* 巨人杀手：淘汰高两级别以上的对手 */
   let giantKill=false;
   if(win&&pend&&pend.opp&&pend.opp.tier>=gg.clubTier+2) giantKill=true;
@@ -1062,7 +1062,13 @@ function cupPlayWeek(appearance,g){
   if(!gg) return null;
   const pend=cupPendingThisWeek(gg);
   if(!pend) return null;
-  const app=cupNormalizeAppearance(appearance||'play');
+  let app=cupNormalizeAppearance(appearance||'play');
+  /* 1205.0c 伤缺观战：在伤 → 强制走「球队照常比赛、你不登场」分支
+     （与轮休同一套 AI 对局），但强度剔除球员份额、体能不补满 ——
+     伤缺不是轮休，没有「完整休息」的收益。杯赛不推进 viewRound，
+     康复倒数只在联赛周结算（advancePlayerInjury）里走。 */
+  const injured=playerInjured(gg);
+  if(injured) app='rest';
   pend.appearance=app;
   const st=cupState(pend.cupId,gg);
   const def=CUP_DEFS[pend.cupId];
@@ -1073,9 +1079,14 @@ function cupPlayWeek(appearance,g){
     const res=settleCupMatch(m,pend.cupId,'rest',gg);
     return {m,res,bye:true,recovered:0};
   }
-  const me=st.pool.find(t=>t.isPlayer)||{atk:1.1,def:1.0,style:'balanced'};
+  let me=st.pool.find(t=>t.isPlayer)||{atk:1.1,def:1.0,style:'balanced'};
   let m;
   if(app==='rest'){
+    /* 伤缺：把「我」换成基本盘（剔除球员份额），对手照常 */
+    if(injured){
+      const b=teamBaseOnly(me);
+      me=Object.assign({},me,{atk:b.atk,def:b.def});
+    }
     /* 轮休：球队照常比赛，玩家不登场。零消耗、完整休息。
        球队胜负走 AI 对局（含加时/点球），但用主流 —— 这是本周真实赛程。 */
     const r=cupSimAITie(pend.home?me:pend.opp, pend.home?pend.opp:me, def);
@@ -1085,8 +1096,10 @@ function cupPlayWeek(appearance,g){
     m={played:false,score:[myGoals,oppGoals],goals:0,assists:0,minutes:0,
       rating:6.0,fitAfter:fitMax(gg),win,draw:myGoals===oppGoals,beats:[],
       rested:true,et:r.et,pens:r.pens,penWin:r.pens?win:null};
-    /* 轮休把体能补满：这是「完整休息」的实际收益 */
-    m.fitAfter=fitMax(gg);
+    /* 轮休把体能补满：这是「完整休息」的实际收益。
+       伤缺例外 —— 体能保持现状（伤期训练/恢复照常走自己的账）。 */
+    if(injured){ m.rested=false; m.injured=true; m.fitAfter=gg.fitness; m.injuryWeeks=gg.playerInjury.weeks; }
+    else m.fitAfter=fitMax(gg);
   }else{
     const plan=app==='rotate'?CUP_ROTATE_PLAN:null;
     m=simMatch(gg,pend.opp.name,pend.home,'normal',null,

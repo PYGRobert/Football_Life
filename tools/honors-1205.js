@@ -248,15 +248,17 @@ ok('榜单是纯函数：同输入两次调用结果完全一致',
   }else{
     console.log(`（基线来源：${how} @ ${BASE_REF}）`);
     const OLD=mkCtx(['leagues.js','data.js','league.js','cups.js','engine.js'].map(src));
+    /* 1205.0c：球队伤病系统移除、球员伤病重做 —— drama 档的玩法
+       （因而 RNG 序列）有意变更，不再与 1205.0b 基线对照。
+       stable 铁律不变：6 组 stable/不传用例仍须逐比特一致。
+       drama 的可复现性与零伤病噪音由 injury-1205.js 专锁。 */
     const cases=[
       [20260407,1,'前锋','poacher',12,'stable'],
       [20260407,1,'前锋','poacher',12,null],
       [777,3,'前锋','poacher',12,'stable'],
       [31337,5,'边锋','winger',12,'stable'],
       [999,1,'中场','playmaker',12,'stable'],
-      [4242,2,'后卫','stopper',12,'stable'],
-      [20260407,1,'前锋','poacher',12,'drama'],
-      [555,4,'中场','box2box',12,'drama']
+      [4242,2,'后卫','stopper',12,'stable']
     ];
     cases.forEach(c=>{
       const q=`${SEASON}(${c[0]},${c[1]},'${c[2]}','${c[3]}',${c[4]},${c[5]===null?'null':"'"+c[5]+"'"})`;
