@@ -358,7 +358,8 @@ function bandOf(tier, idx){ return leagueBandOf(tier, idx); }
    · 连续 5 场评分 <6.0 → 降一档
    · 每次变动后 3 轮冷却，防止反复横跳
    · 变动时生成「主教练谈话」事件（G.roleTalk），UI 弹出并记入生涯日志
-   起始定位：开档三身份=常规先发；转会=报价承诺的定位；
+   起始定位（1204.8b 分化）：天才=有用一员 / 弃子=常规先发 / 中流砥柱=核心；
+   转会=报价承诺的定位；
    留队/续约/跨赛季=保留现有定位（你没换队，地位不重置）。
    首季同样参与自动升降（低级别刷出高分本来就该有奖励）。
    ============================================================ */
@@ -445,12 +446,12 @@ function appearancePlan(G_){
    CA = Σ(attr/20 × 位置权重) × 300（全 20 属性 → 300，实际天花板由 PA 决定）
    · 联赛均值见 LEAGUE_QUALITY（五级英格兰联赛）
    · 出身初始 CA 见 ORIGIN_CA（按联赛星级分位换算）：
-     临门一脚 英冠 3.5★ → 181~186 / 豪门弃子 英甲 3.5★ → 156~161 / 天才 全国联赛 4★ → 114~118
+     中流砥柱 英冠 3.5★ → 181~186 / 豪门弃子 英甲 3.5★ → 156~161 / 天才 全国联赛 2★ → 92~96
    · 属性 = CA 预算按权重分配：attr[k] = 20×CA份额/权重，允许短板 2~9
    · 特点领域属性保底 10~13（特点可辨，身份描述的一部分） */
 /* 起始 CA = 联赛均值 + z × 标准差（z 由目标星级换算）。
-   1202.6：三个身份都以「常规先发」起步（≈3.5★，略高于联赛平均）：
-   临门一脚 英冠中游 / 豪门弃子 英甲 / 天才 全国联赛（天赋溢价）。 */
+   1204.8b 起始定位分化（与 CA 匹配）：
+   中流砥柱 英冠中游·核心球员 / 豪门弃子 英甲·常规先发 / 天才 全国联赛·有用一员。 */
 const ORIGIN_CA={
   hometown:{ca:[181,186], tier:2},   /* Championship 3.5★（均值 180） */
   youth:   {ca:[156,161], tier:3},   /* League One 3.5★（均值 155） */
@@ -459,7 +460,7 @@ const ORIGIN_CA={
      ------------------------------------------------------------
      旧值 114~118 是全国联赛 4★（均值 112）—— 另两个出身都是 3.5★，
      天才一开档就比同龄人高一档，加上 17 岁起步 + 潜力 291，
-     实测 24 岁就 CA210（豪门弃子同龄 218 但已 24 岁、临门一脚 216 且到顶）。
+     实测 24 岁就 CA210（豪门弃子同龄 218 但已 24 岁、中流砥柱 216 且到顶）。
      新值 92~96 ≈ 全国联赛 2★：少年天才「天赋出众但还没长开」，
      起点低于联赛平均，需要靠训练与比赛一点点挣上来。
      注意：**只降起点不够** —— 比赛成长占主导，起点低反而每季涨更多，
@@ -688,7 +689,7 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed, narr
     duty:origin.name,               /* duty 字段改存出身名（兼容存档展示） */
     origin:origin.id,
     trait:traitId||null,
-    /* 1202.6 身份年龄：天才 17 / 豪门弃子 20 / 临门一脚 24 */
+    /* 1202.6 身份年龄：天才 17 / 豪门弃子 20 / 中流砥柱 24 */
     age:origin.id==='hometown'?24:origin.id==='genius'?17:20,
     season:1,
     attr, xp,
@@ -704,8 +705,8 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed, narr
        随队升降级后 clubIdx 会重随机，但徽跟着身份走（与 clubName 同理）。
        在下方 clubIdx 随机完成后锁定。 */
     clubCrestKey:null,
-    /* 1202.6 起点：临门一脚=英冠中游 / 豪门弃子=英甲 / 天才=全国联赛。
-       三个身份都是常规先发起步（1202.7：首季也参与自动升降）。 */
+    /* 1202.6 起点：中流砥柱=英冠中游 / 豪门弃子=英甲 / 天才=全国联赛。
+       1204.8b 起始定位分化：核心 / 常规先发 / 有用一员（见下方 roleId）。 */
     ...(origin.id==='hometown'?{clubIdx:ri(6,13)}
       :origin.id==='youth'?{clubIdx:ri(4,15)}
       :{clubIdx:ri(10,19)}),
@@ -776,9 +777,12 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed, narr
      不是天花板低——给他留一条「少打比赛、多训练」的追分路线。 */
   const capBase=origin.id==='genius'?ri(18,20):ri(17,19);
   G.potential=clamp(capBase*15,Math.round(ca/15)*15+30,CA_CEIL);
-  /* 开档定位：三个身份都是常规先发（1202.7：首季也参与自动升降，
-     低级别刷出连续高分就该升核心，不再硬锁一季）。 */
-  G.roleId='starter';
+  /* 1204.8b 开档定位与起始 CA 匹配（不再三身份统一常规先发）：
+     · 天才 CA92~96 ≈ 本级 2★ —— 少年还没长开，从「有用一员」替补打起，
+       连续 3 场 ≥7.0 自动升先发（首季就参与升降，低级别高分该有奖励）。
+     · 中流砥柱 英冠 3.5★ 即战核心 —— 球队围绕他建队，直接「核心球员」。
+     · 豪门弃子 英甲 3.5★ —— 维持「常规先发」，重新证明自己。 */
+  G.roleId=origin.id==='genius'?'squad':origin.id==='hometown'?'key':'starter';
   /* 未成年球员的体能地板：16 岁耐力 4 会被 60 分钟就换下，
      等于「5★ 前锋一年只碰几次球」。这里给一个下限，
      保证少年天才至少能踢到 70 分钟，但依然弱于成年球员。 */
@@ -4335,7 +4339,7 @@ function buildTransferNews(o, mode){
    进入游戏先来一条「号外」：你的第一份职业合同。
    复用转会新闻的报纸卡结构（kicker/title/sub/lines），
    文案按出身区分——天才少年是刮彩票，豪门弃子是憋着劲，
-   临门一脚是即插即用。随机取自开档流，同 seed 同文案。 */
+   中流砥柱是建队核心。随机取自开档流，同 seed 同文案。 */
 function buildDebutNews(g){
   const gg=g||G;
   const club=myClubName(gg), tier=tierName(gg.clubTier);
@@ -4354,9 +4358,9 @@ function buildDebutNews(g){
       fans:['豪门不要的人，我们捡来看看。','这种憋着劲的球员，往往最能拼。','希望他能把那口气变成进球。']
     },
     hometown:{
-      official:`${club}官方宣布：${who}正式加盟，双方签下一份长约。${gg.age} 岁的成熟${pos}，射术早已在低级别联赛验过货——体检、签字、举起球衣，从今天起他是这里的人。`,
-      coach:['他不需要适应期，来了就能用。','我们缺的就是一个能把机会变成进球的人。','他的跑位和射术，正是这套打法要的。'],
-      fans:['终于来了个会进球的！','这签约实在，即插即用。','看过他的集锦，门前那一下真冷静。']
+      official:`${club}官方宣布：${who}正式加盟，双方签下一份长约。${gg.age} 岁的成熟${pos}，射术早已在低级别联赛验过货——体检、签字、举起球衣，从今天起他是这里的进攻核心。`,
+      coach:['他不需要适应期，来了就能用，进攻就围绕他打。','我们缺的就是一个能把机会变成进球的人，现在有了。','他的跑位和射术，正是这套打法要的——核心位置给他留着。'],
+      fans:['终于来了个会进球的！','这签约实在，来了就是扛旗的。','看过他的集锦，门前那一下真冷静——新赛季就靠他了。']
     }
   }[gg.origin]||{
     official:`${club}官方宣布：${who}正式加盟，双方签下一份长约。`,
@@ -4366,7 +4370,9 @@ function buildDebutNews(g){
   lines.push({who:'俱乐部官方', text:story.official});
   lines.push({who:'主教练', text:pick(story.coach)});
   lines.push({who:'球迷', text:pick(story.fans)});
-  lines.push({who, text:pick(ROLE_SELF.starter)});
+  /* 1204.8b：自述按实际起始定位取（天才=squad / 弃子=starter / 中流砥柱=key），
+     不再硬编码 starter —— 否则核心加盟会说「争取主力位置」，口径穿帮。 */
+  lines.push({who, text:pick(ROLE_SELF[gg.roleId]||ROLE_SELF.starter)});
   return {
     kind:'debut',
     kicker:'签约快讯',
@@ -4803,6 +4809,13 @@ function migrateSave(S){
   }
   delete S.salaryBonus;
   if(typeof S.marketSalary!=='number') S.marketSalary=0;
+  /* 1204.8b：出身改名（临门一脚→中流砥柱）。duty 存的是出身名快照，
+     老档还写着旧名 —— 按 origin id 刷新。定位/合同等其余字段原样保留：
+     改名不该动玩家已经踢出来的地位。 */
+  if(S.origin){
+    const og=ORIGIN_OPTIONS.find(o=>o.id===S.origin);
+    if(og) S.duty=og.name;
+  }
   /* 1202.7：周期谈判层移除 —— 旧档的周期评分/沟通状态/保位标记清掉，
      补上纯表现驱动的冷却与待弹谈话字段。定位本身原样保留。 */
   delete S.cycleRatings; delete S.coach; delete S.coachCycle;

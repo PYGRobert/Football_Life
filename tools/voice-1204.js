@@ -25,7 +25,8 @@ const ok=(name,cond,detail)=>{
   else{fail++;console.log('FAIL',name,detail||'');}
 };
 const html=read('index.html'),ui=read('js/ui.js'),css=read('assets/style.css'),
-      eng=read('js/engine.js'),lgs=read('js/leagues.js'),lg=read('js/league.js'),cups=read('js/cups.js');
+      eng=read('js/engine.js'),lgs=read('js/leagues.js'),lg=read('js/league.js'),cups=read('js/cups.js'),
+      data=read('js/data.js');
 
 /* ---------- A 章 · 结构锁 ---------- */
 console.log('\n-- A 结构锁 --');
@@ -213,8 +214,20 @@ ok('青年期比赛成长打折（延长发展期，26 岁起全额）',
   &&/if\(age<=26\) return 1;/.test(eng));
 ok('训练成长曲线不动（玩家主动投入该有回报）',
   /if\(age<=18\) return 1\.30;/.test(eng)&&/if\(age<=20\) return 1\.15;/.test(eng));
-ok('版本号已 bump 到 202612041100（7 处）',
-  (html.match(/202612041100/g)||[]).length===7&&!html.includes('202612041000'));
+/* 1204.8b：起始定位分化 + 出身改名（用户：天才降为有用一员 /
+   临门一脚改名中流砥柱、地位提升至核心）。 */
+ok('开档定位分化：天才 squad / 中流砥柱 key / 弃子 starter',
+  /G\.roleId=origin\.id==='genius'\?'squad':origin\.id==='hometown'\?'key':'starter';/.test(eng));
+ok('出身改名：临门一脚→中流砥柱（id 仍 hometown，存档兼容）',
+  /id:'hometown', name:'中流砥柱'/.test(data)
+  &&/id:'genius'[\s\S]{0,200}有用一员/.test(data)
+  &&/id:'hometown'[\s\S]{0,200}核心球员/.test(data));
+ok('老档 duty 快照按 origin id 刷新（改名不丢档）',
+  /if\(S\.origin\)\{[\s\S]{0,160}S\.duty=og\.name;/.test(eng));
+ok('开档新闻自述按实际定位取（不再硬编码 starter）',
+  /pick\(ROLE_SELF\[gg\.roleId\]\|\|ROLE_SELF\.starter\)/.test(eng));
+ok('版本号已 bump 到 202612041200（7 处）',
+  (html.match(/202612041200/g)||[]).length===7&&!html.includes('202612041100'));
 
 /* ---------- 引擎上下文 ---------- */
 const ctx=vm.createContext({console,Math,JSON,Date,Array,Object,Number,String,Boolean,isFinite,isNaN,parseInt,parseFloat,Set,Map});
@@ -996,9 +1009,9 @@ console.log('\n-- E2 出身平衡与低级别产量 --');
       return JSON.stringify({ca:calcCA(G),st:caStars(calcCA(G),G.clubTier)});
     })()`))),'ca');
   }
-  ok('天才起始 CA 显著低于豪门弃子/临门一脚（降起点）',
+  ok('天才起始 CA 显著低于豪门弃子/中流砥柱（降起点）',
     startCA.genius<110&&startCA.genius<startCA.youth&&startCA.genius<startCA.hometown,
-    `天才${startCA.genius.toFixed(0)} 弃子${startCA.youth.toFixed(0)} 临门${startCA.hometown.toFixed(0)}`);
+    `天才${startCA.genius.toFixed(0)} 弃子${startCA.youth.toFixed(0)} 中流${startCA.hometown.toFixed(0)}`);
   ok('天才起始不再是本级 4★（少年还没长开）',
     av(S6.map(s=>JSON.parse(run(`(function(){
       newGame('出身','前锋','genius','tech','poacher','none',${s});
@@ -1022,6 +1035,45 @@ console.log('\n-- E2 出身平衡与低级别产量 --');
   })()`));
   ok('天才发展期被拉长（25 岁 CA <205，旧基线 217）',
     g8.ca<205, `${g8.age}岁 CA${g8.ca.toFixed(0)}`);
+  /* 1204.8b：天才 squad 起步不是永远坐板凳 —— 纯表现驱动，
+     低级别刷出连续高分 1~3 季内自动升到 key（实测 3 seed：S2/S3/S4）。
+     同时首季场均时间必须明显少于 90（替补语义真实生效）。 */
+  const climb=JSON.parse(run(`(function(){
+    const out=[];
+    for(const seed of [20261203,777,424242]){
+      newGame('升档','前锋','genius','tech','poacher','taker',seed);
+      G.attr.stamina=Math.max(G.attr.stamina,10); G.fitness=fitMax(G);
+      const role0=G.roleId;
+      let firstKeySeason=-1,minSum=0,apps=0,s=0;
+      for(s=1;s<=6&&!G.retired;s++){
+        fixtures=genFixture(G); viewRound=0;
+        const lines=['tech','mind','body'];
+        for(let r=0;r<fixtures.length;r++){
+          G.roundTrained=-1; G.weekFitPlan=null;
+          doTraining(lines[r%3],'basic',3,[]); prepareMatchFitness();
+          const fx=fixtures[viewRound]; if(!fx) break;
+          const m=simMatch(G,fx.opp,fx.home,'normal');
+          m.round=viewRound; applyWeekResult(m,3); viewRound++;
+          if(G.pendingReport)G.pendingReport=null;
+          if(s===1){minSum+=m.minutes||0;apps++;}
+          G.fitness=Math.max(G.fitness,fitMax(G)*0.5);
+        }
+        if(firstKeySeason<0&&G.roleId==='key') firstKeySeason=s;
+        const rr=advanceSeason(); if(rr.retired) break;
+        G.offers=[]; G.fitness=fitMax(G);
+        if(firstKeySeason>0) break;
+      }
+      out.push({role0,firstKeySeason,minAvg:Math.round(minSum/Math.max(1,apps))});
+    }
+    return JSON.stringify(out);
+  })()`));
+  ok('天才替补起步（三 seed 开档都是 squad）',
+    climb.every(c=>c.role0==='squad'), JSON.stringify(climb.map(c=>c.role0)));
+  ok('天才首季场均 <45 分钟（替补语义真实生效）',
+    climb.every(c=>c.minAvg<45), climb.map(c=>c.minAvg+'分钟').join(' / '));
+  ok('天才靠表现 4 季内升核心（不是永远坐板凳）',
+    climb.every(c=>c.firstKeySeason>0&&c.firstKeySeason<=4),
+    climb.map(c=>'S'+c.firstKeySeason).join(' / '));
 }
 
 /* ---------- F 章 · 存档兼容 ---------- */

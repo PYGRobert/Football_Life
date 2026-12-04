@@ -601,7 +601,7 @@ ok('newGame 初始无转会新闻', na.newsNull===true, noArch);
      · 租借逻辑整体移除（onLoan/loan/return 全链路）
      · 边缘球员移除，三档定位（squad/starter/key）
      · 报价上限 10；S 级越级求购（tier-2 保级队，定位有用一员）
-     · 开局三身份（1203.9 改名）：天才少年 17 / 豪门弃子 20 英甲 / 临门一脚 24 英冠中游
+     · 开局三身份（1204.8b 定位分化）：天才少年 17 有用一员 / 豪门弃子 20 英甲常规先发 / 中流砥柱 24 英冠中游核心
      · 定位球「不参与」移除
    ============================================================ */
 
@@ -632,9 +632,9 @@ const origins=run(`(function(){
   return JSON.stringify(out);
 })()`);
 const og=JSON.parse(origins);
-ok('天才少年 17 岁第 5 级常规先发', og.genius.age===17&&og.genius.tier===5&&og.genius.role==='starter'&&og.genius.name==='天才少年', origins);
+ok('天才少年 17 岁第 5 级有用一员（1204.8b：CA2★ 配替补起步）', og.genius.age===17&&og.genius.tier===5&&og.genius.role==='squad'&&og.genius.name==='天才少年', origins);
 ok('豪门弃子 20 岁第 3 级常规先发', og.youth.age===20&&og.youth.tier===3&&og.youth.role==='starter'&&og.youth.name==='豪门弃子', origins);
-ok('临门一脚 24 岁英冠中游常规先发', og.hometown.age===24&&og.hometown.tier===2&&og.hometown.role==='starter'&&og.hometown.name==='临门一脚'&&og.hometown.idx>=6&&og.hometown.idx<=13, origins);
+ok('中流砥柱 24 岁英冠中游核心球员（1204.8b：即战核心）', og.hometown.age===24&&og.hometown.tier===2&&og.hometown.role==='key'&&og.hometown.name==='中流砥柱'&&og.hometown.idx>=6&&og.hometown.idx<=13, origins);
 
 /* ---- 11c. （1204.3 移除：S 级越级求购随被动市场下线，见 9b 移除锁） ---- */
 
