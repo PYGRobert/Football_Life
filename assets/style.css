@@ -176,6 +176,9 @@ body{
    以前三张都套同一个青，选"精神"和选"技术"长得一样，
    和后面属性页、日历上的颜色也对不上。 */
 .opt-box.active[data-line]{background:var(--ln)}
+/* 1204.7 叙事风格：未实装的档位置灰（仍可点，点了给 toast 说明） */
+.opt-box.locked{opacity:.45;background:#f2f2f2;box-shadow:none;cursor:not-allowed}
+.opt-box.locked:active{transform:none;box-shadow:none}
 .origin-desc{flex:1;background:#fff;border:3px solid var(--ink);border-radius:14px;
   padding:13px 14px;font-size:12.5px;line-height:1.75;overflow-y:auto;max-height:230px;color:var(--ink);
   box-shadow:var(--hard-sh-sm)}

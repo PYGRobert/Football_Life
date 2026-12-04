@@ -522,7 +522,66 @@ function genAttrByCA(skel){
   return attr;
 }
 
-function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed){
+/* ============================================================
+   1204.7 叙事风格（NARRATIVE）
+   ------------------------------------------------------------
+   玩家在创建流程里选一种「这段生涯要怎么被讲述」：
+     · stable 稳定发挥 —— 当前优化后的全部逻辑。没有换教练、没有随机
+       伤病 debuff，成绩基本由实力与决策决定。适合想安心刷生涯的人。
+     · drama  戏剧性   —— 加入教练任期体系、管理层谈话、球队伤病 debuff、
+       班底漂移。你的生涯会被别人的决定改写（真实球员就是这样）。
+     · brutal 残酷挑战 —— 在 drama 之上再加压：转会门槛更高、强弱压制
+       更狠、个人发挥更不稳定、下课线更严、伤病预算更大。
+   ------------------------------------------------------------
+   **P1（1204.7）只落地字段与创建 UI，drama/brutal 的玩法在 P2/P3 实装。**
+   所以现在这张表里 stable 是唯一 enabled 的档位，另两档在 UI 上置灰
+   并标注「即将开放」。这样做的理由：字段先进存档，老档 migrate 补 stable，
+   等 P2 加玩法时不需要再动存档结构，也不会出现「选了戏剧性但什么都没发生」。
+   ------------------------------------------------------------
+   随机纪律铁律：stable 档必须与 1204.6 的引擎 RNG 序列**逐比特一致**。
+   所有 drama/brutal 的新随机消耗都必须挂在 narrative!=='stable' 的分支里，
+   否则全部平衡回归（104+48+27+27+30 条）会一起漂移。 */
+const NARRATIVE={
+  stable:{
+    id:'stable', name:'稳定发挥', tag:'推荐', enabled:true,
+    desc:'成绩由实力与决策决定。没有换教练、没有突发伤病，你可以安心规划每一个窗口。',
+    lead:'适合第一次玩，或者想把一段生涯完整刷到退役。',
+    /* 以下参数是 P2/P3 的挂钩点，stable 全部取「不改变现有行为」的值 */
+    coachSystem:false,      /* 教练任期 / 管理层谈话 / 下课 */
+    injuryEvents:false,     /* 球队伤病 debuff 随机事件 */
+    squadDrift:false,       /* AI 队班底均值回归 + 随机游走 */
+    transferGateAdd:0,      /* 转会兴趣门槛额外加分（brutal +15~20） */
+    tierGapMul:1,           /* GROUP_TIERS 强弱差距倍率（brutal 拉大） */
+    formVarMul:1,           /* 个人发挥方差倍率（brutal ×1.5） */
+    sackLineShift:0,        /* 下课线偏移档数（brutal 差 1 档） */
+    injuryBudgetMul:1       /* 伤病预算倍率 */
+  },
+  drama:{
+    id:'drama', name:'戏剧性', tag:'即将开放', enabled:false,
+    desc:'教练会更迭，核心会伤停，班底会漂移。你的生涯会被别人的决定改写。',
+    lead:'适合已经熟悉系统、想要真实足坛起伏的玩家。',
+    coachSystem:true, injuryEvents:true, squadDrift:true,
+    transferGateAdd:0, tierGapMul:1, formVarMul:1, sackLineShift:0, injuryBudgetMul:1
+  },
+  brutal:{
+    id:'brutal', name:'残酷挑战', tag:'即将开放', enabled:false,
+    desc:'转会更难，强队压制更狠，你的发挥更不稳定，教练下课更快，伤病更频繁。',
+    lead:'适合把这段生涯当成挑战来打的人。',
+    coachSystem:true, injuryEvents:true, squadDrift:true,
+    transferGateAdd:18, tierGapMul:1.05, formVarMul:1.5, sackLineShift:1, injuryBudgetMul:1.4
+  }
+};
+const NARRATIVE_ORDER=['stable','drama','brutal'];
+const NARRATIVE_DEFAULT='stable';
+/* 读当前档的叙事配置（读档兜底：老档无 narrative → stable）。
+   所有 P2/P3 的新逻辑都从这里取参数，不直接读 G.narrative 字符串。 */
+function narrativeCfg(g){
+  const gg=g||G;
+  const id=(gg&&gg.narrative)||NARRATIVE_DEFAULT;
+  return NARRATIVE[id]||NARRATIVE.stable;
+}
+
+function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed, narrative){
   /* 先建随机流：开档的所有随机（属性/球队/潜力）都从这条流里出，
      同一个 seed 开档结果完全一致（回归测试与「重开同一档」靠它）。
      不传 seed 时用时间戳，正常玩家每次开档仍然不同。 */
@@ -586,8 +645,12 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed){
        demandLeft 每休赛期 1 次要求机会，demandTried 本季已尝试过的要求种类，
        clubBoost 补强累计班底点数，tacticsTilt 本季战术倾斜，facilityTier 设施等级 */
     tenureSeasons:0, demandLeft:1, demandTried:[], demandLog:[],
-    clubBoost:0, tacticsTilt:false, facilityTier:0,
+    clubBoost:0, tacticsTilt:false, facilityTier:0, salaryBonus:0, medicalTier:0,
     camMode:'full',
+    /* 1204.7 叙事风格：stable/drama/brutal。P1 只有 stable 可选，
+       另两档的玩法在 P2/P3 实装（见 NARRATIVE 注释）。
+       非法值一律回落 stable —— 存档被手改也不会开出未实装的模式。 */
+    narrative:(NARRATIVE[narrative]&&NARRATIVE[narrative].enabled)?narrative:NARRATIVE_DEFAULT,
     simPlan:null,            /* 模拟赛季策略（null=未启用；弹窗确认后写入） */
     idleWeeks:0,    seasonStats:{apps:0,minutes:0,goals:0,assists:0,keyPasses:0,tackles:0,ratings:[],motm:0,impact:0,impactAtk:0,impactOrg:0,impactDef:0,cupApps:0,cupGoals:0,cupAssists:0},
     careerStats:{apps:0,goals:0,assists:0,cleanSheets:0,motm:0,ratings:[],seasons:0},
@@ -1155,7 +1218,10 @@ function doTraining(lineId, natureId, days, picks){
        34+ 加速（×0.35~0.55）。旧版固定 0.25 导致 32 岁和 35 岁掉得一样快，
        不符合「34~38 快速衰退」的设计。 */
     const af=ageFactor(G.age);
-    if(af<0 && rnd()<Math.min(0.6,-af*1.1)){
+    /* 1204.7：医疗中心让衰退期的属性流失慢 15%（设施满级后的续投入口）。
+       只改概率、不改一次掉几点 —— 老将仍然会老，只是老得慢一点。 */
+    const decayMul=(G.medicalTier||0)>0?MEDICAL_DECAY_MUL:1;
+    if(af<0 && rnd()<Math.min(0.6,-af*1.1)*decayMul){
       const keys=ATTRS_BY_POS[G.position]||[];
       const byLine=l=>keys.filter(k=>ATTR_DOMAIN[k]===l&&G.attr[k]>1);
       const body=byLine('body'), tech=byLine('tech'), mind=byLine('mind');
@@ -1494,11 +1560,13 @@ function persGoalExpect(g,teamXG,oppDef,bigChance){
      顶级球员的个人产出 raw 通常已经低于 teamXG×cap（没触顶），
      抬上限等于什么都没做，却照扣球队 xG ×0.96 → 变成纯负面要求。
      所以倾斜必须同时作用在**产出本身**：
-       · raw ×1.06：球权与终结机会真的变多（教练让你多打门）；
+       · raw ×tiltRawMul（终结型 1.12 / 组织型 1.06，1204.7）：
+         球权与终结机会真的变多（教练让你多打门）；
        · cap +5%（硬上限 0.90）：触顶的极端画像也能再往上走一点。
-     代价在调用方：球队整体 xG ×0.96（见 simMatch）——
+     代价在调用方：球队整体 xG ×0.98（见 simMatch）——
      围着你转会让整体效率下降，你多拿的那部分是从队友嘴里抢的。
-     净效果：个人 +6%、球队总期望 −4%，是**取舍**而不是白拿的增益。
+     净效果：个人净收益为正、球队总期望 −2%，是**取舍**而不是白拿。
+     （1204.4 旧值 1.06/0.96 实测对终结型是纯负收益，见 TILT 常量注释。）
      只覆盖一季，赛季推进即失效（tacticsTilt=false）。 */
   let raw=persGoalRaw(gg,oppDef,bigChance);
   /* 1204.6：CA 超出定标锚点的「碾压联赛」段边际递减（见 dimOverCA 注释）。
@@ -1512,7 +1580,7 @@ function persGoalExpect(g,teamXG,oppDef,bigChance){
   raw*=dimOverCA(calcCA(gg),gg.clubTier);
   if(gg.tacticsTilt){
     cap=Math.min(0.90,cap+TILT_SHARE_BONUS);
-    raw*=TILT_RAW_MUL;
+    raw*=tiltRawMul(gg);
   }
   return Math.min(raw,teamXG*cap);
 }
@@ -1637,11 +1705,13 @@ function simMatch(G_, opp, isHome, tactic, h1Seed, opts){
      这样「加快节奏」真的会让比分变大（两边都涨），
      而不是只有我方受益 —— 代价是体能，不是成功率。 */
   const tacXG=1+(TAC_SUCC-1)*0.5;
-  /* 1204.4 战术倾斜的代价：球队整体期望 ×0.96。
+  /* 1204.4 战术倾斜的代价：球队整体期望 ×0.98（1204.7：0.96→0.98）。
      「让全队围着你转」在真实足球里是有成本的 —— 进攻套路变单一、
      队友的跑位要为你的习惯让路。所以个人份额 +5% 不是白拿的：
-     球队总进球期望降 4%，你多拿的那部分是从队友嘴里抢的。
-     这条护栏保证「战术倾斜」不会变成纯增益（平衡审计的关键约束）。 */
+     球队总进球期望降 2%，你多拿的那部分是从队友嘴里抢的。
+     这条护栏保证「战术倾斜」不会变成纯增益（平衡审计的关键约束）。
+     旧值 0.96 对终结型角色是纯负收益（代价传导 > 个人收益），
+     1204.7 收窄到 0.98 并按角色差异化 raw 乘数（见 TILT 常量注释）。 */
   const tiltXG=G_.tacticsTilt?TILT_TEAM_XG:1;
   const teamXG=clamp((isHome?lam.h:lam.a)*tacXG*tiltXG,0.45,3.6);
   /* 不登场的球员不该用自己的防守属性影响比分：场上是另外 11 个人。
@@ -1804,11 +1874,19 @@ function simMatch(G_, opp, isHome, tactic, h1Seed, opts){
   /* 个人产量缩放：封顶后 / 未封顶估算。班底弱 → teamXG 低 → 缩放小 →
      你在保级队进 15 球而不是 32 球（真实顶级射手的处境差异）。
      班底足够强时缩放 = 1，个人产量完全由能力决定（爽感保留）。
-     1204.4：分母必须与 persGoalExpect 内部的 raw 同口径 —— 战术倾斜把
-     raw ×1.06 了，这里若仍用未放大的 raw，缩放会 >1 被钳回 1，
-     倾斜在转化率上就被悄悄抵消（只剩 xG 代价）。 */
-  const persRaw=persGoalRaw(G_,oppDef,bigChance)*(G_.tacticsTilt?TILT_RAW_MUL:1);
-  const persScale=clamp(persXG/persRaw,0.15,1);
+     1204.7：分母**不带**倾斜乘数，上限放到 tiltGoalMul（见下）。
+     1204.4~1204.6 的两难：分母同乘 → 比值恒等、倾斜被抵消；
+     分母不同乘但上限仍是 1 → 缩放 >1 被钳回 1，同样抵消。
+     两条路都只剩球队 xG 的纯代价。正解是「只乘分子 + 放开上限」：
+       · 未触顶：persScale = tiltRawMul（1.12 / 1.06），进球结算真的变多；
+       · 已触顶：persScale = teamXG×cap / persRaw，收益被份额上限吃掉一部分
+         （cap +5% 补偿），符合「盘子就这么大」的直觉；
+       · dimOverCA 仍只乘分子 → 极端画像 persScale = gate×tilt，压制不失效。
+     teamBgLam = teamXG − persXG 已把放大后的个人预期扣掉，
+     球队总盘子仍锁在 teamXG（×0.98），不存在双计。 */
+  const persRaw=persGoalRaw(G_,oppDef,bigChance);
+  const tiltGoalMul=G_.tacticsTilt?tiltRawMul(G_):1;
+  const persScale=clamp(persXG/persRaw,0.15,tiltGoalMul);
   const teamBgLam=clamp(teamXG-persXG,0.05,2.8);
   let teamBg=poisson(teamBgLam);
   let oppBg=poisson(clamp(oppXG*0.82,0.08,3));
@@ -3165,7 +3243,10 @@ function updateValue(G_){
      小球队给不起高薪 —— 这是话语权系统的经济基础，也让「去豪门」
      第一次有了真实的收入动机（而不只是级别虚荣）。 */
   const payCap=Math.min(SALARY_CEIL,clubTopPay(G_));
-  G_.salary=Math.round(clamp(v*0.08,0.8,payCap)*10)/10;
+  /* 1204.7：谈成的续约加薪（salaryBonus）在这里生效。必须放在重算之后 ——
+     每场比赛后都会走到这行，直接改 G.salary 会被冲掉。 */
+  const bonus=clamp((G_.salaryBonus||0),0,PAYRISE_CAP);
+  G_.salary=Math.round(clamp(v*0.08*(1+bonus),0.8,payCap)*10)/10;
 }
 
 /* ---------- 赛季推进 ----------
@@ -3471,6 +3552,8 @@ function advanceSeason(){
     G_.tenureSeasons=Math.min(VOICE_TENURE_MAX/VOICE_TENURE_PER_SEASON,(G_.tenureSeasons||0)+1);
   }else{
     G_.tenureSeasons=0;
+    /* 1204.7：转会即换合同 —— 旧东家谈下来的加薪倍率不带去新球队。 */
+    G_.salaryBonus=0;
   }
   /* 战术倾斜与补强流失已在联赛重建前结算（见上文），此处不再重复扣。 */
   seasonSummary.voice=voiceScore(G_);
@@ -3695,9 +3778,24 @@ const VOICE_TENURE_PER_SEASON=6;      /* 连续留队每季 +6 */
 const VOICE_TENURE_MAX=30;            /* 年资分封顶（5 季） */
 const VOICE_PAY_MAX=50;               /* 薪资地位分封顶 */
 const VOICE_FORM={S:20,A:14,B:8,C:3}; /* 上季表现分 */
-const VOICE_REQ_MIN={reinforce:40, tactics:55, facility:70};
+const VOICE_REQ_MIN={reinforce:40, payrise:40, tactics:55, facility:55};
 const VOICE_DEMANDS_PER_OFFSEASON=1;  /* 每休赛期只能提一个要求 */
 const VOICE_REFUSE_REP=2;             /* 被拒绝掉的声望 */
+/* 1204.7 续约加薪（第四个要求，门槛 40 —— 与补强同档，是「入门级」诉求）。
+   ------------------------------------------------------------
+   为什么加这一项：旧三格里，补强是唯一值得反复提的（长期资产），
+   设施满 3 级即废、倾斜一季即失效 —— 玩家最优解退化成「永远提补强」。
+   加薪是最贴近真实球员生涯的诉求（续约谈判的核心就是钱），而且它
+   **自我强化又自我封顶**：涨薪 → 薪资地位分上升 → 话语权更高 →
+   更容易提别的要求；但 salary 受 clubTopPay 与 SALARY_CEIL 双重封顶，
+   拿满顶薪后这张卡永久拒收（和设施满级同一处理），逼玩家去更大的俱乐部。
+   实现要点：updateValue 每场比赛后都会重算 salary，直接改 G.salary
+   会被下一次重算冲掉。所以谈成的部分记在 **salaryBonus（倍率增量）**，
+   由 updateValue 在算完基础周薪后统一乘上，再受 payCap 钳制。
+   转会清零（新东家不认旧合同），与 tenureSeasons 同一时机。 */
+const PAYRISE_MIN=0.15;               /* 单次加薪下限 +15% */
+const PAYRISE_MAX=0.25;               /* 单次加薪上限 +25% */
+const PAYRISE_CAP=1.0;                /* 累计加薪倍率增量上限（基础周薪的 +100%） */
 /* 俱乐部顶薪水平（千欧/周）：按级别 × 档位。
    ------------------------------------------------------------
    这同时是**薪资天花板**（1204.4）—— 一家俱乐部给不起超出财力的薪水。
@@ -3725,9 +3823,46 @@ const REINFORCE_GAIN_MAX=8;           /* 单次引援上限（1204.6：4→8，�
 const FACILITY_CAP=3;                 /* 设施等级上限 */
 const FACILITY_REST_PER_LV=1.5;       /* 每级：休息日恢复 +1.5%（容量） */
 const FACILITY_TRAIN_PER_LV=1.0;      /* 每级：训练日基础恢复 +1.0% */
+/* 1204.7 医疗中心：设施满 3 级后，这张卡不再永久废掉，而是转为「医疗中心」。
+   ------------------------------------------------------------
+   为什么改：探针实测设施的真实作用点只有「练满 5 天」与「双赛周」——
+   普通周练 3 天时 0 级与 3 级都是 100% 体能（完全溢出）。加上门槛 70
+   是四项里最高的（英超中游 2 季 B = 68.7 分，差 1.3 分摸不到），
+   而升满 3 级后这张卡永久闲置 —— 高门槛买一个很快就废的格子，最不划算。
+   两处修法：
+     · 门槛 70 → 55（与战术倾斜同档，中游老将够得着）；
+     · 满级后再提 → 建医疗中心（medicalTier 0→1），31+ 衰退期属性流失
+       概率 ×0.85（减缓 15%）。这是真实俱乐部的做法：训练基地到顶之后，
+       钱花在运动医学与恢复科学上，让老将的职业生涯多撑两年。
+   强度定标（16 seed，31→37 岁七季各 38 周训练，末尾 CA）：
+     ×0.75 → 132.1→159.9（+27.8，约 1 星）：37 岁还能保住 4★，年龄曲线被抹平；
+     ×0.80 → 153.5（+21.4）：仍偏强；
+     ×0.85 → 148.7（+16.6，约 0.55 星）：老将明显更耐用，但 37 岁仍在 3★ 档。
+   取 0.85 —— 「多撑两年」是延寿，不是返老还童。
+   医疗中心是**长期资产**，与设施一样转会留在旧东家。 */
+const MEDICAL_DECAY_MUL=0.85;         /* 医疗中心：衰退期属性流失概率 ×0.85 */
 const TILT_SHARE_BONUS=0.05;          /* 战术倾斜：个人份额上限 +5% */
-const TILT_RAW_MUL=1.06;              /* 战术倾斜：个人产出 ×1.06（球权真的变多） */
-const TILT_TEAM_XG=0.96;              /* 代价：球队整体期望 ×0.96 */
+/* 1204.7 倾斜重做：raw 乘数按角色差异化 + persScale 上限放开。
+   1204.4~1204.6 实测：统一 1.06 + 球队 xG×0.96 时，5★ 前锋开倾斜反而
+   −1 球、边锋 −2 球、全19 −4 球 —— 代价吃掉全部收益，「取舍」变成「纯亏」。
+   根因不在参数大小，而在**通道**：raw 乘数同时进 persGoalExpect 的分子
+   和调用方的 persRaw 分母，比值恒等 → persScale 完全抵消；若只乘分子，
+   缩放 >1 又被 clamp(...,1) 钳掉。两条路都只剩球队 xG 的纯代价。
+   修法：分母去掉倾斜乘数，persScale 上限放到 tiltGoalMul（见 simMatch），
+   倾斜这才真正落到进球结算上。角色差异化：终结型（poacher/target/insidef）
+   ×1.12，组织型 ×1.10（1.06 时边锋/前腰仍持平偏亏）。代价 ×0.98。
+   24 seed 同 seed 配对实测（个人进球 Δ / 球队 GF Δ）：
+     5★前锋 +2.7 / −1.7   5★边锋 +1.5 / −4.5   5★前腰 +0.6 / −0.5
+     4.5★前锋 +2.3 / +0.7  全19前锋 +4.1 / −0.3
+   个人净收益全部转正、球队盘子仍有取舍 ——「教练把球权交给你」真的给到球权。 */
+const TILT_RAW_FINISH=1.12;           /* 终结型角色：球权与终结机会 +12% */
+const TILT_RAW_BUILD=1.10;            /* 组织型角色：+10%（1204.7 实测 1.06 时边锋/前腰持平偏亏） */
+const TILT_FINISH_ROLES={poacher:1,target:1,insidef:1};
+function tiltRawMul(g){
+  const gg=g||G;
+  return TILT_FINISH_ROLES[gg.fieldRoleId]?TILT_RAW_FINISH:TILT_RAW_BUILD;
+}
+const TILT_TEAM_XG=0.98;              /* 代价：球队整体期望 ×0.98（1204.7：0.96→0.98） */
 
 /* 这家俱乐部的顶薪水平（确定性） */
 function clubTopPay(g,tier,clubIdx){
@@ -3762,14 +3897,16 @@ function demandChance(voice,kind){
   if(voice<min) return 0;
   return clamp(0.45+(voice-min)*0.012,0.45,0.92);
 }
-/* 三个要求的元信息（UI 与引擎共用同一份，避免两张皮） */
+/* 四个要求的元信息（UI 与引擎共用同一份，避免两张皮） */
 const VOICE_REQ_INFO={
   reinforce:{name:'要求补强',   who:'俱乐部', desc:'让俱乐部在这个窗口买人，补强你身边的班底',
     effect:'母队班底 +4~8 点（累计上限 24，每季自然流失 3）', long:'长期资产'},
+  payrise:  {name:'要求续约加薪', who:'俱乐部', desc:'把你的表现兑换成合同上的数字，重谈周薪',
+    effect:'周薪 +15%~25%（受俱乐部顶薪与 250 千欧硬顶约束，转会清零）', long:'长期资产'},
   tactics:  {name:'要求战术倾斜', who:'主教练', desc:'让教练把进攻重心交给你，更多球权与终结机会',
-    effect:'个人进球份额上限 +5%，球队整体期望 ×0.96（仅本赛季）', long:'一季有效'},
-  facility: {name:'要求改善设施', who:'俱乐部', desc:'升级训练与恢复基地，让身体扛得住密集赛程',
-    effect:'休息日恢复 +1.5% / 训练日 +1.0%（每级，累计 3 级）', long:'长期资产'}
+    effect:'个人进球 +10%~12%，球队整体期望 ×0.98（仅本赛季）', long:'一季有效'},
+  facility: {name:'要求改善设施', who:'俱乐部', desc:'升级训练与恢复基地；满级后可续建医疗中心',
+    effect:'休息日恢复 +1.5% / 训练日 +1.0%（每级，累计 3 级）；满级后转医疗中心，31+ 属性流失减缓 15%', long:'长期资产'}
 };
 /* 提交一个要求。消耗一次机会（成功时）+ 一次掷骰。
    拒绝：不扣机会、掉 2 声望、该要求本休赛期作废（可改提另一个）。 */
@@ -3779,9 +3916,15 @@ function makeDemand(g,kind){
   if(!info) return {ok:false,reason:'badKind'};
   /* 1204.6：设施满级后不再受理 —— 旧版满级仍消耗机会、掷骰、
      写「已答应」，但 gain=0（用户反馈「升满 3 级还可以升，但还是 3 级」）。
-     在掷骰之前拦截：不消耗 RNG、不扣机会、不写尝试记录。 */
-  if(kind==='facility'&&(gg.facilityTier||0)>=FACILITY_CAP)
-    return {ok:false,reason:'maxed',facilityTier:gg.facilityTier||0};
+     1204.7：满级后这张卡转为「医疗中心」（medicalTier 0→1，衰退减缓 15%），
+     不再是废格；只有医疗中心也建好了才真正封顶拒收。
+     两种拦截都在掷骰之前：不消耗 RNG、不扣机会、不写尝试记录。 */
+  if(kind==='facility'&&(gg.facilityTier||0)>=FACILITY_CAP&&(gg.medicalTier||0)>=1)
+    return {ok:false,reason:'maxed',facilityTier:gg.facilityTier||0,medicalTier:gg.medicalTier||0};
+  /* 1204.7：已经拿到这家俱乐部给得起的最高周薪 → 加薪无从谈起。
+     与设施满级同一处理：掷骰之前拦截，不消耗 RNG / 机会 / 尝试记录。 */
+  if(kind==='payrise'&&payRiseMaxed(gg))
+    return {ok:false,reason:'maxed',salary:gg.salary,payCap:payCapOf(gg)};
   if((gg.demandLeft||0)<=0) return {ok:false,reason:'noChance'};
   if((gg.demandTried||[]).indexOf(kind)>=0) return {ok:false,reason:'tried'};
   const v=voiceScore(gg);
@@ -3808,14 +3951,34 @@ function makeDemand(g,kind){
       /* 班底变了必须重建联赛表（休赛期 round=0，重建无副作用）：
          沿用本赛季已确定的集团洗牌，只把补强点数灌进球队份额。 */
       refreshClubStrength(gg);
+    }else if(kind==='payrise'){
+      /* 谈成倍率增量，立刻重算周薪（受 payCap 钳制）。
+         若重算后周薪没变（已经顶到天花板）→ 记为「谈成但无空间」，
+         仍然消耗机会（俱乐部确实答应了，只是给不出更多）。 */
+      const before=gg.salary||0;
+      const add=PAYRISE_MIN+rnd()*(PAYRISE_MAX-PAYRISE_MIN);
+      gg.salaryBonus=clamp((gg.salaryBonus||0)+add,0,PAYRISE_CAP);
+      updateValue(gg);
+      rec.gain=Math.round((gg.salary-before)*10)/10;
+      rec.salary=gg.salary;
+      rec.salaryBonus=Math.round(gg.salaryBonus*1000)/1000;
+      rec.pct=before>0?Math.round((gg.salary/before-1)*100):0;
     }else if(kind==='tactics'){
       gg.tacticsTilt=true;
       rec.tilt=true;
     }else if(kind==='facility'){
       const before=gg.facilityTier||0;
-      gg.facilityTier=clamp(before+1,0,FACILITY_CAP);
-      rec.gain=gg.facilityTier-before;
-      rec.facilityTier=gg.facilityTier;
+      if(before<FACILITY_CAP){
+        gg.facilityTier=clamp(before+1,0,FACILITY_CAP);
+        rec.gain=gg.facilityTier-before;
+        rec.facilityTier=gg.facilityTier;
+      }else{
+        /* 满级 → 建医疗中心（1204.7）：钱花在运动医学上，延缓老将衰退。 */
+        gg.medicalTier=1;
+        rec.medical=true;
+        rec.medicalTier=1;
+        rec.facilityTier=gg.facilityTier;
+      }
     }
   }else{
     gg.rep=clamp((gg.rep||0)-VOICE_REFUSE_REP,0,100);
@@ -3824,6 +3987,18 @@ function makeDemand(g,kind){
   if(!Array.isArray(gg.demandLog)) gg.demandLog=[];
   gg.demandLog.push(rec);
   return {ok:true,granted,rec,chance,voice:v};
+}
+/* 这家俱乐部给得起的最高周薪（与 updateValue 同一口径，UI 预览共用） */
+function payCapOf(g){
+  const gg=g||G;
+  return Math.min(SALARY_CEIL,clubTopPay(gg));
+}
+/* 加薪是否已无空间：周薪已顶到天花板，或累计倍率已满。
+   留 0.5 千欧容差 —— updateValue 会 round 到 0.1，避免「差 0.1 还能提」的抖动。 */
+function payRiseMaxed(g){
+  const gg=g||G;
+  if(clamp((gg.salaryBonus||0),0,PAYRISE_CAP)>=PAYRISE_CAP-1e-9) return true;
+  return (gg.salary||0)>=payCapOf(gg)-0.5;
 }
 /* 把当前补强点数灌进联赛表（保留集团洗牌与队名/队徽身份） */
 function refreshClubStrength(g){
@@ -4036,6 +4211,9 @@ function acceptOffer(idx){
   G.clubBoost=0;
   G.tacticsTilt=false;
   G.facilityTier=0;
+  G.medicalTier=0;
+  /* 1204.7：加薪倍率属于旧合同，新东家给的是 o.salary，不带旧倍率。 */
+  G.salaryBonus=0;
   /* 换队后必须重建联赛：积分榜、赛程、球迷态度、排名都指向新球队；
      否则数据面板的「联赛排名」还在读旧联赛的旧队，赛季结算也会对不上。 */
   G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G), false, G.clubName, G.clubCrestKey);
@@ -4387,7 +4565,16 @@ function migrateSave(S){
   S.clubBoost=clamp(Math.round(S.clubBoost),0,REINFORCE_CAP);
   if(typeof S.facilityTier!=='number') S.facilityTier=0;
   S.facilityTier=clamp(Math.round(S.facilityTier),0,FACILITY_CAP);
+  /* 1204.7：医疗中心兜底。老档没有 → 0，衰退概率与旧版逐比特一致。 */
+  if(typeof S.medicalTier!=='number') S.medicalTier=0;
+  S.medicalTier=clamp(Math.round(S.medicalTier),0,1);
+  /* 1204.7：叙事风格兜底。老档没有 → stable，引擎行为与 1204.6 逐比特一致。
+     未实装的档位（drama/brutal）也回落 stable，避免开出空模式。 */
+  if(!NARRATIVE[S.narrative]||!NARRATIVE[S.narrative].enabled) S.narrative=NARRATIVE_DEFAULT;
   S.tacticsTilt=!!S.tacticsTilt;
+  /* 1204.7：续约加薪倍率兜底。老档没有 → 0，周薪与旧版逐比特一致。 */
+  if(typeof S.salaryBonus!=='number') S.salaryBonus=0;
+  S.salaryBonus=clamp(S.salaryBonus,0,PAYRISE_CAP);
   /* 1202.7：周期谈判层移除 —— 旧档的周期评分/沟通状态/保位标记清掉，
      补上纯表现驱动的冷却与待弹谈话字段。定位本身原样保留。 */
   delete S.cycleRatings; delete S.coach; delete S.coachCycle;

@@ -294,9 +294,9 @@ function closePanel(id){
    先定出身：起点级别决定你是谁；再定位置与角色：你在场上干什么；
    最后定特点与定位球：你靠什么吃饭。
    ============================================================ */
-const wiz={step:0,pos:null,fieldRole:null,origin:null,trait:null,spTask:'taker',preview:null};
-const WIZ_PAGES=['wp-origin','wp-pos','wp-role','wp-trait','wp-setpiece','wp-confirm'];
-const STEP_LABELS=['选择出身','选择位置','选择角色','选择特点','定位球任务','确认生成'];
+const wiz={step:0,pos:null,fieldRole:null,origin:null,trait:null,spTask:'taker',narrative:'stable',preview:null};
+const WIZ_PAGES=['wp-origin','wp-pos','wp-role','wp-trait','wp-setpiece','wp-narrative','wp-confirm'];
+const STEP_LABELS=['选择出身','选择位置','选择角色','选择特点','定位球任务','叙事风格','确认生成'];
 
 /* 三条线的教学文案：说清「这条线在场上管什么」（1203.9 对齐定位球新职责） */
 const LINE_GUIDE=[
@@ -321,7 +321,7 @@ function bindCreate(){
   };
   $('#btn-start').onclick=()=>{
     /* 不要清空名字：玩家在封面上输入的名字要一路带到开档 */
-    wiz.step=0; wiz.pos=null; wiz.fieldRole=null; wiz.origin=null; wiz.trait=null; wiz.spTask='taker'; wiz.preview=null;
+    wiz.step=0; wiz.pos=null; wiz.fieldRole=null; wiz.origin=null; wiz.trait=null; wiz.spTask='taker'; wiz.narrative=NARRATIVE_DEFAULT; wiz.preview=null;
     switchScreen('create-wizard');
     renderWizard();
   };
@@ -362,6 +362,14 @@ function bindCreate(){
     wiz.spTask=b.dataset.id;
     renderWizard();
   });
+  /* 叙事风格（1204.7）：未实装的档位置灰，点击不生效 */
+  $('#narr-list').addEventListener('click',e=>{
+    const b=e.target.closest('.opt-box'); if(!b) return;
+    const cfg=NARRATIVE[b.dataset.id];
+    if(!cfg||!cfg.enabled){ toast(`「${cfg?cfg.name:'该风格'}」将在后续版本开放`); return; }
+    wiz.narrative=b.dataset.id;
+    renderWizard();
+  });
   /* 导航 */
   $('#wiz-back').onclick=()=>{
     if(wiz.step===0){ switchScreen('create'); return; }
@@ -379,7 +387,7 @@ function bindCreate(){
         wiz.preview=null;
         G.saveSlot=null;
       }else{
-        newGame(name,wiz.pos,wiz.origin,wiz.trait,wiz.fieldRole,wiz.spTask);
+        newGame(name,wiz.pos,wiz.origin,wiz.trait,wiz.fieldRole,wiz.spTask,null,wiz.narrative);
       }
       trainDays=G.trainDays||3;
       if(G.trainLine) trainLine=G.trainLine;
@@ -408,6 +416,7 @@ function wizNextEnabled(){
   if(wiz.step===2) return !!wiz.fieldRole;
   if(wiz.step===3) return !!wiz.trait;
   if(wiz.step===4) return !!wiz.spTask;
+  if(wiz.step===5) return !!(NARRATIVE[wiz.narrative]&&NARRATIVE[wiz.narrative].enabled);
   return true;   /* 确认页 */
 }
 
@@ -427,7 +436,23 @@ function renderWizard(){
        先讲清三条线管什么，玩家才知道自己该选哪个 */
     if(!wiz.linesSeen){ wiz.linesSeen=true; setTimeout(()=>showLineGuide(),160); }
   }
-  if(wiz.step===5) renderConfirm();
+  if(wiz.step===5) renderNarrList();
+  if(wiz.step===6) renderConfirm();
+}
+
+/* 叙事风格列表（1204.7）：stable 可选，drama/brutal 置灰标「即将开放」 */
+function renderNarrList(){
+  const list=$('#narr-list'); if(!list) return;
+  list.innerHTML=NARRATIVE_ORDER.map(id=>{
+    const n=NARRATIVE[id];
+    const cls='opt-box'+(id===wiz.narrative?' active':'')+(n.enabled?'':' locked');
+    return `<button class="${cls}" data-id="${id}"${n.enabled?'':' aria-disabled="true"'}>${n.name}</button>`;
+  }).join('');
+  const sel=NARRATIVE[wiz.narrative]||NARRATIVE.stable;
+  $('#narr-desc').innerHTML=
+    `<b class="od-name">${sel.name}${sel.tag?`<em class="od-tag">${sel.tag}</em>`:''}</b>`
+    +`<p>${sel.desc}</p><p class="muted-light">${sel.lead}</p>`
+    +(sel.enabled?'':'<p class="muted-light">该风格的玩法正在开发中，本版暂不可选。</p>');
 }
 
 function renderRoleList(){
@@ -508,7 +533,7 @@ function bindAttrLegend(){
 function renderConfirm(){
   /* 确认页先据当前选择预生成一次属性（每次进入重新随机，最终开档再生成一次） */
   const name=readName();
-  const preview=newGame(name,wiz.pos,wiz.origin,wiz.trait,wiz.fieldRole,wiz.spTask);
+  const preview=newGame(name,wiz.pos,wiz.origin,wiz.trait,wiz.fieldRole,wiz.spTask,null,wiz.narrative);
   wiz.preview=preview;          /* 确认页展示的这份属性就是最终开档的属性 */
   const groups=ATTR_GROUPS_BY_POS[preview.position]||ATTR_GROUPS_BY_POS['中场'];
   const roleName=(ROLES_BY_POS[preview.position]||[]).find(r=>r.id===preview.fieldRoleId);
@@ -522,6 +547,7 @@ function renderConfirm(){
       <span class="tag t2">${preview.position}</span>
       <span class="cf-sub">${roleName?roleName.name+' · ':''}${ORIGIN_OPTIONS.find(o=>o.id===preview.origin).name} · ${TRAIT_OPTIONS.find(t=>t.id===preview.trait).name}</span>
       <span class="cf-sub">定位球：${spName?spName.name:'—'}</span>
+      <span class="cf-sub">叙事风格：${(NARRATIVE[preview.narrative]||NARRATIVE.stable).name}</span>
     </div>
     <div class="cf-club">${clubName(preview.clubTier,preview.clubIdx)} · ${tierName(preview.clubTier)}<button class="cf-legend-btn" id="btn-attr-legend">颜色说明</button></div>
     ${groups.map(g=>`
@@ -2167,30 +2193,49 @@ function renderVoice(){
     why=`周薪 ${moneyWk(pay)} / 这家俱乐部顶薪约 ${moneyWk(top)} —— 在薪资结构里你还排不到前面，更衣室的话语权自然有限。`;
   }
   $('#vo-why').textContent=`${why}${tenureTxt}（转会会清零）。`;
-  /* 三张要求卡 */
+  /* 四张要求卡（1204.7 新增续约加薪） */
   const box=$('#vo-reqs'); box.innerHTML='';
-  ['reinforce','tactics','facility'].forEach(kind=>{
+  ['reinforce','payrise','tactics','facility'].forEach(kind=>{
     const info=VOICE_REQ_INFO[kind], min=VOICE_REQ_MIN[kind];
     const enough=v.total>=min;
     const chance=demandChance(v.total,kind);
     const done=tried.indexOf(kind)>=0;
     /* 1204.6：设施满级 = 这张卡永久完成（不是「本休赛期已提过」）。
        旧版满级仍显示「提出要求」，点下去消耗机会却 gain=0。 */
-    const maxed=kind==='facility'&&(G.facilityTier||0)>=FACILITY_CAP;
+    /* 1204.7：设施满 3 级后转医疗中心，医疗中心也建好才算这张卡完成。 */
+    const facFull=(G.facilityTier||0)>=FACILITY_CAP;
+    const maxed=kind==='facility'&&facFull&&(G.medicalTier||0)>=1
+      ||kind==='payrise'&&payRiseMaxed(G);
     const rec=(G.demandLog||[]).filter(r=>r.season===G.season&&r.kind===kind).pop();
     const card=document.createElement('div');
     card.className='vo-req'+(enough?'':' locked')+(done||maxed?' done':'');
     /* 当前生效状态：补强点数 / 设施等级 / 本季倾斜 */
     let stateTxt='';
     if(kind==='reinforce'&&(G.clubBoost||0)>0) stateTxt=`当前班底补强 +${G.clubBoost} 点`;
-    if(kind==='facility'&&(G.facilityTier||0)>0) stateTxt=maxed?`设施已满级（${FACILITY_CAP} 级）`:`当前设施 ${G.facilityTier} 级`;
+    if(kind==='facility'){
+      const ft=G.facilityTier||0;
+      if((G.medicalTier||0)>0) stateTxt=`设施满级 + 医疗中心（衰退减缓 15%）`;
+      else if(facFull) stateTxt=`设施已满级（${FACILITY_CAP} 级）· 可续建医疗中心`;
+      else if(ft>0) stateTxt=`当前设施 ${ft} 级`;
+    }
     if(kind==='tactics'&&G.tacticsTilt) stateTxt='本赛季已倾斜';
+    if(kind==='payrise'){
+      const cap=payCapOf(G);
+      stateTxt=maxed?`已是本队顶薪（${moneyWk(cap)}/周）`
+        :(G.salaryBonus||0)>0?`已谈涨 ${(G.salaryBonus*100).toFixed(0)}% · 本队顶薪 ${moneyWk(cap)}/周`
+        :`本队顶薪 ${moneyWk(cap)}/周`;
+    }
+    /* 设施满级后这张卡改口径为「建医疗中心」（引擎仍是 facility 分支） */
+    const medNext=kind==='facility'&&facFull&&(G.medicalTier||0)<1;
+    const cardName=medNext?'要求建医疗中心':info.name;
+    const cardDesc=medNext?'训练基地已经到顶，把预算投向运动医学与恢复科学':info.desc;
+    const cardEff=medNext?'31 岁后属性流失概率 −15%（老将生涯多撑两年）':info.effect;
     card.innerHTML=`<div class="vo-req-head">
-        <b>${info.name}</b><span class="vo-who">${info.who}</span>
+        <b>${cardName}</b><span class="vo-who">${info.who}</span>
         <span class="vo-min ${enough?'ok':'no'}">门槛 ${min}</span>
       </div>
-      <div class="vo-req-desc">${info.desc}</div>
-      <div class="vo-req-eff">${info.effect}</div>
+      <div class="vo-req-desc">${cardDesc}</div>
+      <div class="vo-req-eff">${cardEff}</div>
       ${stateTxt?`<div class="vo-req-state">${stateTxt}</div>`:''}
       <div class="vo-req-foot">
         <span class="vo-chance-pct">${enough?`成功率 ${(chance*100).toFixed(0)}%`:'分量不足'}</span>
@@ -2199,7 +2244,7 @@ function renderVoice(){
     const btn=document.createElement('button');
     btn.className='vo-btn';
     if(maxed){
-      btn.textContent='已满级'; btn.disabled=true; btn.classList.add('yes');
+      btn.textContent=kind==='payrise'?'已封顶':'设施已完善'; btn.disabled=true; btn.classList.add('yes');
     }else if(done){
       btn.textContent=rec&&rec.granted?'已答应':'已拒绝';
       btn.disabled=true; btn.classList.add(rec&&rec.granted?'yes':'no');
@@ -2208,7 +2253,7 @@ function renderVoice(){
     }else if(left<=0){
       btn.textContent='无机会'; btn.disabled=true;
     }else{
-      btn.textContent='提出要求';
+      btn.textContent=medNext?'提出建设':'提出要求';
       btn.onclick=()=>doDemand(kind);
     }
     card.appendChild(btn);
@@ -2228,12 +2273,16 @@ function doDemand(kind){
   const info=VOICE_REQ_INFO[kind];
   const v=voiceScore(G);
   const chance=demandChance(v.total,kind);
-  openConfirm(`向${info.who}提出「${info.name}」？`,()=>{
+  const medNext=kind==='facility'&&(G.facilityTier||0)>=FACILITY_CAP&&(G.medicalTier||0)<1;
+  const reqName=medNext?'要求建医疗中心':info.name;
+  openConfirm(`向${info.who}提出「${reqName}」？`,()=>{
     const res=makeDemand(G,kind);
     if(!res.ok){
       toast(res.reason==='noChance'?'本休赛期的要求机会用完了'
         :res.reason==='tried'?'这个要求本休赛期已经提过了'
-        :res.reason==='maxed'?`设施已经是满级（${FACILITY_CAP} 级），不用再升了`
+        :res.reason==='maxed'?(kind==='payrise'
+          ?`你已经拿到这家俱乐部给得起的最高周薪（${moneyWk(payCapOf(G))}/周）`
+          :`设施已满级（${FACILITY_CAP} 级）且医疗中心已建成，没有可升的了`)
         :res.reason==='lowVoice'?`话语权不足（需 ${res.min}）`:'要求无效');
       return;
     }
@@ -2243,32 +2292,43 @@ function doDemand(kind){
     if(res.granted){
       const gainTxt=kind==='tactics'?'本赛季进攻重心交给你'
         :kind==='reinforce'?`班底补强 +${r.gain} 点（现 +${r.clubBoost}）`
+        :kind==='payrise'?(r.gain>0?`周薪涨到 ${moneyWk(r.salary)}/周（+${r.pct}%）`
+          :'俱乐部答应了，但你的周薪已经顶到本队天花板')
+        :r.medical?'医疗中心建成，31 岁后属性流失减缓 15%'
         :`设施升到 ${r.facilityTier} 级`;
       openConfirm(`${info.who}答应了你的要求。`,()=>{},{
         sub:gainTxt,
         yes:'知道了', no:'关闭',
         extra:`<div class="vo-result">${kind==='tactics'
-          ?'代价：球队整体进攻期望下降 4% —— 队友的跑位要为你的习惯让路，教练组之外也有微词。'
+          ?'代价：球队整体进攻期望下降 2% —— 队友的跑位要为你的习惯让路，教练组之外也有微词。'
           :kind==='reinforce'
             ?'买来的阵容不会永久保值：每季自然流失 3 点，想维持就得持续提要求。'
-            :'训练与恢复基地升级，密集赛程里身体扛得更住。'}</div>`
+            :kind==='payrise'
+              ?'涨薪会同时抬高你的薪资地位分 —— 更衣室里说话更有分量。但转会时这份合同留在旧东家。'
+              :r.medical
+                ?'运动医学与恢复科学到位：老将的身体下滑会慢下来，生涯尾段还能多踢两年高水平。'
+                :'训练与恢复基地升级，密集赛程里身体扛得更住。'}</div>`
       });
     }else{
       openConfirm(`${info.who}没有答应。`,()=>{},{
         sub:`成功率 ${r.chance}% · 声望 −${r.repLoss}`,
         yes:'知道了', no:'关闭',
-        extra:`<div class="vo-result">这次交涉没有消耗你的要求机会，但「${info.name}」本休赛期不能再提 —— 换个要求，或者攒够分量再来。</div>`
+        extra:`<div class="vo-result">这次交涉没有消耗你的要求机会，但「${reqName}」本休赛期不能再提 —— 换个要求，或者攒够分量再来。</div>`
       });
     }
   },{
-    sub:`${info.effect}`,
+    sub:`${medNext?'31 岁后属性流失概率 −15%（老将生涯多撑两年）':info.effect}`,
     yes:'提出', no:'再想想',
     warn:`成功率 ${(chance*100).toFixed(0)}%。被拒不消耗机会，但掉 ${VOICE_REFUSE_REP} 点声望，且这个要求本休赛期作废。`,
     extra:`<div class="vo-result">${kind==='tactics'
-      ?'注意：这是取舍不是白拿 —— 你多拿的球权是从队友嘴里抢的，球队整体期望会降 4%。'
+      ?'注意：这是取舍不是白拿 —— 你多拿的球权是从队友嘴里抢的，球队整体期望会降 2%。'
       :kind==='reinforce'
         ?'注意：补强每季自然流失 3 点（人会老、会被卖），累计上限 24 点。'
-        :'注意：设施是长期资产，但转会时会留在旧东家。'}</div>`
+        :kind==='payrise'
+          ?`注意：这家俱乐部给得起的上限是 ${moneyWk(payCapOf(G))}/周。想要更高的收入，得去更大的俱乐部。`
+          :medNext
+            ?'注意：医疗中心只延缓衰退，不会让你重返巅峰 —— 31 岁后属性仍然只减不增。'
+            :'注意：设施是长期资产，但转会时会留在旧东家。'}</div>`
   });
 }
 
