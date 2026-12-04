@@ -6,6 +6,10 @@ tools/_probe-*
 tools/_scan-*
 tools/_dbg-*
 tools/_baseline-*/
+tools/_base-*/
 tools/_*-preview.html
 tools/_*.txt
 tools/_sim-stars*
+
+# 套件运行日志（本地汇总用，不进仓库）
+.runlog/

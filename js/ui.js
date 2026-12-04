@@ -1611,7 +1611,11 @@ function finishSeason(){
   G.relegatedThisSeason=!!res.summary.relegated;
   const unl=checkAchievements({season:true, seasonGoals:seasonGoalsSnapshot,
     seasonAssists:seasonAssistsSnapshot,
-    trophy:res.summary.standing===1, promoted:res.summary.promoted});
+    /* 1205.2 第 4 问：必须带上**赛季所在级别**。此刻 G.clubTier 已被
+       advanceSeason 自减（英冠夺冠升英超后已是 1），只传 trophy:true
+       会让引擎把英冠冠军误判成英超冠军。summary.tier 是自减前的快照。 */
+    trophy:res.summary.standing===1, trophyTier:res.summary.tier,
+    promoted:res.summary.promoted});
   const s=res.summary;
   if(res.retired){
     const lines=[
@@ -2493,13 +2497,20 @@ function renderVoice(){
     const medNext=kind==='facility'&&facFull&&(G.medicalTier||0)<1;
     const cardName=medNext?'要求建医疗中心':info.name;
     const cardDesc=medNext?'训练基地已经到顶，把预算投向运动医学与恢复科学':info.desc;
-    const cardEff=medNext?'31 岁后属性流失概率 −15%（老将生涯多撑两年）':info.effect;
+    /* 1205.2 第 5 问：补强的收益按当前班底现算这一档，不能恒写 +4~8。
+       数值递减了而文案不变，玩家只会觉得「这次买亏了」，
+       而不是理解「班底厚了，边际收益本来就该下降」。 */
+    const rfDim=kind==='reinforce'?reinforceDimNote(G.clubBoost||0):null;
+    const cardEff=medNext?'31 岁后属性流失概率 −15%（老将生涯多撑两年）'
+      :rfDim?`母队班底 ${rfDim.range}（累计上限 ${REINFORCE_CAP}，每季自然流失 ${REINFORCE_DECAY}）`
+      :info.effect;
     card.innerHTML=`<div class="vo-req-head">
         <b>${cardName}</b><span class="vo-who">${info.who}</span>
         <span class="vo-min ${enough?'ok':'no'}">门槛 ${min}</span>
       </div>
       <div class="vo-req-desc">${cardDesc}</div>
       <div class="vo-req-eff">${cardEff}</div>
+      ${rfDim&&rfDim.why?`<div class="vo-req-state">${rfDim.why}</div>`:''}
       ${stateTxt?`<div class="vo-req-state">${stateTxt}</div>`:''}
       <div class="vo-req-foot">
         <span class="vo-chance-pct">${!enough?'分量不足'
@@ -2578,7 +2589,9 @@ function doDemand(kind){
         extra:`<div class="vo-result">${kind==='tactics'
           ?'代价：球队整体进攻期望下降 2% —— 队友的跑位要为你的习惯让路，教练组之外也有微词。'
           :kind==='reinforce'
-            ?'买来的阵容不会永久保值：每季自然流失 3 点，想维持就得持续提要求。'
+            ?(r.dimMul!=null&&r.dimMul<1
+              ?`班底已经厚了，这个窗口只买得到 ${r.gain} 点（满额时是 4~8 点）。买来的阵容每季自然流失 ${REINFORCE_DECAY} 点 —— 继续堆补强的净收益会越来越薄，不妨把分量花在别处。`
+              :'买来的阵容不会永久保值：每季自然流失 3 点，想维持就得持续提要求。')
             :kind==='payrise'
               ?'涨薪会同时抬高你的薪资地位分 —— 更衣室里说话更有分量。但转会时这份合同留在旧东家。'
               :r.medical
@@ -2599,7 +2612,8 @@ function doDemand(kind){
     extra:`<div class="vo-result">${kind==='tactics'
       ?'注意：这是取舍不是白拿 —— 你多拿的球权是从队友嘴里抢的，球队整体期望会降 2%。'
       :kind==='reinforce'
-        ?'注意：补强每季自然流失 3 点（人会老、会被卖），累计上限 24 点。'
+        ?(()=>{const d=reinforceDimNote(G.clubBoost||0);
+            return `注意：本次能买到 ${d.range}（班底越厚买到的越少），每季自然流失 ${REINFORCE_DECAY} 点，累计上限 ${REINFORCE_CAP} 点。${d.why}`;})()
         :kind==='payrise'
           ?`注意：这家俱乐部给得起的上限是 ${moneyWk(payCapOf(G))}/周。想要更高的收入，得去更大的俱乐部。`
           :medNext
@@ -3010,6 +3024,30 @@ function fitTiles(){
   $$('.tiles').forEach(tiles=>{
     if(tiles.style.getPropertyValue('--tile-max')) tiles.style.removeProperty('--tile-max');
   });
+  syncBarSpace();
+}
+/* 1205.2 · 底栏占位实测（第 3 问：休赛期话语权方格被底栏按钮遮挡）
+   ------------------------------------------------------------
+   CSS 里 .os-body / .home-body 的底部留白已改成
+     calc(var(--bar-h) + var(--bar-gap))
+   --bar-h 的 CSS 默认值 calc(78px + env(safe-area-inset-bottom)) 只是兜底；
+   这里量一次**两条底栏的真实 offsetHeight 取较大者**写回根变量。
+   offsetHeight 天然包含底栏自己的 padding-bottom（其中已含 env 安全区），
+   所以写回后 CSS 不再另加 env —— 不会重复计。于是：
+     · 字号缩放 / 系统字体差异 / 未来加按钮 → 自动跟上，不用改常数；
+     · 刘海屏安全区 → 实测值里已经带着，留白恰好盖住整条底栏。
+   零 RNG、零副作用（只写一个 CSS 变量），预览路径安全。
+   量不到（元素不存在 / 高度 0，如测试桩）就保持 CSS 默认值不动。 */
+function syncBarSpace(){
+  const root=document.documentElement;
+  if(!root||!root.style||typeof root.style.setProperty!=='function') return;
+  let h=0;
+  ['#bottombar','#os-bar'].forEach(sel=>{
+    const el=$(sel);
+    if(el&&typeof el.offsetHeight==='number'&&el.offsetHeight>h) h=el.offsetHeight;
+  });
+  if(!(h>0)) return;
+  root.style.setProperty('--bar-h',Math.round(h)+'px');
 }
 /* 切屏 / 旋转后重新量一次（等下一帧，display 生效后再算） */
 function refitTiles(){ requestAnimationFrame(fitTiles); }
@@ -5428,6 +5466,38 @@ function renderSpectateFinal(m){
   </div>`);
 }
 
+/* 1205.2 · 播放顺序归位（第 7 问：替补登场时间与实际比赛时间不符）
+   ------------------------------------------------------------
+   引擎 beats 的**数组顺序**有两处与分钟不符，播放层按数组走就会时间倒流：
+
+   ① benchOn（替补登场）固定紧跟 kickoff，但它的 minute 可能是 62/66/68。
+      于是先播「第 66 分钟你上场了」，紧接着回到 12'、24' 的背景事件 ——
+      玩家读到的就是「说 62 分钟上场，比赛却还在 45 分钟之前」。
+   ② scene（过场）在 key 之前 push，但它的分钟 sm 可能**大于**那个 key 的分钟。
+      实测：key@48 的过场被 clamp 成 49（sm 的下界 startMin+1=49 高于上界 47），
+      数组里成了 [scene@49, key@48] —— 播完 49 分钟又回到 48 分钟。
+
+   为什么修在 UI 而不是引擎：引擎里 scene 要不要 push，取决于
+   `sm > beats[beats.length-1].minute`，push 时 pick(FILLER_TEXTS) 消耗一次 rnd()。
+   挪动数组位置会改变那个 prevMin，让「要不要播过场」翻转 → stable 档整条
+   随机流漂移，违反逐比特铁律。所以引擎数据一个字不动，只在呈现层按分钟排。
+
+   做法：**按分钟稳定排序**。同分钟保持引擎原顺序（key 仍在 bg 之前、
+   过场仍在它所铺垫的关键镜头之前），不同分钟一律按时间先后。
+   kickoff(0') 自然第一、fulltime(90') 自然最后，加时/点球(91~120') 自然在终场后。
+   纯函数、零 RNG、不改任何 beat 对象本身，也不改 matchState.m.beats。 */
+function orderBeatsForPlay(beats){
+  if(!Array.isArray(beats)||beats.length<3) return beats;
+  const minOf=b=>(b&&typeof b.minute==='number')?b.minute:0;
+  /* 已经单调不减 → 原样返回（首发场次的绝大多数，省一次分配） */
+  let ordered=true;
+  for(let k=1;k<beats.length;k++){ if(minOf(beats[k])<minOf(beats[k-1])){ ordered=false; break; } }
+  if(ordered) return beats;
+  return beats.map((b,k)=>({b,k}))
+    .sort((x,y)=>(minOf(x.b)-minOf(y.b))||(x.k-y.k))
+    .map(x=>x.b);
+}
+
 async function runMatchBeats(token){
   const m=matchState.m;
   /* 1205.0d：伤缺观战走球队级转播（有 beats），不再落进「未登场」文字层。
@@ -5444,7 +5514,9 @@ async function runMatchBeats(token){
     return;
   }
 
-  let beats=m.beats;
+  /* 1205.2：按分钟归位后再播（替补登场拍不再抢在 12'/24' 的事件前面）。
+     只改呈现顺序，matchState.m.beats 原数组不动 —— 引擎数据与随机流不受影响。 */
+  let beats=orderBeatsForPlay(m.beats);
   let i=0;
   /* 被镜头档位裁掉的节拍：HUD 必须同步到「裁掉这段时间里的最后一个状态」，
      否则跳过 20 分钟后比分牌还停在旧比分，玩家会觉得比赛是假的。
@@ -5491,7 +5563,10 @@ async function runMatchBeats(token){
          注意 continue 会跳过循环末尾的 i++，所以 i 直接指向目标节拍本身，
          不能 -1（否则会重放半场拍，弹第二次战术选择） */
       if(jumped==='switch-tempo'||jumped==='switch-cautious'){
-        beats=matchState.m.beats;
+        /* 1205.2：切战术后同样走归位排序（替补登场拍仍按分钟排）。
+           只有核心球员能选半场战术，核心恒首发、无 benchOn，
+           所以这里实际是恒等变换；写上是为了口径统一，不留第二条路径。 */
+        beats=orderBeatsForPlay(matchState.m.beats);
         i=beats.findIndex(x=>typeof x.minute==='number' && x.minute>45);
         if(i<0) i=beats.length;   /* 找不到下半场节拍（异常兜底）：直接进终场 */
         continue;
@@ -5590,17 +5665,17 @@ async function renderBeat(b,token,idx,beats){
     setHud(0,[0,0],matchState.m.spectate?null:(matchState.m.startRating||6.0));
     await wait(640);
   } else if(b.type==='benchOn'){
-    setHud(b.minute,[0,0],matchState.m.startRating||6.4);
+    /* 1205.2：这一拍现在真的落在第 62~68 分钟（不再抢在开球后），
+       所以**绝不能把记分牌推回 0-0**、也不能把评分重置成起步分 ——
+       你坐在替补席的这段时间里比分已经动过了。
+       只推分钟，比分/评分保持 HUD 现值（null = 跳过，见 setHud）。 */
+    setHud(b.minute,null,null);
     stage(`<div class="stage center">
       <div class="km-minute ev-minute">${b.minute}'</div>
       <div class="scene-text">${b.text}</div>
       <div class="waiting"><i></i><i></i><i></i></div>
     </div>`);
-    /* 进球要有「回神」的时间：比分变化先落地，再继续下一分钟 */
-    await wait(600);
-    if(token!==matchToken) return;
-    setHud(b.minute,b.score,(typeof b.rating==='number')?b.rating:null);
-    await wait(780);
+    await wait(1000);
   } else if(b.type==='scene'){
     /* 非关键时刻不报时间：文字逐字错峰波动，代替一块静止的文本。
        v1136：时长按字数给，不再按档位给。一屏 20 个字和 40 个字
@@ -5810,9 +5885,16 @@ async function renderBeat(b,token,idx,beats){
     /* 1204.8c：铺垫段不推评分 —— b.rating 已含本拍成败加减，
        先跳评分等于剧透结果。只推分钟，评分等结果落定再确认。 */
     setHud(b.minute,null,null);
+    /* 1205.2：还没登场时在分钟旁挂一枚「替补席」签。
+       第 7 问的另一半是「玩家不知道自己此刻在不在场上」——
+       文案换成替补席视角之后，再用一枚明确的身份签把状态钉死，
+       登场那一拍（benchOn）之后签自动消失。
+       已被换下（offPitch 且非 preOn）沿用原文案，不加签：
+       那种情况玩家刚刚亲眼看过换人牌，不需要再提示一次。 */
+    const benchTag=b.preOn?'<span class="bench-tag">替补席</span>':'';
     stage(`<div class="stage key-stage">
       <div class="key-moment" id="km">
-        <div class="km-minute">${b.minute}'</div>
+        <div class="km-minute">${b.minute}'${benchTag}</div>
         <div class="km-narr">${b.narrative}</div>
         <div class="km-waiting"><span class="waiting"><i></i><i></i><i></i></span><span>${waitText}</span></div>
         <div class="km-outcome-slot"></div>
@@ -6266,8 +6348,15 @@ async function playTrainingCinematic(days,opts){
       && G && !G.retired && weekTrained(G);
     if((dbl||shield) && cells[i].raw==='cup' && canMatch){
       layer.classList.remove('show');
-      playCupMatch(false);
-      return;
+      /* 1205.2：playCupMatch 返回 false = 没走转播层、已直接结算完
+         （伤缺/轮休/轮空/数据异常兜底）。旧版在这里无条件 return，
+         把「转播关闭后 closeMatchLayer 续播到联赛日」当成了唯一续接路径 ——
+         伤缺双赛周的杯赛没有转播，关层续播永远不会发生，
+         周六联赛被整周跳过（玩家实测「周中比赛结束后停住」）。
+         现在 false 时继续点亮后面的日子，走到联赛日照常开打；
+         true 时仍交给 closeMatchLayer 带 resumeFrom 回来续播。 */
+      if(playCupMatch(false)) return;
+      continue;
     }
     if(cells[i].raw==='league' && canMatch){
       layer.classList.remove('show');

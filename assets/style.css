@@ -235,7 +235,9 @@ body{
 .icon-btn:active{transform:scale(.95)}
 
 /* ---- 主界面 2×2 方格（贴纸卡片） ---- */
-.home-body{padding:12px 14px 88px}
+/* 1205.2：底部留白同样改为底栏高度驱动（见 .os-body 的说明）。
+   主界面 #bottombar 是三个按钮，比休赛期单按钮更高，实测约 78px。 */
+.home-body{padding:12px 14px calc(var(--bar-h) + var(--bar-gap))}
 .home-hint{font-size:12px;color:var(--muted);line-height:1.5;margin:0 2px 10px;font-weight:600}
 .home-hint b{color:var(--ink)}
 .home-hint .warn{color:var(--pop-d);font-weight:800}
@@ -1382,6 +1384,17 @@ body{
 .km-minute{font-size:46px;font-weight:900;color:var(--ink);line-height:1;letter-spacing:1px;
   text-shadow:3px 3px 0 var(--sun);animation:minuteSlam .3s cubic-bezier(.2,1.6,.4,1) both}
 @keyframes minuteSlam{0%{opacity:0;transform:scale(.5)}100%{opacity:1;transform:scale(1)}}
+/* 1205.2 · 替补席身份签（第 7 问）
+   还没登场时挂在分钟右侧，明确「你此刻不在场上」。
+   配色走既有墨底白字胶囊语汇（与 .chip-k 同族）：
+   --ink #1b1b2f 上白字对比度 16.1:1，远超 AA 4.5:1；
+   11px 小字用 900 字重 + 0.5px 字距，手机上不糊。
+   vertical-align:middle 让它与 46px 的分钟数字视觉居中，
+   不用 absolute —— 分钟宽度随位数变（9' / 45' / 88'），绝对定位会错位。 */
+.bench-tag{display:inline-block;vertical-align:middle;margin-left:8px;
+  background:var(--ink);color:#fff;font-size:11px;font-weight:900;letter-spacing:.5px;
+  line-height:1;padding:4px 8px;border-radius:7px;text-shadow:none;
+  border:2px solid var(--ink);box-shadow:2px 2px 0 rgba(27,27,47,.28)}
 .km-narr{font-size:16px;line-height:1.6;font-weight:800;margin:10px auto 2px}
 .km-waiting{display:flex;justify-content:center;align-items:center;gap:8px;
   font-size:11px;color:var(--muted);margin-top:12px;font-weight:700}
@@ -1965,7 +1978,11 @@ body{
 /* ---------- 手机适配 ---------- */
 @media (max-width:420px){
   #topbar{padding:10px 12px 8px}
-  .home-body{padding:10px 10px 84px}
+  /* 1205.2：这里原本是 padding:10px 10px 84px —— 只改左右、把底部
+     留白又写死成 84px，等于在窄屏上把上面那条「底栏高度驱动」覆盖掉。
+     窄屏字号更小、底栏更矮，但安全区不变，写死照样会遮挡。
+     改成只调左右，底部继续走变量。 */
+  .home-body{padding-left:10px;padding-right:10px}
   .tiles{gap:9px}
   /* v1201.10：--pad 必须跟着改 —— 脚注的负 margin 是拿它算的，
      只改 padding 不改变量，暗带会横向溢出、贴不到卡片边。
@@ -2193,7 +2210,24 @@ body{
 .os-kicker{font-size:10px;letter-spacing:4px;font-weight:900;color:var(--sun);opacity:.8}
 .os-head h2{font-size:26px;font-weight:900;letter-spacing:3px;margin:4px 0 2px}
 .os-head p{font-size:12px;opacity:.7;font-weight:700}
-.os-body{flex:1;padding:10px 14px 90px}
+/* 1205.2 · 休赛期底部留白改为「底栏真实高度驱动」（第 3 问：话语权格被按钮遮挡）
+   ------------------------------------------------------------
+   旧实现 .os-body{padding-bottom:90px} 是拍出来的常数，而 #os-bar 的
+   实际高度 = 上 padding 12 + 按钮(12×2 + 17px 行高≈20 + 边框 5) + 下 padding 12
+            + env(safe-area-inset-bottom)
+   ≈ 73px（无安全区）～107px（iPhone 刘海屏 34px）。
+   90px 的余量只有 17px，遇到安全区直接变成 **负 17px** ——
+   话语权是 DOM 里最后一格（宽幅横贯整行），它的下半截正好落在底栏后面。
+   主界面 .home-body 的 88px 同理（#bottombar 三按钮更高）。
+
+   修法：把「底栏占位」抽成变量，默认值按实测给足（含安全区），
+   再由 JS 量一次真实 offsetHeight 写回（见 ui.js syncBarSpace）——
+   字号、缩放、安全区、未来加按钮都不需要再改 CSS 常数。
+   offsetHeight 已含底栏自己的 env(safe-area-inset-bottom) padding，
+   所以 JS 写回后**不再另加 env**，避免安全区被计两次。
+   --bar-h 是底栏本体全高，--bar-gap 是额外呼吸（14px）。 */
+:root{--bar-h:calc(78px + env(safe-area-inset-bottom,0px)); --bar-gap:14px}
+.os-body{flex:1;padding:10px 14px calc(var(--bar-h) + var(--bar-gap))}
 /* v1201.10：这条原本是 .os-body .tile{background:#fff} —— 休赛期复用了同一套
    .tile，但把它强行刷白，因为旧版方格本体就是白的（只有顶条有色）。
    现在方格本体承载语义色，这里再刷白等于把休赛期的四格变回白便签。

@@ -749,6 +749,71 @@ function resetSquadShift(g){
 const PLAYER_INJURY_BUDGET = 2;      /* 每季伤病次数硬上限（drama 基准） */
 const PLAYER_INJURY_TARGET = 1.4;    /* 每季目标次数（真实档 1~2 次） */
 const PLAYER_INJURY_HIT_RATE = 1.25; /* 周概率浮动系数（定标见 injury-1205 探针） */
+/* 1205.2 · 每季伤病配额掷骰（第 2 问：drama 没有健康赛季）
+   ------------------------------------------------------------
+   旧实现：预算恒为 2，每周按固定概率掷，预算只做硬上限。
+   480 季实测分布 = 0 次 20.2% / 1 次 31.9% / 2 次 47.9% ——
+   近半数赛季双伤，「一个赛季健健康康踢完」成了少数派体验。
+   玩家要求：drama 的伤病数量调整为 0~2。
+
+   现在：**季初先掷这一季有几次伤**（0/1/2），再按次数摊到周概率。
+   权重 22/40/38 → 期望配额 1.16 次/季；480 季真实路径实测落地
+   0 次 39.4% / 1 次 36.7% / 2 次 24.0%（均 0.85 次、伤缺 1.73 周）。
+   健康赛季约四成 —— 真实足坛里一个主力整季不进医务室并不罕见，
+   但也不是常态；三档都真实出现，玩家能刷到「一季没伤」的完整赛季。
+   （落地率低于配额是因为「在伤周 + 康复当周」不掷骰，窗口有损耗，
+    权重已按实测反推校准，不是拍脑袋的 30/40/30。）
+   brutal 仍走 injuryBudgetMul 加压（2.8 次预算，实测均 1.42 次/季），
+   不参与这个分布 —— 「残酷挑战」的伤病更频繁是它的设计承诺。
+
+   随机纪律：掷骰只发生在 newGame / advanceSeason / 首次周结算兜底
+   这三个**真实推进点**，stable 档整段跳过（injuryEvents:false），
+   一次 rnd() 都不消耗，逐比特基线不变。 */
+const PLAYER_INJURY_COUNT_W = [0.22, 0.40, 0.38];  /* 每季 0 / 1 / 2 次的权重 */
+/* 掷一季的伤病配额（消耗一次 rnd()）。调用方负责 stable 拦截。 */
+function rollInjuryQuota(g){
+  const r=rnd();
+  let acc=0;
+  for(let k=0;k<PLAYER_INJURY_COUNT_W.length;k++){
+    acc+=PLAYER_INJURY_COUNT_W[k];
+    if(r<acc) return k;
+  }
+  return PLAYER_INJURY_COUNT_W.length-1;   /* 浮点兜底：权重和不足时取末档 */
+}
+/* 季初重置伤病配额与预算（newGame / advanceSeason / migrateSave 共用）。
+   · drama（injuryBudgetMul=1）：掷 0/1/2 配额，预算 = 配额；
+   · brutal（mul>1）：仍走加压预算 BUDGET×mul，配额取预算上取整
+     （只作概率分子，不参与「健康赛季」分布 —— 残酷档的承诺是更频繁）。
+   stable 不该走到这里（调用方已按 injuryEvents 拦截）；真走到也不掷骰。 */
+function resetInjuryQuota(g){
+  const gg=g||G;
+  if(!gg) return 0;
+  const cfg=narrativeCfg(gg);
+  if(!cfg.injuryEvents){ gg.injuryQuota=0; gg.injuryBudgetPlayer=0; return 0; }
+  const mul=cfg.injuryBudgetMul||1;
+  if(mul>1){
+    gg.injuryBudgetPlayer=PLAYER_INJURY_BUDGET*mul;
+    gg.injuryQuota=Math.ceil(gg.injuryBudgetPlayer);
+  }else{
+    gg.injuryQuota=rollInjuryQuota(gg);
+    gg.injuryBudgetPlayer=gg.injuryQuota;
+  }
+  return gg.injuryQuota;
+}
+/* 本季伤病概率的分子（纯读，零 RNG）。
+   · drama：季初掷到的配额（0/1/2）—— 配额 0 的赛季整季不掷伤；
+   · brutal：**恒为 PLAYER_INJURY_TARGET（1.4）**，与 1205.1 逐比特同口径。
+     注意 injuryBudgetMul 只放大**预算上限**（2 → 2.8，允许一季伤 3 次），
+     绝不乘进周概率 —— 乘进去实测把 brutal 从 1.42 次/季推到 1.96 次/季，
+     整条随机流随之漂移（第三次掷伤提前到第 12 周）。这是踩过的坑，别再犯。
+   老档缺 injuryQuota → 按剩余预算上取整兜底，不在读档/预览路径掷骰。 */
+function injuryRateTarget(g){
+  const gg=g||G;
+  if(!gg) return 0;
+  if((narrativeCfg(gg).injuryBudgetMul||1)>1) return PLAYER_INJURY_TARGET;
+  if(typeof gg.injuryQuota==='number') return gg.injuryQuota;
+  return Math.max(0,Math.ceil(gg.injuryBudgetPlayer||0));
+}
 const PLAYER_INJURY_MINOR_RATE = 0.70; /* 轻伤占比（1~2 周），其余重伤 3~4 周 */
 const PLAYER_INJURY_MED_WEEKS = 0.7;   /* 医疗中心：康复周数 ×0.7 */
 /* 伤情文案（队医报告用）：按部位分轻伤/重伤两组，掷骰选一条。
@@ -849,11 +914,17 @@ function advancePlayerInjury(g,weeksLeft){
   if(typeof gg.injuryBudgetPlayer!=='number')
     gg.injuryBudgetPlayer=PLAYER_INJURY_BUDGET*(narrativeCfg(gg).injuryBudgetMul||1);
   if(gg.injuryBudgetPlayer<=0) return out;
-  /* 预算是「上限」不是「配额」：每周基础概率 = 目标次数/总周数×浮动系数。
-     目标 1.4 次/季（真实档 1~2 次），系数 1.25 补偿「在伤/康复周跳过
-     掷骰」损失的窗口 —— 实测 288 季平均 ≈1.4、约一成赛季零伤。
-     剩余预算只做硬上限（≤2 次/季），不再参与概率（否则尾部必然用满）。 */
-  const p=clamp(PLAYER_INJURY_TARGET/total*PLAYER_INJURY_HIT_RATE,0,1);
+  /* 1205.2：概率分子改为**本季配额**（drama 季初掷 0/1/2，brutal 仍 TARGET×mul）。
+     ------------------------------------------------------------
+     旧版分子恒为 PLAYER_INJURY_TARGET=1.4，预算 2 只做硬上限 ——
+     480 季实测 0 次 20.2% / 1 次 31.9% / 2 次 47.9%，近半赛季双伤，
+     玩家反馈「drama 没有健康赛季」。现在配额 0 的那一季预算也是 0，
+     被上方 `injuryBudgetPlayer<=0` 直接拦掉 —— 整季零掷骰、零伤病。
+     系数 HIT_RATE 保留：补偿「在伤/康复周跳过掷骰」损失的窗口，
+     让配额 1/2 的赛季真的把配额用完，而不是拖到季末还剩着。
+     剩余预算仍是硬上限（≤2 次/季），不参与概率。 */
+  const p=clamp(injuryRateTarget(gg)/total*PLAYER_INJURY_HIT_RATE,0,1);
+  if(p<=0) return out;
   if(rnd()>=p) return out;
   gg.injuryBudgetPlayer=Math.max(0,gg.injuryBudgetPlayer-1);
   const minor=rnd()<PLAYER_INJURY_MINOR_RATE;
@@ -1344,10 +1415,12 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed, narr
      必须放在联赛建立**之后**：ensureCoach 内部不读联赛，但开档随机流的
      顺序要稳定 —— stable 档这里一次 rnd() 都不消耗，逐比特基线不变。 */
   ensureCoach(G);
-  /* 1205.1 P3：brutal 首季伤病预算也要乘 injuryBudgetMul（1.4 → 2.8）。
+  /* 1205.2：首季伤病配额掷骰（drama 0/1/2，brutal 仍 BUDGET×mul=2.8）。
      newGame 字段初始化时 narrative 尚未确定，只能先写基准 2；
-     这里 narrative 已定，补乘一次。stable/drama mul=1，值不变，零 RNG。 */
-  G.injuryBudgetPlayer=PLAYER_INJURY_BUDGET*(narrativeCfg(G).injuryBudgetMul||1);
+     这里 narrative 已定，按档重置一次。
+     stable 走 resetInjuryQuota 的 injuryEvents:false 分支 → 清零、零 RNG，
+     逐比特基线不变（旧版这里写 2，但 stable 从不读它，等价）。 */
+  resetInjuryQuota(G);
   /* 1203 Phase C：建立本赛季杯赛签表（必须在联赛之后 —— 签表要读联赛表里
      玩家那一队的真实攻防，含「玩家存在感」加成）。
      首季没有上季数据，社区盾按联赛 CA 榜首/次席近似，玩家通常无资格。 */
@@ -2677,6 +2750,14 @@ function simMatch(G_, opp, isHome, tactic, h1Seed, opts){
   beats.push({type:'kickoff',minute:0,
     text:starter?'开场哨响。你踩了踩草皮，迎着看台的声浪跑向自己的位置。'
                 :'开场哨响。你裹着外套坐在替补席，眼睛一刻没离开场内。'});
+  /* 1205.2：替补登场拍（benchOn）仍在这里紧跟 kickoff push，**数组顺序不动**。
+     原因（逐比特铁律）：后面 scene 过场拍要不要 push，取决于
+     `sm > beats[beats.length-1].minute`，而 push 时会 pick(FILLER_TEXTS)
+     消耗一次 rnd()。把 benchOn 挪到时间轴中段会改变那个 prevMin，
+     于是「要不要播过场」翻转 → stable 整条随机流漂移。
+     播放顺序的修正放在 UI 层（ui.js orderBeatsForPlay）：
+     数据不动、只改呈现顺序，既修好「66' 登场却回到 12'」的观感，
+     又保证引擎 RNG 序列逐比特不变。 */
   if(benchOn) beats.push({type:'benchOn',minute:onMinuteText(startMin),text:'教练冲你点了点头。你扯掉外套跑向场边——属于你的时间开始了。'});
 
 
@@ -3227,21 +3308,40 @@ function simMatch(G_, opp, isHome, tactic, h1Seed, opts){
          离场后（offPitch）仍然要播：比赛不会因为你下场就停。
          但离场后的进球不影响你的评分（你已经不在场上了），
          文案也换成旁观视角（教练在场边皱眉 / 你在替补席上看着）。 */
-      const offPitch=subbed;
+      /* 1205.2：不在场上分两种 —— 「已被换下」与「还没登场」。
+         旧版 offPitch 只等于 subbed，于是替补球员坐在板凳上的那 20~35 分钟，
+         播的全是「你回追不及 / 队友把球做给你」这类在场视角文案，
+         与「第 66 分钟替补登场」的说明直接打架（玩家实测第 7 问）。
+         现在拆成三个状态：
+           onPitch  = 正在场上（首发未被换下 / 替补已登场）
+           subbed   = 已被换下（离场后，场边视角 teamGoalOff）
+           preOn    = 尚未登场（替补席视角 teamGoalBench）
+         **随机流铁律**：pick() 恒消耗一次 rnd()，换池不改变消耗次数；
+         但评分加减是「按分钟算」的既有口径，这里**一个字都不动**
+         （仍只在 !subbed 时加减），否则整条 stable 评分链与全部平衡护栏漂移。
+         文案池按 preOn/subbed 分流，评分口径不变 —— 这是本次修复的边界。 */
+      const preOn=benchOn && !subbed && item.minute<startMin;
+      const offPitch=subbed||preOn;
       if(!offPitch) drainTo(item.minute);
 
       if(item.near){
         /* ---- 未果：比分不变，评分不变 ---- */
-        const pool=item.side===0?BG_EVENTS.teamMiss:BG_EVENTS.oppMiss;
+        const pool=preOn
+          ?(item.side===0?BG_EVENTS.teamMissBench:BG_EVENTS.oppMissBench)
+          :(item.side===0?BG_EVENTS.teamMiss:BG_EVENTS.oppMiss);
         const ev=pick(pool);
-        beats.push({type:'bg',minute:item.minute,side:item.side,offPitch,
+        beats.push({type:'bg',minute:item.minute,side:item.side,offPitch,preOn,
           near:true,phase:'open',narrative:ev.narrative,outcome:ev.miss,
           score:[score[0],score[1]],rating});
       }else{
         /* ---- 进球 ---- */
         score[item.side]++;
         const RRbg=RR;
-        if(!offPitch){
+        /* 评分口径保持旧版 `!subbed`（不是 `!offPitch`）：
+           「还没登场」时段的球队进球/失球仍按既有规则轻微计入评分，
+           这是 1203 以来全部平衡护栏的基准，改它等于重标定整条评分链。
+           本次只修「文案视角 + 播放顺序」，不动数值。 */
+        if(!subbed){
           if(item.side===1){
             /* 1203.12：清掉 RRbg.save 死代码（门将角色早已移除，
                没有任何位置有 save 条目）。无 defend 条目的位置（前锋）
@@ -3253,7 +3353,11 @@ function simMatch(G_, opp, isHome, tactic, h1Seed, opts){
           }
         }
         let ev;
-        if(offPitch){
+        if(preOn){
+          /* 还没登场：替补席视角（外套没脱、随时准备被叫到名字） */
+          const pool=item.side===0?BG_EVENTS.teamGoalBench:BG_EVENTS.oppGoalBench;
+          ev=pick(pool);
+        }else if(subbed){
           /* 离场后的进球用旁观视角的成对文案 */
           const pool=item.side===0?BG_EVENTS.teamGoalOff:BG_EVENTS.oppGoalOff;
           ev=pick(pool);
@@ -3261,7 +3365,7 @@ function simMatch(G_, opp, isHome, tactic, h1Seed, opts){
           const pool=item.side===0?BG_EVENTS.teamGoal:BG_EVENTS.oppGoal;
           ev=pick(pool);
         }
-        beats.push({type:'bg',minute:item.minute,side:item.side,offPitch,
+        beats.push({type:'bg',minute:item.minute,side:item.side,offPitch,preOn,
           near:false,phase:'open',goal:true,
           narrative:ev.narrative,outcome:ev.goal,
           score:[score[0],score[1]],rating});
@@ -3989,6 +4093,44 @@ function marketSalary(g){
   const payCap=Math.min(SALARY_CEIL,clubTopPay(gg));
   return Math.round(clamp((gg.marketValue||0)*0.08,0.8,payCap)*10)/10;
 }
+/* 1205.2 · 续约报价的加薪基准（第 6 问：合同年双收益）
+   ------------------------------------------------------------
+   用户实测：「合同年可能出现先要求续约涨薪，然后继续触发续约加薪的
+   2 次收益」。链路是：
+     ① 合同还剩 1 年时提「要求续约加薪」→ makeDemand 直接把 G.salary
+        抬高 15%~25%（这是**签了字**的兑现，合理）；
+     ② 这一季踢完 advanceSeason 里 contractYears-- 归零 → 母队递续约
+        报价，基数取 max(市场价×0.9, G.salary×1.18) —— 而 G.salary
+        已经是 ① 涨过的数字，于是同一份表现被计了第二次，
+        实测复利 1.20×1.18 ≈ +41.6%，远超设计的单次幅度。
+
+   修法：续约报价的「旧合同加价」分支改用**剔除加薪增量后的基准**。
+   只扣「续约谈判那个休赛期」的加薪（即 demandLog 里 season === 当前
+   season-1 的 granted payrise，因为此处 G_.season 已 ++），
+   更早赛季谈成的加薪早已是合同既定部分，不该被扣。
+   市场参考分支（marketSalary×0.9）**一个字不动** —— 它读的是身价，
+   与合同数字无关，本来就不存在双计。
+
+   为什么不是「合同年禁止提加薪」：那会砍掉一个合法玩法（用户要的是
+   去掉重复收益，不是去掉选择）。玩家仍可在合同年谈加薪，只是母队
+   随后的续约报价不会在那之上再叠一次 —— 两条路二选一，收益不叠加。
+
+   零 RNG、纯函数，预览路径可反复调用。 */
+function renewPayBase(g){
+  const gg=g||G;
+  if(!gg) return 0;
+  const cur=gg.salary||0;
+  /* 刚结束的赛季号：advanceSeason 里已 G_.season++，故减 1。
+     其它调用点（预览/读档）若 season 未推进，减 1 会落到上一季，
+     取不到记录 → 返回原值，行为与旧版一致，不会误扣。 */
+  const lastSeason=(gg.season||1)-1;
+  const gain=((gg.demandLog)||[])
+    .filter(r=>r&&r.kind==='payrise'&&r.granted&&r.season===lastSeason)
+    .reduce((s,r)=>s+(Number(r.gain)||0),0);
+  if(!(gain>0)) return cur;
+  /* 兜底：基准不得低于 0.8（全站合同下限），也不得高于现值 */
+  return Math.max(0.8,Math.round((cur-gain)*10)/10);
+}
 
 /* ---------- 1205.0b 个人奖项结算（射手王 / 助攻王） ----------
    评选标准全部在 league.js 的 leagueAwardBoard（纯函数、零 RNG）。
@@ -4267,8 +4409,10 @@ function advanceSeason(){
   if(seasonSummary.promoted||seasonSummary.relegated) resetSquadShift(G_);
   else advanceSquadDrift(G_);
   /* 1205.0c：新赛季伤病状态与预算重置（上季的伤不该带进新赛季；
-     跨季康复由队医在休赛期完成 —— 新赛季满血开打） */
-  G_.playerInjury=null; G_.injuryBudgetPlayer=PLAYER_INJURY_BUDGET*(narrativeCfg(G_).injuryBudgetMul||1);
+     跨季康复由队医在休赛期完成 —— 新赛季满血开打）。
+     1205.2：预算改为**季初掷配额**（drama 0/1/2，brutal 仍 2.8）。
+     stable 走 resetInjuryQuota 的 injuryEvents:false 分支，零 RNG。 */
+  G_.playerInjury=null; resetInjuryQuota(G_);
   G_.injuryNews=null;
   G_.league=createLeague(G_.clubTier, G_.clubIdx, groupRanks, calcCA(G_), seasonSummary.promoted,
     G_.clubName, G_.clubCrestKey, G_.clubBoost||0, G_.squadShift||null, narrativeCfg(G_).tierGapMul||1);
@@ -4414,9 +4558,13 @@ function advanceSeason(){
          薪资合同化后旧合同长期低于市场价，按旧合同加价会让续约永远
          追不上身价（也失去「续约是涨薪主渠道」的意义）。
          取「市场参考 ×0.9」与「旧合同 ×1.18」的较大值，再受帽子钳制：
-         俱乐部愿意按市价留人，但会先压一档（谈判余地留给加薪要求）。 */
+         俱乐部愿意按市价留人，但会先压一档（谈判余地留给加薪要求）。
+         1205.2（第 6 问）：旧合同分支的基数改走 renewPayBase —— 剔除
+         上一季「要求续约加薪」已兑现的增量，避免同一份表现被计两次
+         （合同年先谈加薪 +15~25%，续约再 ×1.18 ≈ 复利 +41.6%）。
+         市场参考分支不动：它读身价，与合同数字无关，本就不双计。 */
       salary:Math.round(clamp(
-        Math.max((G_.marketSalary||marketSalary(G_))*0.9,G_.salary*1.18),
+        Math.max((G_.marketSalary||marketSalary(G_))*0.9,renewPayBase(G_)*1.18),
         0.8,Math.min(SALARY_CEIL,clubTopPay(G_)))*10)/10,
       years:ri(2,3), fee:0, renew:true
     });
@@ -4938,6 +5086,71 @@ const REINFORCE_CAP=24;               /* 补强累计上限（班底点数；120
 const REINFORCE_DECAY=3;              /* 每季自然流失（人会老、会被卖；1204.6：2→3，维持满额需持续投入） */
 const REINFORCE_GAIN_MIN=4;           /* 单次引援下限（1204.6：2→4，一次窗口至少买到主力级补强） */
 const REINFORCE_GAIN_MAX=8;           /* 单次引援上限（1204.6：4→8，对标「下级冠军→本级保级」水平） */
+/* 1205.2 · 补强边际递减（第 5 问：无脑要求补强存在路径依赖）
+   ------------------------------------------------------------
+   用户实测：「无脑要求增强球队阵容存在路径依赖」。
+   四项要求里补强是唯一**收益恒定、永不衰减**的永久资产：
+     · 设施满 3 级即废、倾斜一季即失效、加薪受顶薪封顶 —— 都有天然终点；
+     · 补强每次稳定 +4~8，堆到 24 之前每一次都同样香，流失只有 3/季。
+   于是「每季能提就提补强」不需要任何思考，其余三项形同摆设。
+
+   **测量口径的坑（务必记住，前一版探针据此得出过错误结论）**：
+   ① 提要求必须放在 advanceSeason **之后**。夏窗补强走
+      refreshClubStrength → L.round===0 → createLeague 整表重建 →
+      积分榜清零；放在结算之前会让 leaguePos 读到 20 支 0 分队的
+      乱序名次，升降级判定全废（曾测出「从不提要求反而生涯最高」）。
+   ② 不能直接比「末季积分」：三策略末季往往不在同一级别，
+      卡在英甲刷 87 分不代表比升到英冠拿 77 分更强。
+      必须按级别归一化（同级别季样本对照 + 折算分）。
+
+   修法：**边际递减**。已经买得越多，市场上剩下的好球员越少，
+   下一次能买到的增量越小（真实转会窗就是这样：先买得到的人最值）。
+     before 0~3   → 满额 4~8（首次引援完全不变，新手体验不动）
+     before 4~9   → ×0.7  → 3~6
+     before 10~15 → ×0.45 → 2~4
+     before 16+   → ×0.25 → 1~2
+   配合每季 −3 的自然流失，堆到 10 点以后净收益趋近于零（买 2~4、掉 3），
+   而加薪/设施/倾斜的价值不随堆叠衰减 —— 混合策略这才成为真实选择。
+
+   20 seed × 10 季真实路径实测（英甲起步，131 个同级别季样本）：
+     无脑补强 59.1 分 / 折算分 219.9 / 末季补强 7.2
+     补强加薪交替 58.5 分 / 折算分 221.9（差 0.6 分）
+     设施优先 58.9 分 / 折算分 224.6（**已反超无脑补强**）
+   改动前同口径：无脑补强折算分 225.0、末季补强 12.8。
+   —— 「一直选补强就赢」的路径依赖消失，三条路各有胜负。
+
+   **随机流铁律**：递减只改 ri() 的**上下界**，不改调用次数（恒 1 次 rnd）。
+   且 before<4 时上下界与旧版完全相同（4~8），所以 stable 叙事档
+   （从不提要求、clubBoost 恒 0）以及一切「首次补强」路径逐比特不变。
+   老档无需迁移：递减是现算的，不存字段。 */
+const REINFORCE_DIM_STEPS=[
+  {at:0,  mul:1},      /* 班底还薄：市场上全是能立刻提升主力的人 */
+  {at:4,  mul:0.7},    /* 已买到主力级：开始要挑，性价比下降 */
+  {at:10, mul:0.45},   /* 半套引援到位：只剩轮换级补强 */
+  {at:16, mul:0.25}    /* 接近满额：边缘补强，净收益抵不过每季流失 */
+];
+function reinforceGainRange(before){
+  const b=Math.max(0,Math.min(REINFORCE_CAP,before||0));
+  let mul=1;
+  for(const s of REINFORCE_DIM_STEPS){ if(b>=s.at) mul=s.mul; }
+  /* 下限至少 1：永远买得到人（不会出现「谈成了却 0 收益」的挫败） */
+  return {lo:Math.max(1,Math.round(REINFORCE_GAIN_MIN*mul)),
+          hi:Math.max(1,Math.round(REINFORCE_GAIN_MAX*mul)),mul};
+}
+/* 1205.2 · 递减的**可见性**（第 5 问配套）。
+   数值改了但 UI 还写「+4~8 点」，玩家只会觉得「这次买亏了」，
+   而不是理解「班底已经厚了，边际收益本来就该下降」。
+   所以要求卡与结果弹层都按当前班底现算这一档，并给一句人话解释。
+   纯确定性、零 RNG，预览路径安全。 */
+function reinforceDimNote(before){
+  const b=Math.max(0,Math.min(REINFORCE_CAP,before||0));
+  const rg=reinforceGainRange(b);
+  if(rg.mul>=1) return {range:`+${rg.lo}~${rg.hi} 点`,why:''};
+  const why=b>=16?'班底已经很厚，市场上只剩边缘补强 —— 买 1~2 点，每季还要流失 3 点。'
+    :b>=10?'半套引援已经到位，剩下能买到的只有轮换级球员。'
+    :'主力级的人已经买过一轮，再买就得挑，性价比开始下降。';
+  return {range:`+${rg.lo}~${rg.hi} 点`,why};
+}
 const FACILITY_CAP=3;                 /* 设施等级上限 */
 const FACILITY_REST_PER_LV=1.5;       /* 每级：休息日恢复 +1.5%（容量） */
 const FACILITY_TRAIN_PER_LV=1.0;      /* 每级：训练日基础恢复 +1.0% */
@@ -5104,7 +5317,7 @@ function canDemand(g,kind){
 /* 四个要求的元信息（UI 与引擎共用同一份，避免两张皮） */
 const VOICE_REQ_INFO={
   reinforce:{name:'要求补强',   who:'俱乐部', desc:'让俱乐部在这个窗口买人，补强你身边的班底',
-    effect:'母队班底 +4~8 点（累计上限 24，每季自然流失 3）', long:'长期资产'},
+    effect:'母队班底 +4~8 点（班底越厚买到的越少；累计上限 24，每季自然流失 3）', long:'长期资产'},
   payrise:  {name:'要求续约加薪', who:'俱乐部', desc:'把你的表现兑换成合同上的数字，重谈周薪',
     effect:'周薪 +15%~25%（受俱乐部顶薪与 250 千欧硬顶约束，转会清零）', long:'长期资产'},
   tactics:  {name:'要求战术倾斜', who:'主教练', desc:'让教练把进攻重心交给你，更多球权与终结机会',
@@ -5148,12 +5361,17 @@ function makeDemand(g,kind){
     if(kind==='reinforce'){
       /* 1204.6：单次引援 4~8 点（旧 2~4）。对标真实转会窗：
          升超球队买人至少是「下一级别冠军队 → 本级别保级队」水平，
-         一次窗口把班底从保级档抬进中下游（+4%~8% 进攻）。 */
-      const add=ri(REINFORCE_GAIN_MIN,REINFORCE_GAIN_MAX);
+         一次窗口把班底从保级档抬进中下游（+4%~8% 进攻）。
+         1205.2（第 5 问）：上下界改走 reinforceGainRange —— 已堆越多
+         买到的越少（边际递减），去掉「无脑刷补强」的路径依赖。
+         before=0 时仍是 4~8，首次引援与 stable 基线逐比特不变。 */
       const before=gg.clubBoost||0;
+      const rg=reinforceGainRange(before);
+      const add=ri(rg.lo,rg.hi);
       gg.clubBoost=clamp(before+add,0,REINFORCE_CAP);
       rec.gain=gg.clubBoost-before;
       rec.clubBoost=gg.clubBoost;
+      rec.dimMul=rg.mul;   /* 供 UI 说明「这次为什么只买到这么点」 */
       /* 班底变了必须把补强灌进联赛表。
          夏窗（round=0）整体重建无副作用；冬窗（赛季中段）走就地更新，
          积分榜/已踢轮次/班底漂移全部保留（见 refreshClubStrength）。 */
@@ -5564,7 +5782,24 @@ function checkAchievements(ctx){
     if(assists>=15) add('season_15a');
   }
   if(ctx.trophy) add('first_trophy');
-  if(ctx.trophy && G.clubTier===1) add('top_tier_champ');
+  /* 1205.2 · 第 4 问：英冠升级即夺冠。
+     ------------------------------------------------------------
+     根因：本函数由 ui.js finishSeason 在 advanceSeason **之后**调用，
+     而 advanceSeason 里 `G_.clubTier--` 已经发生。于是「英冠夺冠 → 升英超」
+     这一季读到的 G.clubTier 已是 1，旧写法
+       if(ctx.trophy && G.clubTier===1) add('top_tier_champ')
+     把英冠冠军误判成英超冠军。12 seed ×10 季实测：8 个「夺冠且升级」季里
+     5 个误解锁「顶级联赛冠军」（seed 31337/999/4242/555/8080）。
+
+     修法：奖杯语义一律以**赛季所在级别**为准 —— ctx.trophyTier 由调用方
+     从 seasonSummary.tier 传入（那是 advanceSeason 在自减之前写下的快照）。
+     缺省时退回 G.clubTier，保持老调用方（测试/未来的自动推进）行为不变。
+
+     注意 star5 / big_club **不改**：它们的语义是「现在效力英超」，
+     升级后确实已在英超，读自减后的 clubTier 是对的。
+     只有「这一季赢了哪个级别」必须锚赛季级别。 */
+  const trophyTier=(typeof ctx.trophyTier==='number'&&ctx.trophyTier>0)?ctx.trophyTier:G.clubTier;
+  if(ctx.trophy && trophyTier===1) add('top_tier_champ');
   if(ctx.promoted) add('promoted');
   const st=caStars(calcCA(G));
   if(st>=4) add('star4');
@@ -5885,7 +6120,7 @@ function migrateSave(S){
     if(S.injuryNews.fresh&&!S.injuryNews.fresh.reported) S.injuryNews.fresh=null;
     if(!S.injuryNews.fresh&&!S.injuryNews.recovered) S.injuryNews=null;
   }else if(S.injuryNews!=null) S.injuryNews=null;
-  if(!NARRATIVE[S.narrative].injuryEvents){ S.playerInjury=null; S.injuryNews=null; }
+  if(!NARRATIVE[S.narrative].injuryEvents){ S.playerInjury=null; S.injuryNews=null; S.injuryQuota=0; }
   else{
     const pi=S.playerInjury;
     if(pi&&typeof pi==='object'&&pi.weeks>0){
@@ -5899,6 +6134,12 @@ function migrateSave(S){
     }else S.playerInjury=null;
     if(typeof S.injuryBudgetPlayer!=='number') S.injuryBudgetPlayer=PLAYER_INJURY_BUDGET*(NARRATIVE[S.narrative].injuryBudgetMul||1);
     S.injuryBudgetPlayer=clamp(S.injuryBudgetPlayer,0,PLAYER_INJURY_BUDGET*(NARRATIVE[S.narrative].injuryBudgetMul||1));
+    /* 1205.2：本季伤病配额（drama 0/1/2）。老档没有这个字段 ——
+       **不掷骰**，按剩余预算上取整兜底（读档路径零 RNG 的铁律，
+       与 ensureCoach 那种「一次性状态补齐」不同：配额可以从预算推出来，
+       不需要新的随机）。手改存档的非法值一律钳回 [0, 预算]。 */
+    if(typeof S.injuryQuota!=='number') S.injuryQuota=Math.ceil(S.injuryBudgetPlayer);
+    S.injuryQuota=clamp(Math.round(S.injuryQuota),0,Math.max(0,Math.ceil(S.injuryBudgetPlayer)));
   }
   if(!('injuryNews' in S)) S.injuryNews=null;
   /* 1205.1 P3：教练 / 管理层 / 袖标的存档兜底。
