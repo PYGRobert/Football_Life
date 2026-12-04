@@ -627,7 +627,13 @@ function genAttrByCA(skel){
      · P2 1205.0：drama 解锁 —— 班底漂移、球员伤病（1205.0c 重做）、冬季转会窗。
        教练更迭（coachSystem）留给 P3，所以 drama 的 desc **不提教练**，
        coachSystem 在 P2 期间置 false（参数保留，P3 直接翻 true 即可）。
-     · P3 1205.1：教练实体 + 管理层谈话 + 队长袖标，随后 brutal 解锁。
+     · P3 1205.1：教练实体 + 管理层谈话 + 队长袖标 + brutal 解锁（本版已落地）。
+       五个压力参数全部接到真实计算点：
+         transferGateAdd → approachClub 兴趣值扣减（下家更挑剔）
+         tierGapMul      → leagueStrength 集团系数围绕 1 放大（强弱更悬殊）
+         formVarMul      → playerFormRoll 方差倍率（超神/哑火都更极端）
+         sackLineShift   → advanceCoachSeason 下课线收紧
+         injuryBudgetMul → 每季伤病预算（1205.0c 已接）
    ------------------------------------------------------------
    随机纪律铁律：stable 档必须与 1204.6 的引擎 RNG 序列**逐比特一致**。
    所有 drama/brutal 的新随机消耗都必须挂在 narrative!=='stable' 的分支里，
@@ -649,16 +655,16 @@ const NARRATIVE={
   },
   drama:{
     id:'drama', name:'戏剧性', tag:'真实起伏', enabled:true,
-    desc:'你会受伤（队医报告 + 伤缺观战），对手的班底会起伏，半程还多开一个冬季转会窗。真实足坛的生涯就是这样。',
+    desc:'你会受伤，教练会换人，成绩崩了管理层要约谈你；对手班底起伏，半程多开一个冬窗。熬够年资还能戴上队长袖标。真实足坛的生涯就是这样。',
     lead:'适合已经熟悉系统、想要真实足坛起伏的玩家。伤期照常训练，康复后重新上场。',
-    /* coachSystem 留到 P3（1205.1）：现在置 true 会让 desc 承诺一个没有的玩法 */
-    coachSystem:false, injuryEvents:true, squadDrift:true,
+    /* 1205.1 P3：教练实体已落地，coachSystem 正式打开 */
+    coachSystem:true, injuryEvents:true, squadDrift:true,
     transferGateAdd:0, tierGapMul:1, formVarMul:1, sackLineShift:0, injuryBudgetMul:1
   },
   brutal:{
-    id:'brutal', name:'残酷挑战', tag:'即将开放', enabled:false,
-    desc:'转会更难，强队压制更狠，你的发挥更不稳定，教练下课更快，伤病更频繁。',
-    lead:'适合把这段生涯当成挑战来打的人。',
+    id:'brutal', name:'残酷挑战', tag:'高压', enabled:true,
+    desc:'在戏剧性之上再加压：下家更挑剔、强弱更悬殊、你的发挥更不稳定、教练下课更快、伤病更频繁。',
+    lead:'适合把这段生涯当成挑战来打的人。每一个窗口、每一次续约都得自己挣。',
     coachSystem:true, injuryEvents:true, squadDrift:true,
     transferGateAdd:18, tierGapMul:1.05, formVarMul:1.5, sackLineShift:1, injuryBudgetMul:1.4
   }
@@ -861,6 +867,315 @@ function advancePlayerInjury(g,weeksLeft){
   return out;
 }
 
+/* ============================================================
+   1205.1 P3 · 教练实体 / 管理层谈话 / 队长袖标（coachSystem）
+   ------------------------------------------------------------
+   三件事共用一个开关 narrativeCfg().coachSystem（drama + brutal 为 true）。
+   stable 档整段跳过，**一次 rnd() 都不消耗** —— 这是本作的随机铁律，
+   所有平衡回归与 stable 逐比特基线都靠它。
+
+   ① 教练实体 G.coach = {name, style, tenure, seasons, trust, sackRisk}
+      · 开档掷一次名字与风格，之后跟着存档走（绝不现抽 —— 现状面板
+        每帧都读它，现抽会让预览消耗 RNG）；
+      · 风格给位置适配倍率（COACH_STYLES.fit，±6%），乘在个人产出上；
+      · 每季末看成绩：连续低于集团预期就下课，换帅时**定位重评一次**。
+   ② 管理层谈话 G.boardTalk（待弹）+ G.boardGoal（本季目标）
+      · 半程（第 19 轮后）成绩明显低于预期 → 约谈，给「后半程爬到第 N 名」；
+      · 达成：声望 +6、下一季话语权表现分不受影响（走既有 rep 通道）；
+      · 未达成：冬窗被挂牌 —— 母队愿意听报价，示好门槛下调（见 boardListed）。
+   ③ 队长袖标 G.captain = {season, round} | null
+      · 年资 ≥3 季 + 核心定位 + 近况达标 → 授予；转会/掉出核心即摘掉；
+      · 回报：话语权 +10、球队整体 xG ×1.02（更衣室加成）。
+
+   随机纪律：所有掷骰只发生在「赛季推进」「周结算」这两个真实推进点，
+   预览/渲染/报价路径一律零消耗。 */
+const COACH_STYLE_FIT_DEFAULT=1.00;
+/* 下课判定：**累积压力制**，不是「连续 N 季」。
+   ------------------------------------------------------------
+   探针实测（12 季 ×6 种子，弱画像 T5 不训练）：初版「连续 2 季差 4 名」
+   零下课。根因是集团每季按上季排名洗牌 —— 踢得差的队下季被划进
+   保级集团（预期第 18），于是「差 4 名」几乎不可能连续两季成立，
+   压力永远攒不起来，教练成了终身制。
+   改为压力分累积：不达标 +1（差得多 +2），达标 −1（不清零）。
+   攒到 3 分下课 —— 允许中间有一季喘息，但长期不行就是不行。
+   这才对得上真实足坛：教练不是因为「连续两年第 18」下课，
+   是因为「三年里两年没达到董事会的最低要求」。 */
+const COACH_SACK_PATIENCE=3;      /* 压力分攒到 N 分下课 */
+const COACH_SACK_GAP=4;           /* 名次比季前锁定预期差 N 名算「不达标」 */
+const COACH_SACK_GAP_BAD=8;       /* 差 N 名算「崩盘」，一次 +2 分 */
+const COACH_TRUST_BASE=55;        /* 新帅上任的基础信任 */
+const BOARD_TALK_ROUND=19;        /* 半程约谈（与冬窗开窗同轮） */
+const BOARD_TALK_GAP=5;           /* 半程名次比预期差 N 名才约谈 */
+const BOARD_GOAL_GAIN=3;          /* 目标 = 当前名次往前爬 N 名 */
+const BOARD_REP_OK=6;             /* 达成目标的声望奖励 */
+const BOARD_REP_FAIL=4;           /* 未达成的声望损失 */
+const BOARD_LIST_DISCOUNT=12;     /* 挂牌期示好门槛下调（兴趣值加分） */
+const CAPTAIN_TENURE_MIN=3;       /* 袖标年资门槛（连续留队 3 季） */
+const CAPTAIN_RATING_MIN=6.9;     /* 袖标近况门槛（近 5 场均分） */
+const CAPTAIN_VOICE_BONUS=10;     /* 袖标话语权加分 */
+const CAPTAIN_TEAM_XG=1.02;       /* 袖标更衣室加成：球队整体期望 ×1.02 */
+
+/* 当前教练的风格定义（无教练 → null，所有倍率取 1）。纯读，零 RNG。 */
+function coachStyleOf(g){
+  const gg=g||G;
+  if(!gg||!narrativeCfg(gg).coachSystem) return null;
+  const c=gg.coach;
+  return (c&&COACH_STYLE_BY_ID[c.style])||null;
+}
+/* 教练风格对**你这个位置**的适配倍率。stable / 无教练 → 1.00。
+   乘在 persGoalExpect 的 raw 上（与战术倾斜同一挂点），
+   不碰球队基本盘 —— 教练改变的是「怎么用你」，不是队友变强变弱。 */
+function coachFitMul(g){
+  const gg=g||G;
+  const s=coachStyleOf(gg);
+  if(!s||!gg) return COACH_STYLE_FIT_DEFAULT;
+  const v=s.fit[gg.position];
+  return (typeof v==='number'&&v>0)?v:COACH_STYLE_FIT_DEFAULT;
+}
+/* 掷一位新教练（消耗 RNG：2 次 pick 名字 + 1 次 pick 风格 + 1 次 tenure）。
+   只在开档与换帅时调用，绝不进渲染路径。 */
+function rollCoach(g,seasons){
+  const gg=g||G;
+  const st=pick(COACH_STYLES);
+  return {
+    name:pick(COACH_SURNAMES)+pick(COACH_GIVEN),
+    style:st.id,
+    tenure:ri(1,3),          /* 已在这支队干了几年（老帅上任也有履历） */
+    seasons:seasons||0,      /* 带你的季数 */
+    trust:COACH_TRUST_BASE,
+    badSeasons:0
+  };
+}
+/* 开档/读档兜底：coachSystem 档必须有教练实体。 */
+function ensureCoach(g){
+  const gg=g||G;
+  if(!gg) return null;
+  if(!narrativeCfg(gg).coachSystem){ gg.coach=null; return null; }
+  if(!gg.coach||typeof gg.coach!=='object'||!COACH_STYLE_BY_ID[gg.coach.style]){
+    gg.coach=rollCoach(gg,0);
+  }
+  return gg.coach;
+}
+/* 教练信任度（纯读）：基础分 + 近况偏移，钳 0~100。
+   与现状面板的「教练态度」文案同源，但这里是数值，供袖标/谈话判定用。 */
+function coachTrustOf(g){
+  const gg=g||G;
+  const c=gg&&gg.coach;
+  if(!c) return 0;
+  const rs=(gg.seasonStats&&Array.isArray(gg.seasonStats.ratings))?gg.seasonStats.ratings:[];
+  const recent=rs.slice(-5);
+  const avg=recent.length?recent.reduce((a,b)=>a+b,0)/recent.length:6.3;
+  return clamp(Math.round((c.trust||COACH_TRUST_BASE)+(avg-6.3)*8),0,100);
+}
+/* 集团预期名次（董事会/球迷的标尺）：与现状面板 st-team-expect 同源。 */
+function boardExpectPos(g){
+  const gg=g||G;
+  if(!gg) return 10;
+  const b=TEAM_BANDS.find(x=>x.id===bandOf(gg.clubTier,gg.clubIdx));
+  return b?b.basePos:12;
+}
+/* 季前锁定董事会预期名次（每季只锁一次，幂等，零 RNG）。
+   ------------------------------------------------------------
+   为什么必须锁：bandOf 直读运行时联赛的集团归属，而集团每季按上季
+   真实排名洗牌（leagueGroupShuffle）。于是「上季第 2 名」的队新赛季
+   被划进争冠集团（预期第 2），「上季垫底」的队被划进保级集团（预期第 18）——
+   拿这个**赛后才知道的**标尺去考核赛季，等于「你上季踢得好，
+   所以这季必须更好」，探针实测预期名次在 2/6/12/18 之间乱跳，
+   强画像也照样被判不达标。
+   正确口径：赛季开打前按**当时的集团归属**锁一个数，整季不变。
+   调用点：genFixture（赛季真正开起点，viewRound=0）。 */
+function lockBoardExpect(g){
+  const gg=g||G;
+  if(!gg) return 0;
+  if(gg.boardExpectSeason===gg.season&&typeof gg.boardExpectPos==='number'&&gg.boardExpectPos>0)
+    return gg.boardExpectPos;
+  gg.boardExpectSeason=gg.season;
+  /* 标尺口径：**上季真实名次 + 2 的容差**，首季用集团基准。
+     ------------------------------------------------------------
+     为什么不用「本季集团基准」：集团每季按上季排名洗牌
+     （leagueGroupShuffle），上季第 9 的队本季被划进保级组 → 基准第 18 →
+     再拿第 9 就算「超额 9 名」。标尺跟着成绩自动降级，
+     压力永远攒不起来（探针实测 12 季 ×6 种子零下课）。
+     真实董事会的口径是「去年第 9，今年至少别掉出前 11」——
+     进步有奖励、退步要问责，与洗牌后的集团标签无关。
+     +2 容差：允许小幅波动，不至于一年掉两名就换帅。 */
+  const hist=(gg.history&&gg.history.length)?gg.history[gg.history.length-1]:null;
+  const last=(hist&&typeof hist.standing==='number')?hist.standing:0;
+  gg.boardExpectPos=last>0?clamp(last+2,1,20):boardExpectPos(gg);
+  return gg.boardExpectPos;
+}
+/* 当前联赛名次（没开踢 → 预期名次，避免开局第 1 轮就被约谈）。 */
+function boardCurrentPos(g){
+  const gg=g||G;
+  if(!gg||!gg.league) return boardExpectPos(gg);
+  const me=gg.league.teams[gg.clubIdx];
+  if(!me||(me.pl||0)<6) return boardExpectPos(gg);
+  return clamp(leaguePos(gg.league,gg.clubIdx),1,20);
+}
+/* 袖标是否在身（纯读）。stable 恒 false。 */
+function isCaptain(g){
+  const gg=g||G;
+  return !!(gg&&narrativeCfg(gg).coachSystem&&gg.captain);
+}
+/* 袖标的更衣室加成：球队整体期望倍率。无袖标 → 1。 */
+function captainXgMul(g){
+  return isCaptain(g)?CAPTAIN_TEAM_XG:1;
+}
+/* 挂牌状态（管理层目标未达成 → 母队愿意听报价）。纯读，零 RNG。 */
+function boardListed(g){
+  const gg=g||G;
+  return !!(gg&&narrativeCfg(gg).coachSystem&&gg.boardListed);
+}
+/* 周结算后推进教练/管理层/袖标（在 applyWeekResult 内调用）。
+   全程确定性 —— 判定读的都是已入账的名次与评分，不掷骰。
+   返回 {boardTalk} 供 UI 弹窗；换帅只在赛季推进里发生（见 advanceCoachSeason）。 */
+function advanceCoachWeek(g){
+  const gg=g||G;
+  const out={boardTalk:null};
+  if(!gg||!narrativeCfg(gg).coachSystem) return out;
+  ensureCoach(gg);
+  const round=(typeof viewRound==='number')?viewRound:(gg.viewRound||0);
+  /* 兜底：赛季开起点（genFixture）没锁过预期名次时补锁一次。
+     正常路径由 lockBoardExpect 在 viewRound=0 时锁定。 */
+  lockBoardExpect(gg);
+  /* ---- 管理层半程约谈：只在第 19 轮结算后判定一次 ---- */
+  if(round===BOARD_TALK_ROUND&&!gg.boardTalkDone){
+    gg.boardTalkDone=true;
+    const expect=boardExpectPos(gg), now=boardCurrentPos(gg);
+    if(now-expect>=BOARD_TALK_GAP){
+      const target=clamp(now-BOARD_GOAL_GAIN,1,20);
+      gg.boardGoal={season:gg.season,from:now,target,expect,met:null};
+      gg.boardTalk={kind:'warn',season:gg.season,round,from:now,target,expect,reported:false};
+      out.boardTalk=gg.boardTalk;
+      if(!Array.isArray(gg.eventsLog)) gg.eventsLog=[];
+      gg.eventsLog.push({type:'board',season:gg.season,round,
+        text:`半程第 ${now} 名，远低于董事会预期的第 ${expect} 名。管理层要求后半程爬到第 ${target} 名。`});
+    }
+  }
+  /* ---- 袖标授予/剥夺：每轮判定，确定性 ---- */
+  const rs=(gg.seasonStats&&Array.isArray(gg.seasonStats.ratings))?gg.seasonStats.ratings:[];
+  const recent=rs.slice(-5);
+  const avg=recent.length?recent.reduce((a,b)=>a+b,0)/recent.length:0;
+  const eligible=(gg.tenureSeasons||0)>=CAPTAIN_TENURE_MIN
+    && gg.roleId==='key' && recent.length>=5 && avg>=CAPTAIN_RATING_MIN
+    && !playerInjured(gg);
+  if(eligible&&!gg.captain){
+    gg.captain={season:gg.season,round};
+    if(!Array.isArray(gg.eventsLog)) gg.eventsLog=[];
+    gg.eventsLog.push({type:'captain',season:gg.season,round,
+      text:`教练把队长袖标交给了你。更衣室里，你说话开始有分量。`});
+    if(!Array.isArray(gg.pendingCoachNews)) gg.pendingCoachNews=[];
+    gg.pendingCoachNews.push({kind:'captainOn',season:gg.season,round});
+  }else if(gg.captain&&(gg.roleId!=='key'||(gg.tenureSeasons||0)<CAPTAIN_TENURE_MIN)){
+    /* 掉出核心 / 年资断档 → 袖标交还（伤缺不摘，那是临时状态） */
+    gg.captain=null;
+    if(!Array.isArray(gg.eventsLog)) gg.eventsLog=[];
+    gg.eventsLog.push({type:'captain',season:gg.season,round,
+      text:`定位调整后，队长袖标交给了别人。袖标跟着位置走，不是终身荣誉。`});
+    if(!Array.isArray(gg.pendingCoachNews)) gg.pendingCoachNews=[];
+    gg.pendingCoachNews.push({kind:'captainOff',season:gg.season,round});
+  }
+  return out;
+}
+/* 赛季推进：教练任期 +1、成绩不达标累计、必要时换帅 + 定位重评。
+   调用点：advanceSeason 内、refreshRole 之后（定位重评要覆盖它）。
+   返回 {sacked, newCoach, roleFrom, roleTo} 供 UI 汇总提示。
+   stable 档整段跳过，零 RNG。 */
+function advanceCoachSeason(g,summary){
+  const gg=g||G;
+  const out={sacked:false,newCoach:null,roleFrom:null,roleTo:null,goalMet:null};
+  if(!gg||!narrativeCfg(gg).coachSystem){ gg.coach=null; return out; }
+  ensureCoach(gg);
+  /* 赛季号权威取 seasonSummary.season —— advanceSeason 在调用本函数之前
+     已经 G_.season++，直接读 gg.season 会拿到**新**赛季号，
+     导致本季目标永远匹配不上（等于目标系统静默失效）。 */
+  const sNo=(summary&&typeof summary.season==='number')?summary.season:gg.season;
+  /* ---- 管理层目标结算（本季有没有爬到目标名次） ---- */
+  if(gg.boardGoal&&gg.boardGoal.season===sNo&&summary){
+    const finalPos=clamp(summary.standing||boardCurrentPos(gg),1,20);
+    const met=finalPos<=gg.boardGoal.target;
+    gg.boardGoal.met=met;
+    out.goalMet=met;
+    if(met){
+      gg.rep=clamp((gg.rep||0)+BOARD_REP_OK,0,100);
+      gg.boardListed=false;
+      if(!Array.isArray(gg.eventsLog)) gg.eventsLog=[];
+      gg.eventsLog.push({type:'board',season:sNo,round:38,
+        text:`后半程爬到第 ${finalPos} 名，兑现了对管理层的承诺。董事会很满意。`});
+    }else{
+      gg.rep=clamp((gg.rep||0)-BOARD_REP_FAIL,0,100);
+      /* 挂牌：母队愿意听报价 —— 下一个窗口的示好门槛下调 */
+      gg.boardListed=true;
+      if(!Array.isArray(gg.eventsLog)) gg.eventsLog=[];
+      gg.eventsLog.push({type:'board',season:sNo,round:38,
+        text:`最终第 ${finalPos} 名，没达到承诺的第 ${gg.boardGoal.target} 名。管理层把你放上了转会名单。`});
+    }
+    if(!Array.isArray(gg.pendingCoachNews)) gg.pendingCoachNews=[];
+    gg.pendingCoachNews.push({kind:met?'goalMet':'goalFail',season:sNo,
+      pos:finalPos,target:gg.boardGoal.target});
+    gg.boardGoal=null;
+  }
+  /* ---- 教练任期与下课 ---- */
+  const c=gg.coach;
+  c.seasons=(c.seasons||0)+1;
+  c.tenure=(c.tenure||0)+1;
+  /* 考核标尺用**赛季开头锁下的**预期名次（见 advanceCoachWeek），
+     不是重建后的新集团 —— 否则升级季必然被判不达标。 */
+  const expect=(typeof gg.boardExpectPos==='number')?gg.boardExpectPos:boardExpectPos(gg);
+  const finalPos=clamp((summary&&summary.standing)||expect,1,20);
+  /* brutal 的下课线更严：差 1 档就算不达标（sackLineShift） */
+  const gap=COACH_SACK_GAP-(narrativeCfg(gg).sackLineShift||0)*2;
+  const diff=finalPos-expect;
+  /* 累积压力：崩盘 +2 / 不达标 +1 / 达标 −1（下限 0，不清零）。
+     见 COACH_SACK_PATIENCE 注释 —— 连续制在集团洗牌下永远攒不满。 */
+  const delta=diff>=COACH_SACK_GAP_BAD?2:diff>=gap?1:-1;
+  c.badSeasons=clamp((c.badSeasons||0)+delta,0,COACH_SACK_PATIENCE);
+  /* 信任度随成绩走（下一季的基础值） */
+  c.trust=clamp(Math.round(COACH_TRUST_BASE+(expect-finalPos)*4),20,90);
+  if((c.badSeasons||0)>=COACH_SACK_PATIENCE){
+    const old=c.name;
+    out.sacked=true;
+    out.roleFrom=gg.roleId;
+    gg.coach=rollCoach(gg,0);
+    out.newCoach=gg.coach;
+    /* 换帅 = 定位重评一次：新帅按自己的风格与你的能力重新排位置。
+       不是无脑降档 —— 风格适配你的位置且能力够，反而可能升。 */
+    const fit=coachFitMul(gg);
+    const st=caStars(calcCA(gg),gg.clubTier);
+    const req=BAND_ROLE_REQ[bandOf(gg.clubTier,gg.clubIdx)]||0;
+    const s=(st-req)+(fit-1)*4;      /* 风格适配折算成 ±0.24 星的印象分 */
+    let to=s>=4.2?'key':s>=3.5?'starter':'squad';
+    /* 只允许变动一档：新帅再看不顺眼也不会把核心直接打成替补 */
+    const oi=ROLE_ORDER.indexOf(gg.roleId), ni=ROLE_ORDER.indexOf(to);
+    if(oi>=0&&ni>=0&&Math.abs(ni-oi)>1) to=ROLE_ORDER[oi+(ni>oi?1:-1)];
+    if(to!==gg.roleId){
+      gg.rolePrev=gg.roleId; gg.roleId=to;
+      gg.roleChangeCd=ROLE_CHANGE_COOLDOWN;
+      gg.lowStreakLog=[];
+      out.roleTo=to;
+      gg.roleTalk={from:out.roleFrom,to,dir:ROLE_ORDER.indexOf(to)>oi?'up':'down',
+        round:0,season:sNo,newCoach:true};
+    }
+    if(!Array.isArray(gg.eventsLog)) gg.eventsLog=[];
+    gg.eventsLog.push({type:'coachChange',season:sNo,round:0,
+      text:`${old}下课了。新帅${gg.coach.name}上任，打法是${COACH_STYLE_BY_ID[gg.coach.style].name}。`});
+    if(!Array.isArray(gg.pendingCoachNews)) gg.pendingCoachNews=[];
+    gg.pendingCoachNews.push({kind:'sack',season:sNo,old,
+      name:gg.coach.name,style:COACH_STYLE_BY_ID[gg.coach.style].name,
+      roleFrom:out.roleFrom,roleTo:out.roleTo});
+    /* 换帅不摘袖标（袖标看年资与定位，上面已按新定位判过） */
+  }
+  gg.boardTalkDone=false;   /* 新赛季半程可以再约谈一次 */
+  return out;
+}
+/* 取走待提示的教练/管理层/袖标消息（取出即清）。 */
+function takeCoachNews(g){
+  const gg=g||G;
+  const arr=(gg&&Array.isArray(gg.pendingCoachNews))?gg.pendingCoachNews:[];
+  if(gg) gg.pendingCoachNews=[];
+  return arr;
+}
+
 function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed, narrative){
   /* 先建随机流：开档的所有随机（属性/球队/潜力）都从这条流里出，
      同一个 seed 开档结果完全一致（回归测试与「重开同一档」靠它）。
@@ -930,14 +1245,18 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed, narr
     clubBoost:0, tacticsTilt:false, facilityTier:0, medicalTier:0, marketSalary:0,
     camMode:'full',
     /* 1204.7 叙事风格：stable/drama/brutal。
-       1205.0 起 stable + drama 可选，brutal 留到 P3（见 NARRATIVE 注释）。
-       非法值与未实装档一律回落 stable —— 存档被手改也不会开出没有的玩法。 */
+       1205.1 起三档全部实装（brutal 的五个压力参数已接到真实计算点）。
+       非法值一律回落 stable —— 存档被手改也不会开出没有的玩法。 */
     narrative:(NARRATIVE[narrative]&&NARRATIVE[narrative].enabled)?narrative:NARRATIVE_DEFAULT,
     /* 1205.0 P2：班底漂移偏移量（20 池位）/ 球员伤病状态 / 每季伤病预算 /
        冬窗已办标记 / 本季冬窗转会轮次。stable 档前三项恒为空/0。 */
     squadShift:new Array(20).fill(0),
     playerInjury:null, injuryBudgetPlayer:PLAYER_INJURY_BUDGET, injuryNews:null,
     winterUsed:false, midSeasonTransfer:0,
+    /* 1205.1 P3：教练实体 / 管理层约谈与目标 / 挂牌 / 队长袖标 / 待提示消息。
+       stable 档全部恒空 —— 下方 ensureCoach 会按 coachSystem 决定是否掷教练。 */
+    coach:null, boardTalk:null, boardGoal:null, boardTalkDone:false,
+    boardListed:false, captain:null, pendingCoachNews:[],
     simPlan:null,            /* 模拟赛季策略（null=未启用；弹窗确认后写入） */
     idleWeeks:0,    seasonStats:{apps:0,minutes:0,goals:0,assists:0,keyPasses:0,tackles:0,ratings:[],motm:0,impact:0,impactAtk:0,impactOrg:0,impactDef:0,cupApps:0,cupGoals:0,cupAssists:0},
     careerStats:{apps:0,goals:0,assists:0,cleanSheets:0,motm:0,ratings:[],seasons:0},
@@ -1018,8 +1337,17 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed, narr
   /* 1203.19：队徽身份键在出身队确立时锁定，终身不变 */
   G.clubCrestKey=G.clubCrestKey||(G.clubTier+'-'+G.clubIdx);
   /* 建立本赛季联赛（20 队 × 38 轮），并初始化玩家所属球队 */
-  G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G), false, G.clubName, G.clubCrestKey);
+  G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G), false, G.clubName, G.clubCrestKey,
+    0, null, narrativeCfg(G).tierGapMul||1);
   if(G.league.teams[G.clubIdx]) G.league.teams[G.clubIdx].name=G.clubName;
+  /* 1205.1 P3：开档掷一位教练（仅 drama/brutal）。
+     必须放在联赛建立**之后**：ensureCoach 内部不读联赛，但开档随机流的
+     顺序要稳定 —— stable 档这里一次 rnd() 都不消耗，逐比特基线不变。 */
+  ensureCoach(G);
+  /* 1205.1 P3：brutal 首季伤病预算也要乘 injuryBudgetMul（1.4 → 2.8）。
+     newGame 字段初始化时 narrative 尚未确定，只能先写基准 2；
+     这里 narrative 已定，补乘一次。stable/drama mul=1，值不变，零 RNG。 */
+  G.injuryBudgetPlayer=PLAYER_INJURY_BUDGET*(narrativeCfg(G).injuryBudgetMul||1);
   /* 1203 Phase C：建立本赛季杯赛签表（必须在联赛之后 —— 签表要读联赛表里
      玩家那一队的真实攻防，含「玩家存在感」加成）。
      首季没有上季数据，社区盾按联赛 CA 榜首/次席近似，玩家通常无资格。 */
@@ -1583,10 +1911,15 @@ function genFixture(G_){
   /* 兜底建表也要带上本季班底偏移与补强，否则「先 genFixture 后 refresh」
      的路径会拿到一张没有漂移的联赛（drama 档同档不同结果）。 */
   if(!G_.league){
-    G_.league=createLeague(G_.clubTier, G_.clubIdx, null, calcCA(G_), false, G_.clubName, G_.clubCrestKey, G_.clubBoost||0, G_.squadShift||null);
+    G_.league=createLeague(G_.clubTier, G_.clubIdx, null, calcCA(G_), false, G_.clubName, G_.clubCrestKey, G_.clubBoost||0, G_.squadShift||null, narrativeCfg(G_).tierGapMul||1);
     applyClubBoost(G_);
   }
   const L=G_.league;
+  /* 1205.1 P3：赛季开起点锁定董事会预期名次（幂等，整季不变）。
+     这里是四条路径（手动/自动/模拟/收官）共用的赛季入口，
+     比 applyWeekResult 更早 —— 那时集团洗牌已生效，锁下来就是错标尺。
+     stable 档 lockBoardExpect 只写两个数字字段，零 RNG。 */
+  lockBoardExpect(G_);
   const rounds=[];
   for(let r=0;r<L.schedule.length;r++){
     const pm=leaguePlayerMatch(L, r);
@@ -1900,6 +2233,10 @@ function persGoalExpect(g,teamXG,oppDef,bigChance){
     cap=Math.min(0.90,cap+TILT_SHARE_BONUS);
     raw*=tiltRawMul(gg);
   }
+  /* 1205.1 P3：教练风格适配（±6%）。与战术倾斜同一挂点、同样只乘 raw，
+     不碰 cap 也不碰球队基本盘 —— 教练改变的是「怎么用你」。
+     stable / 无教练恒 1.00，逐比特不变。 */
+  raw*=coachFitMul(gg);
   return Math.min(raw,teamXG*cap);
 }
 
@@ -2010,7 +2347,11 @@ function simMatch(G_, opp, isHome, tactic, h1Seed, opts){
   }else{
     /* 惯性状态存在球队对象上，与 leaguePlayRound 的 AI 路径共用 */
     const prev=meTeam?meTeam.pForm:undefined;
-    form=playerFormRoll(prev);
+    /* 1205.1 P3：brutal 的个人发挥方差 ×1.5（formVarMul）。
+       只放大**偏离 1 的部分**，均值仍锚在 1 —— 否则长期期望漂移，
+       整季平衡失控（这是 playerFormRoll 的既有铁律）。
+       stable/drama 倍率 1，逐比特不变。 */
+    form=playerFormRoll(prev,narrativeCfg(G_).formVarMul||1);
     /* 体能对发挥的压制：满体能不衰减，空体能最多砍到 0.55 */
     form=Math.max(PLAYER_FORM_MIN, form*(0.55+0.45*clamp(fitPctBefore,0,1)));
     if(meTeam) meTeam.pForm=form;
@@ -2056,7 +2397,12 @@ function simMatch(G_, opp, isHome, tactic, h1Seed, opts){
      旧值 0.96 对终结型角色是纯负收益（代价传导 > 个人收益），
      1204.7 收窄到 0.98 并按角色差异化 raw 乘数（见 TILT 常量注释）。 */
   const tiltXG=G_.tacticsTilt?TILT_TEAM_XG:1;
-  const teamXG=clamp((isHome?lam.h:lam.a)*tacXG*tiltXG,0.45,3.6);
+  /* 1205.1 P3：队长袖标的更衣室加成（球队整体期望 ×1.02）。
+     与战术倾斜相反 —— 袖标是「队友愿意为你多跑一步」，是净增益，
+     但幅度只有 2%，且要熬满 3 季年资 + 核心定位 + 近况达标才拿得到。
+     无袖标（含 stable 档）恒 1，逐比特不变。 */
+  const capXG=captainXgMul(G_);
+  const teamXG=clamp((isHome?lam.h:lam.a)*tacXG*tiltXG*capXG,0.45,3.6);
   /* 不登场的球员不该用自己的防守属性影响比分：场上是另外 11 个人。
      1202.6：边缘球员已移除，三档定位都登场，防守影响恒生效。 */
   const oppXG=clamp((isHome?lam.a:lam.h)*defFactor*tacXG,0.45,3.6);
@@ -3194,6 +3540,15 @@ function applyWeekResult(m, daysTrained){
      只推进「周次已到」的轮次；玩家还在签表里的轮次由杯赛路径结算，这里不碰。
      注意：绝不能走 leaguePlayRound —— 杯赛比分不进联赛积分榜。 */
   if(typeof viewRound==='number') cupAdvanceAI(viewRound,G);
+  /* 1205.1 P3：教练/管理层/袖标的周推进。必须排在联赛结算之后 ——
+     约谈判定读的是本轮入账后的真实名次。全程确定性，零 RNG。
+     stable 档内部整段跳过（coachSystem:false）。
+     注意：董事会预期名次的**季前锁定**在 genFixture 里（赛季真正开起点），
+     不能放在这里 —— 第 1 轮结算时洗牌后的集团已生效，锁下来就是错的标尺。 */
+  {
+    const cw=advanceCoachWeek(G);
+    if(cw.boardTalk) G.boardTalkPending=cw.boardTalk;
+  }
   if(!G.month) initMonth();
   if(!G.seasonLog) initSeasonLog();
   G.month.days+=(typeof daysTrained==='number'?daysTrained:0);
@@ -3916,7 +4271,7 @@ function advanceSeason(){
   G_.playerInjury=null; G_.injuryBudgetPlayer=PLAYER_INJURY_BUDGET*(narrativeCfg(G_).injuryBudgetMul||1);
   G_.injuryNews=null;
   G_.league=createLeague(G_.clubTier, G_.clubIdx, groupRanks, calcCA(G_), seasonSummary.promoted,
-    G_.clubName, G_.clubCrestKey, G_.clubBoost||0, G_.squadShift||null);
+    G_.clubName, G_.clubCrestKey, G_.clubBoost||0, G_.squadShift||null, narrativeCfg(G_).tierGapMul||1);
   const myName=G_.clubName||clubName(G_.clubTier,G_.clubIdx);
   G_.clubName=myName;
   /* 老档没有 clubCrestKey：用升级前的旧键兜底（migrateSave 已补），
@@ -3983,6 +4338,17 @@ function advanceSeason(){
      近 5 场评分窗与冷却清零，新赛季从头攒表现。 */
   G_.lowStreakLog=[]; G_.roleChangeCd=0; G_.roleTalk=null;
   refreshRole(G_);
+  /* 1205.1 P3：教练任期推进 / 管理层目标结算 / 必要时换帅 + 定位重评。
+     必须排在 refreshRole **之后** —— 换帅的定位重评要覆盖「跨季保留定位」。
+     注意 seasonSummary.standing 上面已写入（真实积分榜名次）。
+     stable 档内部整段跳过，一次 rnd() 都不消耗。 */
+  {
+    const cs=advanceCoachSeason(G_,seasonSummary);
+    if(cs.sacked&&Array.isArray(G_.pendingCoachNews)){
+      /* 换帅消息已在 advanceCoachSeason 内入队，这里只兜底标记 */
+      G_.coachChanged=true;
+    }
+  }
   G_.promotedThisSeason=false; G_.relegatedThisSeason=false;
   G_.trainPlan=null; G_.planRound=-1; G_.pendingReport=null;
   /* 模拟赛季策略只覆盖一季：赛季推进后清空，下季回到手动 */
@@ -4078,9 +4444,24 @@ function advanceSeason(){
     /* 1204.8：转会即换合同 —— acceptOffer 已写入新东家的 o.salary，
        这里不再需要清倍率（薪资合同化后没有倍率字段）。 */
   }
+  /* 1205.1 P3：袖标的年资门槛要在年资 +1 **之后**再核一次。
+     advanceCoachSeason 跑在函数中段（那时年资还是旧值），
+     刚好熬满第 3 季的球员会被误判「年资断档」而摘掉袖标。
+     这里补一次确定性复核：不够资格就摘（年资断档/掉出核心）。
+     授予不在这里做 —— 袖标是赛季中教练按近况给的（advanceCoachWeek），
+     休赛期不凭空发；熬满年资的球员下季第 1 轮达标即授予。零 RNG。 */
+  if(narrativeCfg(G_).coachSystem){
+    const keep=(G_.tenureSeasons||0)>=CAPTAIN_TENURE_MIN&&G_.roleId==='key';
+    if(!keep&&G_.captain){
+      G_.captain=null;
+      if(!Array.isArray(G_.pendingCoachNews)) G_.pendingCoachNews=[];
+      G_.pendingCoachNews.push({kind:'captainOff',season:seasonSummary.season,round:0});
+    }
+  }else G_.captain=null;
   /* 战术倾斜与补强流失已在联赛重建前结算（见上文），此处不再重复扣。 */
   seasonSummary.voice=voiceScore(G_);
   seasonSummary.tenureSeasons=G_.tenureSeasons;
+  seasonSummary.captain=isCaptain(G_);
   return {retired:false, summary:seasonSummary};
 }
 
@@ -4215,7 +4596,12 @@ function interestBase(g,tier,clubIdx,summary){
   if(tier<gg.clubTier) rep+=5;   /* 升级联赛：高级别球队更关注低级别球星 */
   if(gg.age>=31) rep-=(gg.age-30)*0.8;
   rep=clamp(rep,0,35);
-  return {fit,need,rep,total:fit+need+rep,stars:st,band};
+  /* 1205.1 P3：被母队挂牌（管理层目标未达成）→ 下家知道「这人能买得到」，
+     兴趣值 +12。这是**确定性预览加分**，零 RNG，与掷骰无关。
+     注意方向：挂牌让「买你」更容易，不是让你更容易被拒绝 ——
+     与 brutal 的 transferGateAdd（门槛加分，更难转会）是两条相反的通道。 */
+  const listed=boardListed(gg)?BOARD_LIST_DISCOUNT:0;
+  return {fit,need,rep,listed,total:fit+need+rep+listed,stars:st,band};
 }
 /* 兴趣值 → 定位承诺（按兴趣分档：80核心/70先发/其余轮换） */
 function interestRole(interest){
@@ -4350,7 +4736,12 @@ function approachClub(g,tier,clubIdx){
   const summary=(gg.history&&gg.history.length)?gg.history[gg.history.length-1]:null;
   const base=interestBase(gg,tier,clubIdx,summary);
   const jitter=Math.round((rnd()*2-1)*INTEREST_JITTER);
-  const interest=clamp(Math.round(base.total+jitter),0,100);
+  /* 1205.1 P3：brutal 的转会门槛加分（transferGateAdd:18）——
+     残酷档里下家更挑剔，同样的表现换不到同样的兴趣。
+     实现为**兴趣值扣减**（等价于门槛抬高），stable/drama 恒 0。
+     确定性计算，不额外消耗 RNG。 */
+  const gateAdd=narrativeCfg(gg).transferGateAdd||0;
+  const interest=clamp(Math.round(base.total+jitter-gateAdd),0,100);
   gg.approachesLeft=Math.max(0,(gg.approachesLeft||0)-1);
   const rec={key,tier,clubIdx,club:clubName(tier,clubIdx),interest,
     fit:base.fit,need:base.need,rep:base.rep,jitter,season:gg.season,win};
@@ -4614,7 +5005,11 @@ function voiceScore(g){
   const tenure=clamp((gg.tenureSeasons||0)*VOICE_TENURE_PER_SEASON,0,VOICE_TENURE_MAX);
   const summary=(gg.history&&gg.history.length)?gg.history[gg.history.length-1]:null;
   const form=voiceFormScore(summary);
-  return {pay,tenure,form,top,total:clamp(pay+tenure+form,0,100),
+  /* 1205.1 P3：队长袖标 +10 话语权 —— 更衣室里你说话有分量，
+     这是「长期留队 + 核心定位 + 稳定表现」熬出来的地位，不是钱买来的。
+     无袖标（含 stable 档）恒 0，既有话语权口径逐比特不变。 */
+  const captain=isCaptain(gg)?CAPTAIN_VOICE_BONUS:0;
+  return {pay,tenure,form,captain,top,total:clamp(pay+tenure+form+captain,0,100),
     tenureSeasons:gg.tenureSeasons||0};
 }
 /* 提交要求时的成功率（确定性预览）：门槛处 45%，每高 1 分 +1.2%，封顶 92% */
@@ -4842,7 +5237,7 @@ function refreshClubStrength(g){
   const ranks=L.groupRanks||null;
   const promoted=!!gg.promotedThisSeason;
   gg.league=createLeague(gg.clubTier,gg.clubIdx,ranks,calcCA(gg),promoted,
-    gg.clubName,gg.clubCrestKey,gg.clubBoost||0,gg.squadShift||null);
+    gg.clubName,gg.clubCrestKey,gg.clubBoost||0,gg.squadShift||null,narrativeCfg(gg).tierGapMul||1);
   if(gg.league.teams[gg.clubIdx]){
     gg.league.teams[gg.clubIdx].name=myClubName(gg);
     gg.league.teams[gg.clubIdx].ca=Math.round(calcCA(gg)*0.95);
@@ -5066,10 +5461,27 @@ function acceptOffer(idx){
   /* 换队后必须重建联赛：积分榜、赛程、球迷态度、排名都指向新球队；
      否则数据面板的「联赛排名」还在读旧联赛的旧队，赛季结算也会对不上。 */
   resetSquadShift(G);   /* 换了联赛池子（或至少换了身份）→ 班底偏移重来 */
+  /* 1205.1 P3：转会 = 换更衣室。袖标留在旧东家（袖标是队内地位，不是个人荣誉），
+     挂牌状态一并清除（你已经走了，旧东家的名单与你无关）；
+     新东家的教练是另一个人 —— 重新掷一位（这是玩家真实动作，消耗主流合理）。
+     管理层目标与半程约谈标记清零：新东家不会拿旧东家的承诺考核你。 */
+  G.captain=null;
+  G.boardListed=false;
+  G.boardGoal=null;
+  G.boardTalk=null;
+  G.boardTalkPending=null;
+  G.boardTalkDone=false;
+  G.boardExpectSeason=-1;
+  if(narrativeCfg(G).coachSystem){
+    G.coach=rollCoach(G,0);
+    if(!Array.isArray(G.eventsLog)) G.eventsLog=[];
+    G.eventsLog.push({type:'coachChange',season:G.season,round:viewRound||0,
+      text:`新东家的主教练是${G.coach.name}，打法${COACH_STYLE_BY_ID[G.coach.style].name}。一切从头证明自己。`});
+  }else G.coach=null;
   /* 1205.0c：伤病是「你这个人」的状态，跟着你走 —— 换队不清伤、不重置预算
      （预算按季不按队）。新东家的队医接手同一份康复计划。 */
   G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G), false, G.clubName, G.clubCrestKey,
-    0, G.squadShift);
+    0, G.squadShift, narrativeCfg(G).tierGapMul||1);
   if(G.league.teams[G.clubIdx]){
     G.league.teams[G.clubIdx].name=G.clubName;
     G.league.teams[G.clubIdx].ca=Math.round(calcCA(G)*0.95);
@@ -5489,6 +5901,52 @@ function migrateSave(S){
     S.injuryBudgetPlayer=clamp(S.injuryBudgetPlayer,0,PLAYER_INJURY_BUDGET*(NARRATIVE[S.narrative].injuryBudgetMul||1));
   }
   if(!('injuryNews' in S)) S.injuryNews=null;
+  /* 1205.1 P3：教练 / 管理层 / 袖标的存档兜底。
+     ------------------------------------------------------------
+     老档（1205.0x 及更早）没有这些字段。分两种情况：
+       · stable 档 → 全部清空，读回来与 1204.x 逐比特一致（零 RNG）；
+       · drama/brutal 老档 → **补一位教练**，但不追溯补发袖标/挂牌/目标
+         （那需要历史名次与年资轨迹，追溯等于凭空发奖）。
+     注意 ensureCoach 会掷骰 —— 这是读档路径的一次性状态补齐，
+     与 migrateSave 里既有的 createLeague 重建同性质，不进预览路径。
+     教练结构做严格校验（风格必须是已知 id，数值钳制防手改跑飞）。 */
+  if(!NARRATIVE[S.narrative].coachSystem){
+    S.coach=null; S.boardTalk=null; S.boardGoal=null;
+    S.boardTalkDone=false; S.boardListed=false; S.captain=null;
+    S.pendingCoachNews=[]; S.boardTalkPending=null;
+  }else{
+    const c=S.coach;
+    if(c&&typeof c==='object'&&COACH_STYLE_BY_ID[c.style]){
+      if(typeof c.name!=='string'||!c.name) c.name='徐建国';
+      c.tenure=clamp(Math.round(c.tenure||1),1,40);
+      c.seasons=clamp(Math.round(c.seasons||0),0,40);
+      c.trust=clamp(Math.round(c.trust||COACH_TRUST_BASE),0,100);
+      c.badSeasons=clamp(Math.round(c.badSeasons||0),0,COACH_SACK_PATIENCE);
+      S.coach=c;
+    }else S.coach=rollCoach(S,0);
+    /* 袖标：结构校验 + 资格复核（年资/定位不够就摘，不凭空保留） */
+    if(S.captain&&typeof S.captain==='object'
+       &&(S.tenureSeasons||0)>=CAPTAIN_TENURE_MIN&&S.roleId==='key'){
+      S.captain={season:clamp(Math.round(S.captain.season||S.season),1,99),
+        round:clamp(Math.round(S.captain.round||0),0,38)};
+    }else S.captain=null;
+    S.boardListed=!!S.boardListed;
+    S.boardTalkDone=!!S.boardTalkDone;
+    /* 未报告的约谈跨版本不弹（与伤病报告同纪律） */
+    if(S.boardTalk&&(!S.boardTalk.reported)) S.boardTalk=null;
+    if(S.boardTalkPending) S.boardTalkPending=null;
+    if(S.boardGoal&&typeof S.boardGoal==='object'){
+      S.boardGoal.target=clamp(Math.round(S.boardGoal.target||10),1,20);
+      S.boardGoal.from=clamp(Math.round(S.boardGoal.from||10),1,20);
+      S.boardGoal.expect=clamp(Math.round(S.boardGoal.expect||12),1,20);
+      if(S.boardGoal.season!==S.season) S.boardGoal=null;
+    }else S.boardGoal=null;
+    if(!Array.isArray(S.pendingCoachNews)) S.pendingCoachNews=[];
+    /* 跨版本读档不弹旧的换帅/袖标提示（那些是「当时」的事） */
+    S.pendingCoachNews=[];
+  }
+  if(typeof S.boardExpectSeason!=='number') S.boardExpectSeason=-1;
+  if(typeof S.boardExpectPos!=='number') S.boardExpectPos=0;
   S.winterUsed=!!S.winterUsed;
   if(typeof S.midSeasonTransfer!=='number') S.midSeasonTransfer=0;
   S.midSeasonTransfer=clamp(Math.round(S.midSeasonTransfer),0,38);
@@ -5515,8 +5973,13 @@ function migrateSave(S){
     if(og) S.duty=og.name;
   }
   /* 1202.7：周期谈判层移除 —— 旧档的周期评分/沟通状态/保位标记清掉，
-     补上纯表现驱动的冷却与待弹谈话字段。定位本身原样保留。 */
-  delete S.cycleRatings; delete S.coach; delete S.coachCycle;
+     补上纯表现驱动的冷却与待弹谈话字段。定位本身原样保留。
+     1205.1 P3 注意：这里**不能** delete S.coach —— 上面 P3 段刚按
+     coachSystem 补好/校验过教练实体（drama/brutal 老档靠它补教练）。
+     旧周期谈判的 coach 字段与 P3 教练实体同名，但 P3 段已把非法结构
+     重建为合法实体，此处再删等于把刚补的教练又抹掉（读档后 coach 恒空）。
+     coachCycle / coachRoleStale / roleDemoted 仍是旧周期字段，照删。 */
+  delete S.cycleRatings; delete S.coachCycle;
   delete S.coachRoleStale; delete S.roleDemoted;
   if(typeof S.roleChangeCd!=='number') S.roleChangeCd=0;
   if(!('roleTalk' in S)) S.roleTalk=null;
@@ -5682,7 +6145,7 @@ function migrateSave(S){
     || +L.tier!==S.clubTier || L.playerIdx!==S.clubIdx
     || !L.teams[S.clubIdx];
   if(badLeague){
-    S.league=createLeague(S.clubTier,S.clubIdx,null,calcCA(S),false,S.clubName,S.clubCrestKey,S.clubBoost||0,S.squadShift||null);
+    S.league=createLeague(S.clubTier,S.clubIdx,null,calcCA(S),false,S.clubName,S.clubCrestKey,S.clubBoost||0,S.squadShift||null,narrativeCfg(S).tierGapMul||1);
     if(S.league.teams[S.clubIdx]){
       S.league.teams[S.clubIdx].name=S.clubName||clubName(S.clubTier,S.clubIdx);
       S.clubName=S.league.teams[S.clubIdx].name;

@@ -1276,6 +1276,11 @@ body{
    模拟就此卡死（玩家实测：「模拟过程中如果遭遇伤病会卡住」）。
    58 高于过场 56 与训练过场 55，仍低于确认框 70（确认框永远最上）。 */
 #inj-layer{z-index:58}
+/* 1205.1 P3：管理层谈话层同理 —— 模拟过场里也会弹（半程约谈），
+   必须高于 .sim-cine(56)/.train-cine(55)，否则 await 永不 resolve。
+   与队医报告同取 58：两者不会同时出现（约谈在第 19 轮结算后，
+   伤病报告在同一次 maybeShowReport 链里排队），不需要再分高低。 */
+#board-layer{z-index:58}
 .overlay.show{display:flex;animation:fadeIn .2s ease both}
 @keyframes fadeIn{from{opacity:0}to{opacity:1}}
 .panel{background:#fff;border:4px solid var(--ink);border-radius:20px;max-width:420px;width:100%;max-height:82vh;
@@ -3221,3 +3226,68 @@ input:focus-visible{outline:3px solid var(--cyan);outline-offset:1px}
 .inj-plan-med{margin-top:8px;font-size:11.5px;font-weight:800;
   color:var(--grass-d);background:var(--grass-bg);
   border:2px solid var(--ink);border-radius:8px;padding:6px 10px}
+
+/* ============================================================
+   1205.1 P3 · 教练卡 / 队长袖标 / 管理层目标（现状面板）
+   ------------------------------------------------------------
+   三块都只在 drama/brutal 显示，stable 整块 display:none ——
+   稳定档的面板与 1204.x 完全一样，不多一行。
+   配色分工：教练=墨色系（中性信息）/ 袖标=草绿（正向荣誉）/
+   管理层=琥珀（警示但不是灾难，比伤病的淡红轻一档）。
+   ============================================================ */
+.st-coach-card{border:2.5px solid var(--ink);border-radius:12px;overflow:hidden;
+  background:#fff;box-shadow:var(--hard-sh-sm);margin-top:2px}
+.st-cc-head{display:flex;justify-content:space-between;align-items:center;gap:10px;
+  padding:8px 12px;background:var(--bg);border-bottom:2.5px solid var(--ink)}
+.st-cc-head b{font-size:14px;font-weight:900;color:var(--ink);letter-spacing:.3px}
+.st-cc-head span{font-size:11.5px;font-weight:900;color:var(--ink-2);
+  background:#fff;border:2px solid var(--ink);border-radius:8px;padding:2px 8px;
+  white-space:nowrap}
+.st-cc-desc{font-size:11.5px;font-weight:700;line-height:1.65;color:var(--ink-2);
+  padding:8px 12px 4px}
+.st-cc-meta{font-size:11px;font-weight:800;color:var(--muted);padding:0 12px 9px}
+
+/* 队长袖标：草绿正向色。戴上才显示，摘掉即隐藏（不是终身荣誉） */
+.st-captain{border:2.5px solid var(--ink);border-radius:12px;overflow:hidden;
+  background:#fff;box-shadow:var(--hard-sh-sm);margin-top:2px}
+.st-cap-head{display:flex;justify-content:space-between;align-items:center;gap:10px;
+  padding:8px 12px;background:var(--grass-bg);border-bottom:2.5px solid var(--ink)}
+.st-cap-head b{font-size:12.5px;font-weight:900;color:var(--grass-dd);letter-spacing:.5px}
+.st-cap-head span{font-size:11.5px;font-weight:900;color:var(--ink)}
+.st-cap-note{font-size:11px;font-weight:700;line-height:1.6;color:var(--ink-2);
+  padding:8px 12px 9px}
+
+/* 管理层目标：琥珀警示。比伤病的淡红轻一档 —— 这是「要求」不是「坏消息」 */
+.st-board{border:2.5px solid var(--ink);border-radius:12px;overflow:hidden;
+  background:#fff;box-shadow:var(--hard-sh-sm);margin-top:2px}
+.st-bd-head{display:flex;justify-content:space-between;align-items:center;gap:10px;
+  padding:8px 12px;background:var(--pop-bg);border-bottom:2.5px solid var(--ink)}
+.st-bd-head b{font-size:12.5px;font-weight:900;color:#8a4b00;letter-spacing:.5px}
+.st-bd-head span{font-size:11.5px;font-weight:900;color:var(--ink);white-space:nowrap}
+.st-bd-note{font-size:11px;font-weight:700;line-height:1.6;color:var(--ink-2);
+  padding:8px 12px 9px}
+
+/* 管理层谈话层：复用 coach-panel 的卡片语言 */
+.board-panel{max-width:420px}
+.bd-say{font-size:13px;line-height:1.7;background:var(--bg);
+  border:2px solid var(--ink);border-radius:12px;padding:11px 13px;
+  color:var(--ink);font-weight:700;margin-bottom:10px}
+.bd-goal{margin-bottom:10px}
+.bd-goal-row{display:flex;justify-content:space-between;align-items:baseline;gap:10px;
+  padding:7px 2px;border-bottom:1.5px dashed rgba(27,27,47,.12);
+  font-size:12.5px;line-height:1.6}
+.bd-goal-row b{font-weight:900;color:var(--ink)}
+.bd-goal-row span{font-weight:800;color:var(--ink-2);text-align:right}
+.bd-note{font-size:11px;font-weight:700;line-height:1.6;color:var(--ink-2);
+  margin-bottom:10px}
+
+/* 模拟过场：换帅行（墨色中性）/ 袖标行（草绿）/ 管理层行（琥珀）。
+   与伤缺行同一套 .sim-row 语言，只换底色与标签色。 */
+.sim-row.coach{background:var(--bg)}
+.sim-row.coach .sr-k{background:var(--ink-2)}
+.sim-row.cap{background:var(--grass-bg)}
+.sim-row.cap .sr-k{background:var(--grass-d)}
+.sim-row.board{background:var(--pop-bg)}
+/* board 标签用深琥珀 #8a4b00（与管理层卡头同色），白字 6.80:1。
+   不用 --pop-d：白字压橙实测只有 2.93:1，连大字标准都不到。 */
+.sim-row.board .sr-k{background:#8a4b00}

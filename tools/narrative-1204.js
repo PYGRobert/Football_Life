@@ -28,12 +28,13 @@ console.log('-- A 结构锁 --');
 ok('NARRATIVE 配置表三档齐全',
   /const NARRATIVE=\{/.test(eng)
   &&/stable:\{/.test(eng)&&/drama:\{/.test(eng)&&/brutal:\{/.test(eng));
-/* 1205.0：drama 已实装解锁，brutal 仍留 P3。
-   本条跟随实装进度，但**意图不变**：未实装的档位必须 enabled:false。 */
-ok('已实装档可选、未实装档置灰（1205.0：stable+drama 开，brutal 关）',
+/* 1205.1：三档全部实装解锁（brutal 五参数已接真实计算点）。
+   本条跟随实装进度，但**意图不变**：未实装的档位必须 enabled:false。
+   当前无未实装档 —— 三档都 enabled:true。 */
+ok('已实装档可选（1205.1：stable+drama+brutal 全开）',
   /id:'stable', name:'稳定发挥', tag:'推荐', enabled:true,/.test(eng)
   &&/id:'drama', name:'戏剧性', tag:'[^']+', enabled:true,/.test(eng)
-  &&/id:'brutal', name:'残酷挑战', tag:'即将开放', enabled:false,/.test(eng));
+  &&/id:'brutal', name:'残酷挑战', tag:'[^']+', enabled:true,/.test(eng));
 ok('stable 全部参数取「不改变现有行为」的值',
   /coachSystem:false,\s*\/\*[^*]*\*\/\s*\n\s*injuryEvents:false,/.test(eng)
   &&/squadDrift:false,/.test(eng)
@@ -100,11 +101,11 @@ ok('narrativeCfg 非法值回落 stable',
   &&run('narrativeCfg({}).id')==='stable');
 ok('不传 narrative 开档 → stable',
   run('(function(){newGame("N","前锋","genius","tech","poacher","none",424242);return G.narrative;})()')==='stable');
-/* 1205.0：drama 已实装 → 正常开出 drama；brutal 仍未实装 → 回落 stable。
-   意图不变：未实装档位永远开不出来。 */
-ok('传已实装档位正常生效、未实装档位回落 stable',
+/* 1205.1：三档全部实装 → 传任何已实装档位都正常生效。
+   意图不变：未实装档位永远开不出来（当前无未实装档）。 */
+ok('传已实装档位正常生效（1205.1：三档全开）',
   run('(function(){newGame("N","前锋","genius","tech","poacher","none",424242,"drama");return G.narrative;})()')==='drama'
-  &&run('(function(){newGame("N","前锋","genius","tech","poacher","none",424242,"brutal");return G.narrative;})()')==='stable');
+  &&run('(function(){newGame("N","前锋","genius","tech","poacher","none",424242,"brutal");return G.narrative;})()')==='brutal');
 ok('传非法字符串 → 回落 stable',
   run('(function(){newGame("N","前锋","genius","tech","poacher","none",424242,"xxx");return G.narrative;})()')==='stable');
 /* RNG 零漂移：stable 开档与不传第 8 参必须逐比特一致 */
@@ -145,7 +146,7 @@ const mig=JSON.parse(run(`(function(){
   return JSON.stringify({a:a.narrative,b:b.narrative,c:c.narrative,d:d.narrative,e:e.narrative});
 })()`));
 ok('老档无 narrative → stable', mig.a==='stable', JSON.stringify(mig));
-ok('老档写着未实装档位（brutal）或非法值 → 回落 stable', mig.b==='stable'&&mig.d==='stable');
+ok('老档写着非法值 → 回落 stable（brutal 1205.1 已实装 → 保留）', mig.b==='brutal'&&mig.d==='stable');
 ok('老档已是 stable → 原样保留', mig.c==='stable');
 ok('老档已是 drama（1205.0 已实装）→ 原样保留', mig.e==='drama');
 /* 存档往返 */
@@ -178,20 +179,23 @@ console.log('\n-- C UI 实调 --');
   const listHtml=els['narr-list'].innerHTML;
   ok('渲染三个风格按钮', (listHtml.match(/class="opt-box/g)||[]).length===3, String((listHtml.match(/class="opt-box/g)||[]).length));
   ok('stable 默认选中', /opt-box active" data-id="stable"/.test(listHtml));
-  ok('未实装档（brutal）带 locked 类，已实装档不带',
-    /opt-box locked" data-id="brutal"/.test(listHtml)
+  ok('三档全部已实装，无 locked 类（1205.1）',
+    !/opt-box locked" data-id="brutal"/.test(listHtml)
     &&!/opt-box locked" data-id="drama"/.test(listHtml)
     &&!/opt-box locked" data-id="stable"/.test(listHtml));
-  ok('只有未实装档带 aria-disabled（1205.0：仅 brutal 一个）',
-    (listHtml.match(/aria-disabled="true"/g)||[]).length===1);
+  ok('无 aria-disabled（1205.1：三档全开）',
+    (listHtml.match(/aria-disabled="true"/g)||[]).length===0);
   ok('说明区展示风格名与描述',
     els['narr-desc'].innerHTML.includes('稳定发挥')
     &&els['narr-desc'].innerHTML.includes('成绩由实力与决策决定'));
-  /* 切到未实装档位：wizNextEnabled 应判 false（纯函数口径） */
-  ok('未实装档不可作为有效选择（brutal 关 / stable+drama 开）',
-    vm.runInContext('!!(NARRATIVE["brutal"]&&NARRATIVE["brutal"].enabled)',uctx)===false
+  /* 1205.1 P3：brutal 已实装解锁 —— 三档均为有效选择。
+     保留原意图的另一半：非法档位（不在 NARRATIVE 表内）不可选。 */
+  ok('三档均可作为有效选择（1205.1 全开）',
+    vm.runInContext('!!(NARRATIVE["brutal"]&&NARRATIVE["brutal"].enabled)',uctx)===true
     &&vm.runInContext('!!(NARRATIVE["stable"]&&NARRATIVE["stable"].enabled)',uctx)===true
     &&vm.runInContext('!!(NARRATIVE["drama"]&&NARRATIVE["drama"].enabled)',uctx)===true);
+  ok('非法档位不可作为有效选择',
+    vm.runInContext('!!(NARRATIVE["chaos"]&&NARRATIVE["chaos"].enabled)',uctx)===false);
 }
 
 /* ---------- D 章 · 属性讲解弹窗时机（DOM 实调） ----------

@@ -980,12 +980,17 @@ console.log('\n-- G 模拟关键事件端到端 --');
     grun('simTestNoWait=true;');
     gtoasts.length=0;
     const p=grun(`runSimSeason(normalizeSimPlan({stop:false,stopInjury:${stopInjury}}))`);
-    /* 轮询：报告层亮了就点掉；赛季报告亮了也点掉（模拟玩家一路确认） */
+    /* 轮询：报告层亮了就点掉；赛季报告亮了也点掉（模拟玩家一路确认）。
+       1205.1 P3：管理层约谈层（board-layer）与队医报告同纪律 ——
+       模拟里 await 玩家点掉才继续，不点就卡在第 19 轮。这里一并自动确认。 */
     let clicked=false, waited=0, tailConfirmed=false;
     while(waited<8000){
       if(gels['inj-layer']._cls.has('show')){
         const b=gels['inj-ok']; if(b&&b.onclick) b.onclick({target:b});
         clicked=true;
+      }
+      if(gels['board-layer']&&gels['board-layer']._cls.has('show')){
+        const b=gels['bd-ok']; if(b&&b.onclick) b.onclick({target:b});
       }
       if(gels['ov-report']&&gels['ov-report']._cls.has('show')){
         const b=gels['rp-ok']; if(b&&b.onclick){ b.onclick({target:b}); tailConfirmed=true; }

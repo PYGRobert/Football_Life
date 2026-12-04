@@ -57,8 +57,8 @@ function roundRobin(n){
    不传则按 CA 排名分集团（新档 / 首次进入该级别）。
    playerCA（可选）= 玩家综合能力。传入后玩家那一队会按「玩家带动球队」
    的做法增强攻防，否则练到多强都带不动球队升级。 */
-function createLeague(tierId, playerIdx, groupRanks, playerCA, promoted, playerName, playerCrestKey, clubBoost, squadShift){
-  const strength=leagueStrength(tierId, groupRanks||null, playerCA, playerIdx, promoted, playerName, playerCrestKey, clubBoost||0, squadShift||null);
+function createLeague(tierId, playerIdx, groupRanks, playerCA, promoted, playerName, playerCrestKey, clubBoost, squadShift, tierGapMul){
+  const strength=leagueStrength(tierId, groupRanks||null, playerCA, playerIdx, promoted, playerName, playerCrestKey, clubBoost||0, squadShift||null, tierGapMul||1);
   const teams=strength.map((t,i)=>({
     idx:i, name:t.name, ca:t.ca, style:t.style, atk:t.atk, def:t.def, strength:t.strength,
     /* 1203.19：队徽权威键随队对象走（玩家队=出身队徽，AI 队=池位） */
@@ -119,14 +119,30 @@ function formGauss(){
   while(v<=1e-9) v=rnd();
   return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v);
 }
-/* 抽一场的球员状态因子（均值 1）。prev = 上一场因子，用于惯性。 */
-function playerFormRoll(prev){
-  const raw=1+formGauss()*PLAYER_FORM_SD;
-  const f=Math.max(PLAYER_FORM_MIN,Math.min(PLAYER_FORM_MAX,raw));
+/* 抽一场的球员状态因子（均值 1）。prev = 上一场因子，用于惯性。
+   ------------------------------------------------------------
+   1205.1 P3：varMul（可选，默认 1）= 方差倍率，brutal 档传 1.5。
+   只放大**偏离 1 的部分**（raw=1+(gauss*sd)*varMul），
+   不传或传 1 时与 1204.x 逐比特一致（乘法顺序保持 gauss*sd 先算）。
+
+   踩过的坑（探针实测）：直接放大方差会让**均值往上漂**。
+   截断本来是不对称的（下界 0.15 距均值 0.85、上界 2.10 距均值 1.10），
+   方差越大被下界削掉的左尾越多 → vm=1.5 时实测均值 1.0381（+3.8%）。
+   那等于给 brutal 白送 3.8% 的长期产量，与「更不稳定」的设计意图相反，
+   也违反本函数「均值必须锚 1」的铁律（见文件头）。
+   修法：放大方差时把上界收窄到与下界**对称**（2−MIN = 1.85），
+   左右尾被削掉的量相等，均值天然回到 1，不需要任何数值修正系数。
+   代价是超神上限从 2.10 降到 1.85 —— 但 brutal 的「极端」体现在
+   **频率**（sd 0.42→0.63，触界场次多得多），不是单场峰值。 */
+function playerFormRoll(prev, varMul){
+  const vm=(typeof varMul==='number'&&varMul>0)?varMul:1;
+  const raw=1+(formGauss()*PLAYER_FORM_SD)*vm;
+  const hi=vm===1?PLAYER_FORM_MAX:Math.min(PLAYER_FORM_MAX,2-PLAYER_FORM_MIN);
+  const f=Math.max(PLAYER_FORM_MIN,Math.min(hi,raw));
   if(typeof prev==='number' && prev>0){
     /* 惯性：向上一场靠拢一点，但整体均值仍锚在 1 */
     const mixed=f*(1-PLAYER_FORM_CARRY)+prev*PLAYER_FORM_CARRY;
-    return Math.max(PLAYER_FORM_MIN,Math.min(PLAYER_FORM_MAX,mixed));
+    return Math.max(PLAYER_FORM_MIN,Math.min(hi,mixed));
   }
   return f;
 }
@@ -226,12 +242,18 @@ function leaguePlayRound(L, roundIdx, playerScore){
          状态存在球队对象上（pForm），与 simMatch 共用同一份惯性。
          注意 team.form 是 W/D/L 近5场记录，不能混用。 */
       let h=home, a=away;
+      /* 1205.1 P3：brutal 的方差倍率同样作用于 AI 结算路径 ——
+         否则手动打的赛季与模拟的赛季平衡会分叉（1203.6 的既有铁律）。
+         stable/drama 取 1，逐比特不变。narrativeCfg 在 engine.js，
+         运行时才调用，加载顺序无碍；G 不存在时按 stable 处理。 */
+      const fvm=(typeof narrativeCfg==='function')
+        ?(narrativeCfg(typeof G!=='undefined'?G:null).formVarMul||1):1;
       if(home.plAtk!=null && home.wPlayer){
-        home.pForm=playerFormRoll(home.pForm);
+        home.pForm=playerFormRoll(home.pForm,fvm);
         h=Object.assign({},home,matchAtkDef(home,home.pForm));
       }
       if(away.plAtk!=null && away.wPlayer){
-        away.pForm=playerFormRoll(away.pForm);
+        away.pForm=playerFormRoll(away.pForm,fvm);
         a=Object.assign({},away,matchAtkDef(away,away.pForm));
       }
       const lam=leagueMatchLambda(h, a);

@@ -371,10 +371,16 @@ const SQUAD_DRIFT_REVERT = 0.35;    /* 每季向联赛均值回归的比例 */
 const SQUAD_DRIFT_STEP   = 6;       /* 每季随机游走幅度（CA 点） */
 const SQUAD_DRIFT_CAP    = 14;      /* 偏移硬上限（±14 CA ≈ ±8.4%） */
 
-function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted, playerName, playerCrestKey, clubBoost, squadShift){
+function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted, playerName, playerCrestKey, clubBoost, squadShift, tierGapMul){
   const t = LEAGUE_TIERS.find(x => x.id === +tierId);
   if (!t) return [];
   const plan = leagueGroupPlan(tierId, overrideRanks);
+  /* 1205.1 P3：brutal 的强弱压制倍率（tierGapMul:1.05）。
+     集团系数围绕 1 放大偏离部分：争冠 1.28→1.294、保级 0.84→0.832，
+     强队更强、弱队更弱，但**中性档（1.0）不动**，联赛总强度不漂移。
+     def 由放大后的 atk 反解，保持组内 atk^1.5×def^1.4=1（对局中性）。
+     不传或传 1 → 与 1204.x 逐比特一致（所有预览路径都不传）。 */
+  const gap = (typeof tierGapMul==='number' && tierGapMul>0) ? tierGapMul : 1;
   const T = TIER_BASE_STRENGTH[+tierId] || 1;
   /* 1203.6：球员份额用**绝对质量**（跨级别可比），不再用相对本联赛的标准分。
      旧 pres=(CA-mean)/sd 的致命问题：全国联赛 CA 150 是 5★，
@@ -400,8 +406,12 @@ function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted, pl
     const p = plan[i] || { group:'mid', groupName:'中下游', atk:0.98, def:Math.pow(1/Math.pow(0.98,1.5),1/1.4), rank:10 };
     /* 同集团内按 CA 做微小扰动：不改变档位，但避免「队队相同」 */
     const jitter = ((c.ca - t.mean) / t.sd) * 0.02;
-    let teamAtk = (p.atk + jitter) * T;
-    let teamDef = (p.def - jitter * 0.75) / T;
+    /* brutal 强弱压制：先把集团系数围绕 1 放大，再叠 CA 微扰。
+       gap=1 时 pAtk===p.atk、pDef===p.def，逐比特不变。 */
+    const pAtk = gap===1 ? p.atk : 1+(p.atk-1)*gap;
+    const pDef = gap===1 ? p.def : Math.pow(1/Math.pow(pAtk,1.5),1/1.4);
+    let teamAtk = (pAtk + jitter) * T;
+    let teamDef = (pDef - jitter * 0.75) / T;
     /* 1205.0 P2a 班底漂移：AI 队的基本盘按持久偏移量缩放。
        玩家队一律 0（你的班底只由 clubBoost 驱动，见函数头护栏①）。
        不传 squadShift（预览路径）→ 全 0，行为与 1204.x 逐比特一致。 */

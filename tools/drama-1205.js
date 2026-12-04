@@ -28,19 +28,22 @@ const html=read('index.html'),ui=read('js/ui.js'),css=read('assets/style.css'),
 console.log('-- A 结构锁 --');
 ok('drama 已解锁（enabled:true）',
   /id:'drama', name:'戏剧性', tag:'[^']+', enabled:true,/.test(eng));
-ok('stable 仍为推荐档，brutal 仍未实装',
+/* 1205.1 P3：brutal 已解锁，五个压力参数全部接到真实计算点。
+   本套件只锁「三档都实装 + stable 仍是推荐档」，brutal 的细则见 coach-1205.js。 */
+ok('stable 仍为推荐档，brutal 已实装（1205.1 P3）',
   /id:'stable', name:'稳定发挥', tag:'推荐', enabled:true,/.test(eng)
-  &&/id:'brutal', name:'残酷挑战', tag:'即将开放', enabled:false,/.test(eng));
-ok('drama 描述只承诺已落地的玩法（不提教练）',
+  &&/id:'brutal', name:'残酷挑战', tag:'高压', enabled:true,/.test(eng));
+ok('drama 描述覆盖已落地玩法（1205.1 起含教练与袖标）',
   (function(){
     const s=eng.indexOf("id:'drama'"), e=eng.indexOf("id:'brutal'");
     const seg=eng.slice(s,e);
-    return /受伤/.test(seg)&&/班底/.test(seg)&&/冬季转会窗/.test(seg)&&!/教练会更迭/.test(seg);
+    return /受伤/.test(seg)&&/班底/.test(seg)&&/冬窗/.test(seg)
+      &&/教练会换人/.test(seg)&&/管理层/.test(seg)&&/队长袖标/.test(seg);
   })());
-ok('drama 的 coachSystem 仍为 false（教练体系留 P3，不做空承诺）',
+ok('drama 的 coachSystem 已打开（1205.1 P3 教练实体落地）',
   (function(){
     const s=eng.indexOf("id:'drama'"), e=eng.indexOf("id:'brutal'");
-    return /coachSystem:false, injuryEvents:true, squadDrift:true,/.test(eng.slice(s,e));
+    return /coachSystem:true, injuryEvents:true, squadDrift:true,/.test(eng.slice(s,e));
   })());
 ok('UI 置灰完全由 enabled 驱动（不写死档位名）',
   /const cls='opt-box'\+\(id===wiz\.narrative\?' active':''\)\+\(n\.enabled\?'':' locked'\);/.test(ui));
@@ -51,10 +54,10 @@ ok('漂移四常量齐全（每点 0.6% / 回归 0.35 / 步长 6 / 上限 14）'
   &&/const SQUAD_DRIFT_REVERT = 0\.35;/.test(lgs)
   &&/const SQUAD_DRIFT_STEP   = 6;/.test(lgs)
   &&/const SQUAD_DRIFT_CAP    = 14;/.test(lgs));
-ok('leagueStrength / createLeague 第 9 参 squadShift',
-  /function leagueStrength\(tierId, overrideRanks, playerCA, playerIdx, promoted, playerName, playerCrestKey, clubBoost, squadShift\)\{/.test(lgs)
-  &&/function createLeague\(tierId, playerIdx, groupRanks, playerCA, promoted, playerName, playerCrestKey, clubBoost, squadShift\)\{/.test(lg)
-  &&/clubBoost\|\|0, squadShift\|\|null\)/.test(lg));
+ok('leagueStrength / createLeague 第 9 参 squadShift（第 10 参 tierGapMul 向后兼容）',
+  /function leagueStrength\(tierId, overrideRanks, playerCA, playerIdx, promoted, playerName, playerCrestKey, clubBoost, squadShift, tierGapMul\)\{/.test(lgs)
+  &&/function createLeague\(tierId, playerIdx, groupRanks, playerCA, promoted, playerName, playerCrestKey, clubBoost, squadShift, tierGapMul\)\{/.test(lg)
+  &&/clubBoost\|\|0, squadShift\|\|null, tierGapMul\|\|1\)/.test(lg));
 ok('漂移只作用于非玩家队，且钳在 ±CAP 内',
   /const shiftPt = \(squadShift && i!==\+playerIdx\)/.test(lgs)
   &&/clamp\(Math\.round\(squadShift\[i\]\|\|0\), -SQUAD_DRIFT_CAP, SQUAD_DRIFT_CAP\)/.test(lgs));
@@ -575,7 +578,7 @@ console.log('\n-- E 存档兼容 --');
     mig.aNarr==='stable'&&mig.aShift===20&&mig.aShiftZero&&mig.aInj===0
     &&mig.aWinter===false&&mig.aMid===0, JSON.stringify(mig));
   ok('老档写着 drama → 保留（已实装）', mig.bNarr==='drama');
-  ok('老档写着 brutal → 回落 stable（仍未实装）', mig.cNarr==='stable');
+  ok('老档写着 brutal → 保留（1205.1 已实装）', mig.cNarr==='brutal');
   ok('脏 squadShift 被补长并钳到 ±14', mig.dShiftLen===20&&mig.dClamp);
   ok('旧球队伤病字段（injuries/injuryBudget/injuryNews 数组）一律清除', mig.dOldGone);
 }
@@ -758,11 +761,11 @@ console.log('\n-- F UI 实调 --');
   urun("wiz.narrative='drama'; renderNarrList();");
   const nh=els['narr-list'].innerHTML;
   ok('叙事列表：drama 不带 locked', !/opt-box locked" data-id="drama"/.test(nh));
-  ok('叙事列表：brutal 仍带 locked', /opt-box locked" data-id="brutal"/.test(nh));
-  ok('叙事说明区展示 drama 描述', els['narr-desc'].innerHTML.includes('冬季转会窗'));
+  ok('叙事列表：brutal 已解锁不带 locked（1205.1）', !/opt-box locked" data-id="brutal"/.test(nh));
+  ok('叙事说明区展示 drama 描述', els['narr-desc'].innerHTML.includes('冬窗'));
   ok('drama 可作为有效选择推进向导', urun('wiz.step=5; wizNextEnabled()')===true);
   urun("wiz.narrative='brutal';");
-  ok('brutal 不可推进向导', urun('wizNextEnabled()')===false);
+  ok('brutal 可作为有效选择推进向导（1205.1 已实装）', urun('wizNextEnabled()')===true);
 }
 
 console.log(`\n==== drama-1205: ${pass} PASS / ${fail} FAIL ====`);
