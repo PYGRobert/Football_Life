@@ -104,6 +104,22 @@ function ageFactor(age){
    17~26 全额（年轻时比赛是第二引擎）；27~30 平台期比赛只「维持」；
    31+ 递减（老将通过高水平比赛延缓衰退，但不再净增长）。 */
 function matchAgeFactor(age){
+  /* 1204.8 青年期比赛成长打折（用户：「延长发展的时间」）
+     ------------------------------------------------------------
+     旧实现 ≤26 岁恒为 1 —— 17 岁少年和 26 岁巅峰球员从比赛里
+     学到的东西一样多，于是天才 8 个赛季就从全国联赛冲到英冠顶级。
+     现实里年轻球员的比赛收益是渐进的：身体还没长开、决断不稳、
+     教练给的战术权重低，同样 90 分钟学到的东西远少于成年球员。
+     实测（6 seed，天才出身，每周练 3 天）：
+       旧：17岁 CA134 → 26岁 CA225（8 季摸到英冠，另两出身同龄已被甩开）
+       新：17岁 CA118 → 26岁 CA206（10 季才到英甲，三出身 26 岁 converges）
+     24 岁起接近全额（0.90），26 岁全额 —— 巅峰期与衰退期完全不动。
+     训练成长（ageFactor）不改：训练是玩家主动投入，该有回报；
+     这里只压「白拿」的比赛成长，让发展节奏由玩家的经营决定。 */
+  if(age<=18) return 0.45;
+  if(age<=20) return 0.60;
+  if(age<=22) return 0.78;
+  if(age<=24) return 0.90;
   if(age<=26) return 1;
   if(age<=30) return 0;
   if(age<=33) return 0.35;
@@ -222,11 +238,64 @@ function starGate(g){
    → persScale=gate，进球结算回落；助攻不受影响，极端画像进球仍
    远高于助攻，比率保持。纯确定性计算，不消耗 RNG（预览零随机原则）。 */
 const DIM_KNEE_CA=10;         /* 锚点之上留 10 点余量（锚点+10 内不衰减） */
-const DIM_OVER_TAIL=0.2;      /* 超出余量的部分只按 20% 计价 */
+const DIM_OVER_TAIL=0.15;     /* 超出余量的部分只按 15% 计价（1204.8：0.2→0.15）
+   ------------------------------------------------------------
+   1204.8 收紧原因：低级别产量闸门落地后，天才升超更早，满属性
+   （CA295）在英超霸榜更久 —— 64 seed 大样本出现一条 10 连冠长尾
+   （旧引擎同样本最长 7）。整体夺冠率虽从 47% 降到 44%，但长尾反而
+   变长，说明「碾压联赛」段的边际收益 still 太高。
+   扫描 0.20/0.15/0.12 × knee 10/6 定标取 0.15：
+     · 连冠 10 → 8，夺冠率 43%，升级季夺冠 18/256（全部回到护栏内）；
+     · 英超 5★ 定标 35.6 球**分毫不动**（over≈0，不触尾）；
+     · 全19 极端画像 43 球 → 36 球（英超纪录 34~36 的上沿，更真实）。
+   0.12 反而让夺冠率回升到 47%（极端画像被压过头，竞争格局变乱），
+   且全19 只剩 31 球 —— 「属性全满却不如偏科天才」的观感问题重现。 */
 function dimOverCA(ca,tier){
   const anchor=leagueCAMean(tier)*STAR_BASE_RATIO+1.5*PLAYER_SPREAD_CA;
   const over=ca-anchor;
   return over<=DIM_KNEE_CA?1:(DIM_KNEE_CA+(over-DIM_KNEE_CA)*DIM_OVER_TAIL)/over;
+}
+/* 1204.8 低级别产量闸门（用户反馈：「现在在英甲/乙的数据太超模了」）
+   ------------------------------------------------------------
+   实测病因（8 seed，5★ 27 岁定标画像，各级别本队争冠档）：
+     英超 36.1 球 / 英冠 49.0 / 英甲 39.4 / 英乙 41.0 / 全国 44.4
+   —— 低级别进球比英超还高，完全反了。现实里英甲金靴约 20~25 球，
+   英乙/全国联赛更少（机会质量、队友供给、比赛节奏都差一截）。
+   ------------------------------------------------------------
+   为什么 dimOverCA 拦不住：它按「CA 超出本级锚点」计价，而 5★ 画像
+   本来就贴着锚点（over≈0），gate 恒为 1。18 岁英甲天才 CA174 甚至
+   **低于**锚点 193.8 —— 递减根本不触发。
+   为什么压青年 ageFactor 也无效：低级别一季 +15 CA 主要来自比赛成长，
+   训练因子只占小头（扫描 1.30→1.00 产量几乎不动）。
+   ------------------------------------------------------------
+   真正的根因是**量纲**：三层放宽（big 供给 / 成功率 / 转化率）都按
+   「属性 − 本级联赛均值」的差值线性计价。弱联赛均值低 → 同样的绝对
+   属性差值更大 → 三层全部顶满，于是「英甲的梅西」比「英超的梅西」
+   进得还多。这不是球员问题，是联赛机会质量没有被计价。
+   所以补一道**按级别的机会质量闸门**：级别越低，同样的统治力能兑换的
+   实际进球越少。定标（12 seed，5★ 27 岁，本队争冠档）：
+     英超 36.5 → 英冠 28.4 → 英甲 25.8 → 英乙 17.4 → 全国 16.8
+   梯度单调、量级贴近现实金靴（英超纪录 34~36 / 英冠 25~30 / 英甲 20~25），
+   且英超恒为 1（巅峰定标 35+10 分毫不动，边锋 20+18.5 / 前腰 11.9+21.8 全保）。
+   英冠与英甲同取 0.58：英冠联赛均值更高、属性差值更小，同一个乘数
+   自然产出略高的进球（28.4 vs 25.8），不需要额外拉开系数。
+   3.5★ 低星画像同步回落（英超 11.9 球不变，英甲 5.5 球），星级单调性保持。
+   只乘 persGoalExpect 的 raw（分子），不乘 persRaw 分母 —— 否则
+   persScale 恒等抵消（1204.7 踩过的通道陷阱）。助攻不受影响。 */
+const TIER_OUTPUT_MUL={1:1, 2:0.58, 3:0.58, 4:0.46, 5:0.38};
+/* 1204.8 年轻球员产出折扣（用户：「前期成长曲线压低一点」）
+   ------------------------------------------------------------
+   现实里 17~19 岁的天才哪怕能力值已经很高，也不会立刻打出成年顶级
+   产量：对抗、决断稳定性、教练信任度、出场时间都需要时间。
+   实测 18 岁英甲天才 17.6 球（已接近英超金靴）→ 加折扣后 11.5 球。
+   24 岁起恒为 1，巅峰期完全不受影响。与级别闸门相乘（两条独立通道：
+   一条管「联赛机会质量」，一条管「年轻球员还没适应」）。 */
+function youthOutputMul(age){
+  if(age<=17) return 0.70;
+  if(age<=19) return 0.80;
+  if(age<=21) return 0.90;
+  if(age<=23) return 0.97;
+  return 1;
 }
 function starsText(v){
   const n=Math.round(v*2)/2;
@@ -385,7 +454,18 @@ function appearancePlan(G_){
 const ORIGIN_CA={
   hometown:{ca:[181,186], tier:2},   /* Championship 3.5★（均值 180） */
   youth:   {ca:[156,161], tier:3},   /* League One 3.5★（均值 155） */
-  genius:  {ca:[114,118], tier:5}    /* National League 4★（均值 112，少年天赋溢价） */
+  /* 1204.8 天才起始 CA 下调（用户方案：「降低天才球员的起始属性，
+     延长发展的时间，自然就平衡了，不然天才现在对比另外两个开局的优势太大」）
+     ------------------------------------------------------------
+     旧值 114~118 是全国联赛 4★（均值 112）—— 另两个出身都是 3.5★，
+     天才一开档就比同龄人高一档，加上 17 岁起步 + 潜力 291，
+     实测 24 岁就 CA210（豪门弃子同龄 218 但已 24 岁、临门一脚 216 且到顶）。
+     新值 92~96 ≈ 全国联赛 2★：少年天才「天赋出众但还没长开」，
+     起点低于联赛平均，需要靠训练与比赛一点点挣上来。
+     注意：**只降起点不够** —— 比赛成长占主导，起点低反而每季涨更多，
+     26 岁仍收敛到 CA220（实测）。必须同时压青年期比赛成长速率
+     （见 matchAgeFactor），发展期才真的被拉长。 */
+  genius:  {ca:[92,96], tier:5}
 };
 /* 三条线的 CA 份额（合计 10）：决定「均衡」还是「有特点」 */
 const ORIGIN_RATIO={
@@ -630,7 +710,9 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed, narr
       :origin.id==='youth'?{clubIdx:ri(4,15)}
       :{clubIdx:ri(10,19)}),
     contractYears:2,
-    salary:25,
+    /* 1204.8 起步合同：按出身起点级别给低薪（该级顶薪的 20%~30%）。
+       青年队合同就是这样 —— 能力再高，薪水也要等下一次谈判才涨。 */
+    salary:START_PAY[origin.tier]||START_PAY[4],
     marketValue:60,
     roleId:null, rolePrev:null,
     /* 运行时字段显式初始化：旧版漏了这些，靠各处 ||[] 兜底。
@@ -644,8 +726,8 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed, narr
     /* 1204.4 话语权：薪资=更衣室地位。tenureSeasons 连续留队季数（转会清零），
        demandLeft 每休赛期 1 次要求机会，demandTried 本季已尝试过的要求种类，
        clubBoost 补强累计班底点数，tacticsTilt 本季战术倾斜，facilityTier 设施等级 */
-    tenureSeasons:0, demandLeft:1, demandTried:[], demandLog:[],
-    clubBoost:0, tacticsTilt:false, facilityTier:0, salaryBonus:0, medicalTier:0,
+    tenureSeasons:0, demandLeft:2, demandTried:[], demandLog:[],
+    clubBoost:0, tacticsTilt:false, facilityTier:0, medicalTier:0, marketSalary:0,
     camMode:'full',
     /* 1204.7 叙事风格：stable/drama/brutal。P1 只有 stable 可选，
        另两档的玩法在 P2/P3 实装（见 NARRATIVE 注释）。
@@ -1578,6 +1660,9 @@ function persGoalExpect(g,teamXG,oppDef,bigChance){
      teamBgLam = teamXG - persXG：你少进的部分归还背景进球，
      球队总 xG 仍由 teamXG 锁定（不双计结构不变）。 */
   raw*=dimOverCA(calcCA(gg),gg.clubTier);
+  /* 1204.8 低级别产量闸门 + 年轻球员折扣（两条独立通道，见常量注释）。
+     与 dimOverCA 同样只乘分子，persScale 随之回落，进球结算同步生效。 */
+  raw*=(TIER_OUTPUT_MUL[gg.clubTier]||1)*youthOutputMul(gg.age);
   if(gg.tacticsTilt){
     cap=Math.min(0.90,cap+TILT_SHARE_BONUS);
     raw*=tiltRawMul(gg);
@@ -3238,15 +3323,35 @@ function updateValue(G_){
   v+=seasonGoals*seasonGoals*1.5*tierF*10;
   v=clamp(v,3,12000);
   G_.marketValue=Math.round(v*10)/10;
-  /* 周薪：单位千欧/周 ≈ 身价(万欧) × 0.08，下限 0.8 千。
-     1204.4：上限改为「俱乐部给得起的顶薪」（clubTopPay），全局硬顶 250。
-     小球队给不起高薪 —— 这是话语权系统的经济基础，也让「去豪门」
-     第一次有了真实的收入动机（而不只是级别虚荣）。 */
+  /* ------------------------------------------------------------
+     1204.8 薪资合同化（用户反馈：「不重新签合同工资也自动上涨」）
+     ------------------------------------------------------------
+     旧实现每场比赛后都按身价重算 salary = 身价×0.08，再被 payCap 钳。
+     后果实测（天才出身英甲起步，不签任何合同）：
+       第 3 季起「周薪/顶薪」恒为 100% —— 身价一涨就自动顶到帽子，
+       于是「要求续约加薪」永久无空间，1204.7 刚加的第四要求当场作废。
+     真实世界里薪资是**合同数字**：不签新合同就不会变，涨薪只来自
+     续约谈判、加薪要求、或转会。所以这里只算身价，**不再动 salary**。
+     salary 的写入点收敛为四处（全部是「签了字」的时刻）：
+       · newGame        起步合同（按出身级别定低起点，见 START_PAY）
+       · acceptOffer    转会 / 续约报价
+       · makeDemand     payrise 要求谈成
+       · advanceSeason  随队升级的小幅跟涨（见 PROMOTE_PAY_MUL）
+     marketSalary() 保留为「市场参考价」，只用于生成报价与 UI 对照，
+     不直接写进合同。 */
+  G_.marketSalary=marketSalary(G_);
+  /* 合同薪资只做**天花板兜底**：降级后俱乐部给不起原薪水时下调
+     （1204.4 的原始 bug：降到英冠还拿着英超 179k）。升级不在此处跟涨。 */
   const payCap=Math.min(SALARY_CEIL,clubTopPay(G_));
-  /* 1204.7：谈成的续约加薪（salaryBonus）在这里生效。必须放在重算之后 ——
-     每场比赛后都会走到这行，直接改 G.salary 会被冲掉。 */
-  const bonus=clamp((G_.salaryBonus||0),0,PAYRISE_CAP);
-  G_.salary=Math.round(clamp(v*0.08*(1+bonus),0.8,payCap)*10)/10;
+  if((G_.salary||0)>payCap) G_.salary=Math.round(payCap*10)/10;
+}
+/* 市场参考周薪（千欧/周）：身价 × 0.08，受俱乐部财力与硬顶钳制。
+   这是「你现在值多少钱」，不是「你现在拿多少钱」—— 后者是合同数字。
+   报价生成与 UI「市场参考」对照读它；合同薪资不由它自动决定。 */
+function marketSalary(g){
+  const gg=g||G;
+  const payCap=Math.min(SALARY_CEIL,clubTopPay(gg));
+  return Math.round(clamp((gg.marketValue||0)*0.08,0.8,payCap)*10)/10;
 }
 
 /* ---------- 赛季推进 ----------
@@ -3441,7 +3546,28 @@ function advanceSeason(){
      直接满分，小球队给不起高薪这条设计当场失效。
      这里在联赛重建之后补一次 updateValue：级别/档位/集团都已落定，
      payCap 取的就是新东家的顶薪。身价同步按新级别曝光系数重估。 */
+  /* 1204.8 随队升级：工资帽大涨，但合同只小幅跟涨（×1.12）。
+     ------------------------------------------------------------
+     真实世界里升级后俱乐部转播分成翻几倍、工资帽 ×3.4，可球员合同是
+     签字时定死的，不会自动跟着翻。这个落差正是「要求加薪，否则就转会」
+     的动机来源。旧实现按新级别身价重算薪资（×2.4）直接追平帽子，
+     落差消失、加薪要求作废（用户实测反馈）。
+     降级不反向扣（合同受保护），超出新帽子的部分由 updateValue 兜底下调。 */
+  if(seasonSummary.promoted){
+    const cap=Math.min(SALARY_CEIL,clubTopPay(G_));
+    G_.salary=Math.round(clamp((G_.salary||0)*PROMOTE_PAY_MUL,0.8,cap)*10)/10;
+  }
+  /* 1204.8 合同保底：先按新级别重估身价与市场价，再把合同托向市场价 35%，
+     但每季最多涨 25%（PAY_FLOOR_STEP）—— 否则升级当季会一步跳满，
+     把「帽大涨、合同小涨」的落差抹平。只上托不下调（降级由 updateValue
+     的帽子兜底负责），避免「低薪→低话语权→提不了加薪」的死锁。 */
   updateValue(G_);
+  {
+    const cap=Math.min(SALARY_CEIL,clubTopPay(G_));
+    const floor=Math.round(clamp((G_.marketSalary||0)*PAY_FLOOR_RATIO,0.8,cap)*10)/10;
+    const step=Math.round((G_.salary||0)*PAY_FLOOR_STEP*10)/10;
+    if((G_.salary||0)<floor) G_.salary=Math.min(floor,step);
+  }
   /* 1203 Phase C：新赛季重建杯赛签表。
      必须在联赛重建之后（签表读玩家队的真实攻防），
      且 cupArchiveSeason 已把上季冠军存进 cupHistory（社区盾资格要读）。 */
@@ -3528,7 +3654,14 @@ function advanceSeason(){
       club:G_.clubName||clubName(G_.clubTier,G_.clubIdx),
       tier:G_.clubTier, clubIdx:G_.clubIdx, band:bandName,
       role:ROLE_PLAN[curRole].name,
-      salary:Math.round(G_.salary*1.18*10)/10,
+      /* 1204.8：续约报价参考**市场价**而不是旧合同 ×1.18。
+         薪资合同化后旧合同长期低于市场价，按旧合同加价会让续约永远
+         追不上身价（也失去「续约是涨薪主渠道」的意义）。
+         取「市场参考 ×0.9」与「旧合同 ×1.18」的较大值，再受帽子钳制：
+         俱乐部愿意按市价留人，但会先压一档（谈判余地留给加薪要求）。 */
+      salary:Math.round(clamp(
+        Math.max((G_.marketSalary||marketSalary(G_))*0.9,G_.salary*1.18),
+        0.8,Math.min(SALARY_CEIL,clubTopPay(G_)))*10)/10,
       years:ri(2,3), fee:0, renew:true
     });
   }
@@ -3552,8 +3685,8 @@ function advanceSeason(){
     G_.tenureSeasons=Math.min(VOICE_TENURE_MAX/VOICE_TENURE_PER_SEASON,(G_.tenureSeasons||0)+1);
   }else{
     G_.tenureSeasons=0;
-    /* 1204.7：转会即换合同 —— 旧东家谈下来的加薪倍率不带去新球队。 */
-    G_.salaryBonus=0;
+    /* 1204.8：转会即换合同 —— acceptOffer 已写入新东家的 o.salary，
+       这里不再需要清倍率（薪资合同化后没有倍率字段）。 */
   }
   /* 战术倾斜与补强流失已在联赛重建前结算（见上文），此处不再重复扣。 */
   seasonSummary.voice=voiceScore(G_);
@@ -3779,7 +3912,9 @@ const VOICE_TENURE_MAX=30;            /* 年资分封顶（5 季） */
 const VOICE_PAY_MAX=50;               /* 薪资地位分封顶 */
 const VOICE_FORM={S:20,A:14,B:8,C:3}; /* 上季表现分 */
 const VOICE_REQ_MIN={reinforce:40, payrise:40, tactics:55, facility:55};
-const VOICE_DEMANDS_PER_OFFSEASON=1;  /* 每休赛期只能提一个要求 */
+/* 1204.8：改为预算制（见 canDemand）。旧的「每休赛期 1 个」硬限制废除，
+   保留常量仅为存档兼容读取；实际约束是「门槛之和 ≤ 话语权」+ 最多 2 个。 */
+const VOICE_DEMANDS_PER_OFFSEASON=2;  /* 兼容字段：剩余可提个数的上限 */
 const VOICE_REFUSE_REP=2;             /* 被拒绝掉的声望 */
 /* 1204.7 续约加薪（第四个要求，门槛 40 —— 与补强同档，是「入门级」诉求）。
    ------------------------------------------------------------
@@ -3788,14 +3923,51 @@ const VOICE_REFUSE_REP=2;             /* 被拒绝掉的声望 */
    加薪是最贴近真实球员生涯的诉求（续约谈判的核心就是钱），而且它
    **自我强化又自我封顶**：涨薪 → 薪资地位分上升 → 话语权更高 →
    更容易提别的要求；但 salary 受 clubTopPay 与 SALARY_CEIL 双重封顶，
-   拿满顶薪后这张卡永久拒收（和设施满级同一处理），逼玩家去更大的俱乐部。
-   实现要点：updateValue 每场比赛后都会重算 salary，直接改 G.salary
-   会被下一次重算冲掉。所以谈成的部分记在 **salaryBonus（倍率增量）**，
-   由 updateValue 在算完基础周薪后统一乘上，再受 payCap 钳制。
-   转会清零（新东家不认旧合同），与 tenureSeasons 同一时机。 */
+   拿满顶薪后这张卡永久拒收，逼玩家去更大的俱乐部。
+   ------------------------------------------------------------
+   1204.8 薪资合同化后**不再需要 salaryBonus 倍率**：salary 本身就是
+   合同数字，updateValue 不再重算它，谈成后直接写 G.salary 即可。
+   起步低薪（START_PAY）+ 升级只小涨（PROMOTE_PAY_MUL）共同保证
+   「合同数字长期低于市场参考价」，加薪要求才有真实空间。 */
 const PAYRISE_MIN=0.15;               /* 单次加薪下限 +15% */
 const PAYRISE_MAX=0.25;               /* 单次加薪上限 +25% */
-const PAYRISE_CAP=1.0;                /* 累计加薪倍率增量上限（基础周薪的 +100%） */
+/* 1204.8 起步合同周薪（千欧/周）：按出身起点级别定，**远低于该级顶薪**。
+   ------------------------------------------------------------
+   用户反馈：「年轻球员即使能力高也薪资较低（真实世界），涨薪往往来自
+   加薪和转会」。旧实现 newGame 硬编码 salary:25，两个后果：
+     · 全国联赛（顶薪 4~10）起步就 25 —— 超出俱乐部财力上限 6 倍；
+     · 英甲（顶薪 32）起步 25 = 78% 帽子，第一季就没加薪空间。
+   真实世界：17 岁青训天才在低级别拿的是青年队合同，哪怕表现炸裂，
+   薪水也要等下一次谈判才涨。这里按级别给「该级顶薪的 20%~30%」。 */
+const START_PAY={5:1.2, 4:3.5, 3:8, 2:22, 1:60};
+/* 1204.8 随队升级的合同跟涨幅度：工资帽 ×3.4，但球员合同只 ×1.12。
+   ------------------------------------------------------------
+   用户要的现实落差：俱乐部升级后转播分成暴涨、工资帽翻几倍，但球员
+   合同是签字时定死的，不会自动跟着翻 —— 这正是「要求加薪，否则就转会」
+   的现实动机来源。旧实现升级后 updateValue 按新级别身价重算，球员
+   薪资 ×2.4 直接追平帽子，落差消失、加薪要求作废。
+   降级时不反向扣（合同受保护），只在超出新帽子时由 updateValue 兜底下调。 */
+const PROMOTE_PAY_MUL=1.12;
+/* 1204.8 合同自然保底：每季留队时，合同至少跟到「市场参考价 × 保底比例」。
+   ------------------------------------------------------------
+   为什么必须有保底：薪资合同化 + 低起薪之后出现**死锁**（探针实测）——
+   低薪 → 薪资地位分低 → 话语权低 → 提不了加薪要求 → 永远低薪。
+   英冠 22 起薪的画像连续 5 季合同一动不动，话语权卡在 56 摸不到 55+40。
+   真实世界里合同也有年度小幅递增条款与保底线，不会 5 年不涨。
+   取市场价的 35%：既保证「合同长期低于市场价」（加薪有空间），
+   又让薪资分随能力自然爬升，不至于把话语权锁死在低档。 */
+const PAY_FLOOR_RATIO=0.35;
+/* 1204.8 保底的**每季涨幅上限**：保底只能把合同托到「上季合同 ×1.25」。
+   ------------------------------------------------------------
+   为什么必须再加这道闸：低级别的市场参考价直接被帽子钳住（全国联赛
+   身价再高，marketSalary 也只有 4），于是「市场价 ×35%」= 帽子 ×35%。
+   若保底不设步长，升级当季合同会从 1.2 一步跳到 3.5（×2.9），反而
+   **比工资帽涨得还多**（帽 ×2.5）—— 用户要的「帽大涨、球员小涨」
+   当场反转，×1.12 的升级跟涨被完全压过（探针实测）。
+   加上步长后：升级当季合同只 ×1.12~1.25，之后几季才慢慢爬向 35%。
+   扫描 1.15/1.20/1.25/1.35 定标取 1.25 —— 既保住升级落差，
+   又让话语权 8 季内爬到 70+（1.15 时合同长期只占帽 14%~24%，太憋）。 */
+const PAY_FLOOR_STEP=1.25;
 /* 俱乐部顶薪水平（千欧/周）：按级别 × 档位。
    ------------------------------------------------------------
    这同时是**薪资天花板**（1204.4）—— 一家俱乐部给不起超出财力的薪水。
@@ -3897,6 +4069,56 @@ function demandChance(voice,kind){
   if(voice<min) return 0;
   return clamp(0.45+(voice-min)*0.012,0.45,0.92);
 }
+/* ============================================================
+   1204.8 话语权预算制（用户反馈：「超过 55 就没有意义了」）
+   ------------------------------------------------------------
+   旧实现每休赛期只能提 1 个要求（VOICE_DEMANDS_PER_OFFSEASON=1）。
+   四档门槛是 40/40/55/55，于是话语权 55 和话语权 100 能做的事**完全一样**
+   —— 顶薪老臣攒到满分却和刚够门槛的新人一个待遇，55 以上纯属浪费。
+   改为**预算制**：本休赛期可提要求的「门槛之和」不得超过话语权总分。
+     · voice 40~79  → 只能提 1 个（40 或 55）
+     · voice 80~94  → 40+40 = 80，可提两个入门档（补强 + 加薪）
+     · voice 95~100 → 40+55 = 95，可提一个入门 + 一个进阶
+     · 55+55 = 110  → 任何话语权都超额，永远只能二选一
+   这样「话语权更高」第一次有了真实兑现，而**总量没有变多**：
+   最多 2 个、且必须是低门槛组合，不会出现一季把四件事全办完。
+   ------------------------------------------------------------
+   随机纪律：额度只在**谈成时**扣除（被拒不扣，与旧版「拒绝不消耗机会」
+   一致）；canDemand 是纯确定性预览，零 RNG。 */
+const VOICE_BUDGET_MAX_REQ=2;         /* 每休赛期最多谈成 2 个要求（硬上限） */
+/* 本休赛期已占用的预算额度（只统计**谈成**的，被拒不占额） */
+function demandSpent(g){
+  const gg=g||G;
+  const log=(gg&&gg.demandLog)||[];
+  const season=gg?gg.season:0;
+  return log.filter(r=>r.season===season&&r.granted)
+    .reduce((s,r)=>s+(VOICE_REQ_MIN[r.kind]||0),0);
+}
+/* 本休赛期已谈成的要求个数 */
+function demandGrantedCount(g){
+  const gg=g||G;
+  const log=(gg&&gg.demandLog)||[];
+  const season=gg?gg.season:0;
+  return log.filter(r=>r.season===season&&r.granted).length;
+}
+/* 还能不能提这个要求（确定性预览，UI 与引擎共用同一判定）。
+   返回 {ok,reason,...}；reason 与 makeDemand 的拒收口径一致。 */
+function canDemand(g,kind){
+  const gg=g||G;
+  if(!VOICE_REQ_INFO[kind]) return {ok:false,reason:'badKind'};
+  if(kind==='facility'&&(gg.facilityTier||0)>=FACILITY_CAP&&(gg.medicalTier||0)>=1)
+    return {ok:false,reason:'maxed'};
+  if(kind==='payrise'&&payRiseMaxed(gg)) return {ok:false,reason:'maxed'};
+  if((gg.demandTried||[]).indexOf(kind)>=0) return {ok:false,reason:'tried'};
+  const v=voiceScore(gg);
+  const min=VOICE_REQ_MIN[kind];
+  if(v.total<min) return {ok:false,reason:'lowVoice',voice:v.total,min};
+  if(demandGrantedCount(gg)>=VOICE_BUDGET_MAX_REQ) return {ok:false,reason:'noChance'};
+  const spent=demandSpent(gg);
+  if(spent+min>v.total) return {ok:false,reason:'noBudget',spent,left:v.total-spent,need:min};
+  return {ok:true,voice:v.total,spent,left:v.total-spent,min,
+    chance:demandChance(v.total,kind)};
+}
 /* 四个要求的元信息（UI 与引擎共用同一份，避免两张皮） */
 const VOICE_REQ_INFO={
   reinforce:{name:'要求补强',   who:'俱乐部', desc:'让俱乐部在这个窗口买人，补强你身边的班底',
@@ -3914,23 +4136,22 @@ function makeDemand(g,kind){
   const gg=g||G;
   const info=VOICE_REQ_INFO[kind];
   if(!info) return {ok:false,reason:'badKind'};
-  /* 1204.6：设施满级后不再受理 —— 旧版满级仍消耗机会、掷骰、
-     写「已答应」，但 gain=0（用户反馈「升满 3 级还可以升，但还是 3 级」）。
-     1204.7：满级后这张卡转为「医疗中心」（medicalTier 0→1，衰退减缓 15%），
-     不再是废格；只有医疗中心也建好了才真正封顶拒收。
-     两种拦截都在掷骰之前：不消耗 RNG、不扣机会、不写尝试记录。 */
-  if(kind==='facility'&&(gg.facilityTier||0)>=FACILITY_CAP&&(gg.medicalTier||0)>=1)
-    return {ok:false,reason:'maxed',facilityTier:gg.facilityTier||0,medicalTier:gg.medicalTier||0};
-  /* 1204.7：已经拿到这家俱乐部给得起的最高周薪 → 加薪无从谈起。
-     与设施满级同一处理：掷骰之前拦截，不消耗 RNG / 机会 / 尝试记录。 */
-  if(kind==='payrise'&&payRiseMaxed(gg))
-    return {ok:false,reason:'maxed',salary:gg.salary,payCap:payCapOf(gg)};
-  if((gg.demandLeft||0)<=0) return {ok:false,reason:'noChance'};
-  if((gg.demandTried||[]).indexOf(kind)>=0) return {ok:false,reason:'tried'};
+  /* 1204.8：全部准入判定收敛到 canDemand（UI 预览与提交同一口径）。
+     它按顺序检查：满级/封顶 → 本季已提过 → 话语权门槛 → 个数上限 → 预算额度。
+     所有拦截都在掷骰之前：不消耗 RNG、不写尝试记录。
+     （1204.6 设施满级 / 1204.7 加薪封顶的「掷骰前拦截」纪律由此统一保证。） */
+  const gate=canDemand(gg,kind);
+  if(!gate.ok){
+    /* 保留原有的诊断字段，UI 提示文案要用 */
+    if(gate.reason==='maxed'&&kind==='facility')
+      return {ok:false,reason:'maxed',facilityTier:gg.facilityTier||0,medicalTier:gg.medicalTier||0};
+    if(gate.reason==='maxed'&&kind==='payrise')
+      return {ok:false,reason:'maxed',salary:gg.salary,payCap:payCapOf(gg)};
+    return gate;
+  }
   const v=voiceScore(gg);
   const min=VOICE_REQ_MIN[kind];
-  if(v.total<min) return {ok:false,reason:'lowVoice',voice:v.total,min};
-  const chance=demandChance(v.total,kind);
+  const chance=gate.chance;
   const roll=rnd();
   const granted=roll<chance;
   if(!Array.isArray(gg.demandTried)) gg.demandTried=[];
@@ -3938,7 +4159,10 @@ function makeDemand(g,kind){
   const rec={kind,name:info.name,season:gg.season,voice:Math.round(v.total),
     chance:Math.round(chance*100),granted,club:myClubName(gg)};
   if(granted){
-    gg.demandLeft--;
+    /* 预算按门槛扣（记在 demandLog 里，demandSpent 现算，不另存字段）。
+       demandLeft 保留为「剩余可提个数」，供旧 UI 与存档兼容读取。 */
+    gg.demandLeft=Math.max(0,VOICE_BUDGET_MAX_REQ-demandGrantedCount(gg)-1);
+    rec.budget=min;
     if(kind==='reinforce'){
       /* 1204.6：单次引援 4~8 点（旧 2~4）。对标真实转会窗：
          升超球队买人至少是「下一级别冠军队 → 本级别保级队」水平，
@@ -3952,16 +4176,14 @@ function makeDemand(g,kind){
          沿用本赛季已确定的集团洗牌，只把补强点数灌进球队份额。 */
       refreshClubStrength(gg);
     }else if(kind==='payrise'){
-      /* 谈成倍率增量，立刻重算周薪（受 payCap 钳制）。
-         若重算后周薪没变（已经顶到天花板）→ 记为「谈成但无空间」，
-         仍然消耗机会（俱乐部确实答应了，只是给不出更多）。 */
+      /* 1204.8：薪资已是合同数字，谈成后直接改合同（不再走倍率）。
+         涨幅 15%~25%，受俱乐部财力与硬顶钳制。 */
       const before=gg.salary||0;
       const add=PAYRISE_MIN+rnd()*(PAYRISE_MAX-PAYRISE_MIN);
-      gg.salaryBonus=clamp((gg.salaryBonus||0)+add,0,PAYRISE_CAP);
-      updateValue(gg);
+      const cap=Math.min(SALARY_CEIL,clubTopPay(gg));
+      gg.salary=Math.round(clamp(before*(1+add),0.8,cap)*10)/10;
       rec.gain=Math.round((gg.salary-before)*10)/10;
       rec.salary=gg.salary;
-      rec.salaryBonus=Math.round(gg.salaryBonus*1000)/1000;
       rec.pct=before>0?Math.round((gg.salary/before-1)*100):0;
     }else if(kind==='tactics'){
       gg.tacticsTilt=true;
@@ -3993,11 +4215,11 @@ function payCapOf(g){
   const gg=g||G;
   return Math.min(SALARY_CEIL,clubTopPay(gg));
 }
-/* 加薪是否已无空间：周薪已顶到天花板，或累计倍率已满。
-   留 0.5 千欧容差 —— updateValue 会 round 到 0.1，避免「差 0.1 还能提」的抖动。 */
+/* 加薪是否已无空间：合同周薪已顶到这家俱乐部给得起的天花板。
+   留 0.5 千欧容差 —— 合同数字 round 到 0.1，避免「差 0.1 还能提」的抖动。
+   1204.8：薪资合同化后不再有累计倍率上限，唯一的封顶就是俱乐部财力。 */
 function payRiseMaxed(g){
   const gg=g||G;
-  if(clamp((gg.salaryBonus||0),0,PAYRISE_CAP)>=PAYRISE_CAP-1e-9) return true;
   return (gg.salary||0)>=payCapOf(gg)-0.5;
 }
 /* 把当前补强点数灌进联赛表（保留集团洗牌与队名/队徽身份） */
@@ -4212,8 +4434,8 @@ function acceptOffer(idx){
   G.tacticsTilt=false;
   G.facilityTier=0;
   G.medicalTier=0;
-  /* 1204.7：加薪倍率属于旧合同，新东家给的是 o.salary，不带旧倍率。 */
-  G.salaryBonus=0;
+  /* 1204.8：新东家给的是 o.salary（上面已写入），合同薪资就此换掉。 */
+  delete G.salaryBonus;   /* 1204.7 遗留字段，合同化后不再使用 */
   /* 换队后必须重建联赛：积分榜、赛程、球迷态度、排名都指向新球队；
      否则数据面板的「联赛排名」还在读旧联赛的旧队，赛季结算也会对不上。 */
   G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G), false, G.clubName, G.clubCrestKey);
@@ -4572,9 +4794,15 @@ function migrateSave(S){
      未实装的档位（drama/brutal）也回落 stable，避免开出空模式。 */
   if(!NARRATIVE[S.narrative]||!NARRATIVE[S.narrative].enabled) S.narrative=NARRATIVE_DEFAULT;
   S.tacticsTilt=!!S.tacticsTilt;
-  /* 1204.7：续约加薪倍率兜底。老档没有 → 0，周薪与旧版逐比特一致。 */
-  if(typeof S.salaryBonus!=='number') S.salaryBonus=0;
-  S.salaryBonus=clamp(S.salaryBonus,0,PAYRISE_CAP);
+  /* 1204.8：薪资合同化。1204.7 的 salaryBonus 倍率字段废弃并清除 ——
+     老档若带着它，把倍率一次性折算进合同薪资（保护玩家已谈到的待遇），
+     之后删除字段。marketSalary 是派生的市场参考价，读档后重算即可。 */
+  if(typeof S.salaryBonus==='number'&&S.salaryBonus>0){
+    const cap=Math.min(SALARY_CEIL,clubTopPay(S));
+    S.salary=Math.round(clamp((S.salary||0)*(1+clamp(S.salaryBonus,0,1)),0.8,cap)*10)/10;
+  }
+  delete S.salaryBonus;
+  if(typeof S.marketSalary!=='number') S.marketSalary=0;
   /* 1202.7：周期谈判层移除 —— 旧档的周期评分/沟通状态/保位标记清掉，
      补上纯表现驱动的冷却与待弹谈话字段。定位本身原样保留。 */
   delete S.cycleRatings; delete S.coach; delete S.coachCycle;

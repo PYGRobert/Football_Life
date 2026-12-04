@@ -504,7 +504,11 @@ ok('marketForm：hot/cold/cold/warm/warm',
    这既保住「续约必涨薪」的语义，也顺带锁住「薪水不超俱乐部财力」。 */
 const renewOnly=run(`(function(){
   newGame('回归','前锋','hometown','none','poacher','none',9090);
-  G.clubTier=3; G.clubIdx=8; G.marketValue=2000; G.salary=100; G.roleId='key';
+  /* 1204.8 薪资合同化：预设 salary=100 会被「降级兜底」压到本级顶薪 45，
+     于是画像变成**已顶薪**，续约报价再被帽子钳回 45 → 涨不动。
+     那是正确行为（顶薪球员在本队确实没有加薪空间，只能转会）。
+     这里改用未顶薪的合同（20 / 帽 45），测「续约必涨薪」的真实语义。 */
+  G.clubTier=3; G.clubIdx=8; G.marketValue=2000; G.salary=20; G.roleId='key';
   G.contractYears=1;   /* 结算后到期 */
   G.league=createLeague(3,8,null,calcCA(G));
   G.seasonStats.apps=30; G.seasonStats.ratings=new Array(30).fill(7.2);
@@ -856,8 +860,8 @@ ok('U22 均衡加成 ×1.15 保留',
   /* 1204.6 产量膨胀平衡：CA 锚点 gate（dimOverCA）——「碾压本级联赛」段
      边际递减。挂在 persGoalExpect 的 raw（persXG 分子）上，不挂属性差值
      （属性差值会误伤 5★ 角色画像，见 engine.js dimOverCA 注释）。 */
-  ok('dimOverCA 锚点 gate（knee 10 / tail 0.2，锚点随级别）',
-    /const DIM_KNEE_CA=10;/.test(eng) && /const DIM_OVER_TAIL=0\.2;/.test(eng)
+  ok('dimOverCA 锚点 gate（knee 10 / tail 0.15，锚点随级别）',
+    /const DIM_KNEE_CA=10;/.test(eng) && /const DIM_OVER_TAIL=0\.15;/.test(eng)
     && /const anchor=leagueCAMean\(tier\)\*STAR_BASE_RATIO\+1\.5\*PLAYER_SPREAD_CA;/.test(eng)
     && /raw\*=dimOverCA\(calcCA\(gg\),gg\.clubTier\);/.test(eng));
   ok('assistConvProb 巅峰门控（助攻整体上调的主杠杆）',
@@ -939,6 +943,10 @@ ok('U22 均衡加成 ×1.15 保留',
   const EXTREME=`(function(idx,seed,boost,tilt){
     newGame('极端','前锋','genius','tech','poacher','none',seed);
     G.clubTier=1; G.clubIdx=idx; G.roleId='key';
+    /* 1204.8：本组测的是「全19 属性极端画像」的产量护栏，必须显式成年。
+       genius 默认 17 岁会吃年轻球员产出折扣（youthOutputMul 0.70），
+       测出来的就不是属性膨胀而是年龄折扣。 */
+    G.age=27;
     ATTRS_BY_POS['前锋'].forEach(k=>{G.attr[k]=19;});
     G.fitness=fitMax(G); G.potential=300;
     G.clubBoost=boost; G.tacticsTilt=!!tilt;

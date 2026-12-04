@@ -39,27 +39,61 @@ ok('三分量满分：薪资 50 / 年资 30 / 表现 S=20',
 ok('年资每季 +6（5 季封顶 30）', /const VOICE_TENURE_PER_SEASON=6;/.test(eng));
 ok('四档门槛 40/40/55/55（1204.7 新增加薪 + 设施降门槛）',
   /const VOICE_REQ_MIN=\{reinforce:40, payrise:40, tactics:55, facility:55\};/.test(eng));
-ok('每休赛期只能提 1 个要求', /const VOICE_DEMANDS_PER_OFFSEASON=1;/.test(eng));
+ok('每休赛期最多谈成 2 个要求（1204.8 预算制）',
+  /const VOICE_BUDGET_MAX_REQ=2;/.test(eng)
+  &&/const VOICE_DEMANDS_PER_OFFSEASON=2;/.test(eng));
+ok('预算制三函数存在（额度现算，不另存字段）',
+  /function demandSpent\(g\)\{/.test(eng)&&/function demandGrantedCount\(g\)\{/.test(eng)
+  &&/function canDemand\(g,kind\)\{/.test(eng)
+  &&/\.filter\(r=>r\.season===season&&r\.granted\)/.test(eng));
+ok('预算判定：门槛之和 ≤ 话语权，超额给 noBudget',
+  /if\(spent\+min>v\.total\) return \{ok:false,reason:'noBudget'/.test(eng)
+  &&/if\(demandGrantedCount\(gg\)>=VOICE_BUDGET_MAX_REQ\) return \{ok:false,reason:'noChance'\}/.test(eng));
 ok('拒绝掉 2 点声望', /const VOICE_REFUSE_REP=2;/.test(eng));
 ok('顶薪表五级 × 四档齐全',
   /const CLUB_TOP_PAY=\{/.test(eng)
   &&/1:\{title:400, upper:300, safe:220, releg:170\}/.test(eng)
   &&/5:\{title:10,  upper:7,   safe:5,   releg:4\}/.test(eng));
-ok('周薪上限改随俱乐部财力（小球队给不起高薪）+ 加薪倍率在重算后生效',
-  /const payCap=Math\.min\(SALARY_CEIL,clubTopPay\(G_\)\);/.test(eng)
-  &&/const bonus=clamp\(\(G_\.salaryBonus\|\|0\),0,PAYRISE_CAP\);/.test(eng)
-  &&/G_\.salary=Math\.round\(clamp\(v\*0\.08\*\(1\+bonus\),0\.8,payCap\)\*10\)\/10;/.test(eng));
-ok('续约加薪常量与封顶判定（1204.7）',
+ok('周薪上限随俱乐部财力（小球队给不起高薪）',
+  /const payCap=Math\.min\(SALARY_CEIL,clubTopPay\(G_\)\);/.test(eng));
+/* 1204.8 薪资合同化：updateValue 只算身价，绝不写涨 salary。
+   用户实测反馈：「不重新签合同的情况下升级工资自动上涨了」——
+   根因就是这里每场按身价重算 salary，把合同变成了浮动工资。 */
+ok('updateValue 不再自动涨薪（只算身价 + 天花板兜底下调）',
+  /G_\.marketSalary=marketSalary\(G_\);/.test(eng)
+  &&/if\(\(G_\.salary\|\|0\)>payCap\) G_\.salary=Math\.round\(payCap\*10\)\/10;/.test(eng)
+  &&!/G_\.salary=Math\.round\(clamp\(v\*0\.08/.test(eng)
+  &&!/salaryBonus/.test(eng.slice(eng.indexOf('function updateValue'),eng.indexOf('function marketSalary'))));
+ok('marketSalary 独立为市场参考价（不写合同）',
+  /function marketSalary\(g\)\{/.test(eng)
+  &&/clamp\(\(gg\.marketValue\|\|0\)\*0\.08,0\.8,payCap\)/.test(eng));
+ok('低起薪表五级齐全（年轻天才也拿低薪）',
+  /const START_PAY=\{5:1\.2, 4:3\.5, 3:8, 2:22, 1:60\};/.test(eng)
+  &&/salary:START_PAY\[origin\.tier\]\|\|START_PAY\[4\],/.test(eng));
+ok('随队升级小幅跟涨 ×1.12（工资帽大涨、合同小涨）',
+  /const PROMOTE_PAY_MUL=1\.12;/.test(eng)
+  &&/if\(seasonSummary\.promoted\)\{/.test(eng)
+  &&/clamp\(\(G_\.salary\|\|0\)\*PROMOTE_PAY_MUL,0\.8,cap\)/.test(eng));
+ok('合同保底 35% + 每季步长 1.25（解死锁又不抹平升级落差）',
+  /const PAY_FLOOR_RATIO=0\.35;/.test(eng)&&/const PAY_FLOOR_STEP=1\.25;/.test(eng)
+  &&/const floor=Math\.round\(clamp\(\(G_\.marketSalary\|\|0\)\*PAY_FLOOR_RATIO,0\.8,cap\)\*10\)\/10;/.test(eng)
+  &&/const step=Math\.round\(\(G_\.salary\|\|0\)\*PAY_FLOOR_STEP\*10\)\/10;/.test(eng)
+  &&/if\(\(G_\.salary\|\|0\)<floor\) G_\.salary=Math\.min\(floor,step\);/.test(eng));
+ok('续约报价参考市场价（不再是纯倍率）',
+  /Math\.max\(\(G_\.marketSalary\|\|marketSalary\(G_\)\)\*0\.9,G_\.salary\*1\.18\)/.test(eng));
+ok('续约加薪常量与封顶判定（1204.8 去倍率）',
   /const PAYRISE_MIN=0\.15;/.test(eng)&&/const PAYRISE_MAX=0\.25;/.test(eng)
-  &&/const PAYRISE_CAP=1\.0;/.test(eng)
+  &&!/const PAYRISE_CAP=/.test(eng)
   &&/function payCapOf\(g\)\{/.test(eng)&&/function payRiseMaxed\(g\)\{/.test(eng)
   &&/if\(kind==='payrise'&&payRiseMaxed\(gg\)\)/.test(eng));
-ok('加薪倍率随转会清零（旧合同不带去新东家）',
-  /G_\.salaryBonus=0;/.test(eng)&&/G\.salaryBonus=0;/.test(eng)
-  &&/if\(typeof S\.salaryBonus!=='number'\) S\.salaryBonus=0;/.test(eng));
-ok('newGame 初始化话语权字段',
-  /tenureSeasons:0, demandLeft:1, demandTried:\[\], demandLog:\[\],/.test(eng)
-  &&/clubBoost:0, tacticsTilt:false, facilityTier:0, salaryBonus:0,/.test(eng));
+ok('payRiseMaxed 直接比合同与帽子（无倍率）',
+  /return \(gg\.salary\|\|0\)>=payCapOf\(gg\)-0\.5;/.test(eng));
+ok('转会写新合同 + 清除遗留倍率字段',
+  /G\.salary=o\.salary; G\.contractYears=o\.years;/.test(eng)
+  &&/delete G\.salaryBonus;/.test(eng));
+ok('newGame 初始化话语权字段（预算制 demandLeft:2）',
+  /tenureSeasons:0, demandLeft:2, demandTried:\[\], demandLog:\[\],/.test(eng)
+  &&/clubBoost:0, tacticsTilt:false, facilityTier:0, medicalTier:0, marketSalary:0,/.test(eng));
 ok('advanceSeason 重置要求机会与尝试记录',
   /G_\.demandLeft=VOICE_DEMANDS_PER_OFFSEASON;/.test(eng)&&/G_\.demandTried=\[\];/.test(eng));
 ok('advanceSeason 末尾按「是否留队」结算年资',
@@ -76,6 +110,11 @@ ok('migrateSave 兜底全部话语权字段',
   &&/if\(typeof S\.clubBoost!=='number'\) S\.clubBoost=0;/.test(eng)
   &&/if\(typeof S\.facilityTier!=='number'\) S\.facilityTier=0;/.test(eng)
   &&/S\.tacticsTilt=!!S\.tacticsTilt;/.test(eng));
+ok('migrateSave 把旧倍率折进合同后删字段（保护已谈到的待遇）',
+  /if\(typeof S\.salaryBonus==='number'&&S\.salaryBonus>0\)\{/.test(eng)
+  &&/S\.salary=Math\.round\(clamp\(\(S\.salary\|\|0\)\*\(1\+clamp\(S\.salaryBonus,0,1\)\),0\.8,cap\)\*10\)\/10;/.test(eng)
+  &&/delete S\.salaryBonus;/.test(eng)
+  &&/if\(typeof S\.marketSalary!=='number'\) S\.marketSalary=0;/.test(eng));
 ok('leagueStrength 接 clubBoost 第 8 参（只抬玩家队基本盘）',
   /function leagueStrength\(tierId, overrideRanks, playerCA, playerIdx, promoted, playerName, playerCrestKey, clubBoost\)\{/.test(lgs)
   &&/if\(isMyClub && clubBoost>0\)\{/.test(lgs));
@@ -155,8 +194,27 @@ ok('HTML：休赛期仍是 4 正方格 + 1 宽幅格',
   (html.slice(html.indexOf('<section id="offseason"'),
     html.indexOf('</section>',html.indexOf('<section id="offseason"')))
     .match(/class="tile /g)||[]).length===5);
-ok('版本号已 bump 到 202612041000（7 处）',
-  (html.match(/202612041000/g)||[]).length===7&&!html.includes('202612040900'));
+ok('低级别产量闸门 + 年轻折扣（1204.8 英甲/乙超模修复）',
+  /const TIER_OUTPUT_MUL=\{1:1, 2:0\.58, 3:0\.58, 4:0\.46, 5:0\.38\};/.test(eng)
+  &&/function youthOutputMul\(age\)\{/.test(eng)
+  &&/raw\*=\(TIER_OUTPUT_MUL\[gg\.clubTier\]\|\|1\)\*youthOutputMul\(gg\.age\);/.test(eng));
+ok('碾压尾部收紧 0.2→0.15（压满属性长尾，定标不动）',
+  /const DIM_OVER_TAIL=0\.15;/.test(eng)&&/const DIM_KNEE_CA=10;/.test(eng));
+ok('天才起始 CA 下调 114~118 → 92~96（用户方案：降起点）',
+  /genius:  \{ca:\[92,96\], tier:5\}/.test(eng)
+  &&/hometown:\{ca:\[181,186\], tier:2\}/.test(eng)
+  &&/youth:   \{ca:\[156,161\], tier:3\}/.test(eng));
+ok('青年期比赛成长打折（延长发展期，26 岁起全额）',
+  /function matchAgeFactor\(age\)\{/.test(eng)
+  &&/if\(age<=18\) return 0\.45;/.test(eng)
+  &&/if\(age<=20\) return 0\.60;/.test(eng)
+  &&/if\(age<=22\) return 0\.78;/.test(eng)
+  &&/if\(age<=24\) return 0\.90;/.test(eng)
+  &&/if\(age<=26\) return 1;/.test(eng));
+ok('训练成长曲线不动（玩家主动投入该有回报）',
+  /if\(age<=18\) return 1\.30;/.test(eng)&&/if\(age<=20\) return 1\.15;/.test(eng));
+ok('版本号已 bump 到 202612041100（7 处）',
+  (html.match(/202612041100/g)||[]).length===7&&!html.includes('202612041000'));
 
 /* ---------- 引擎上下文 ---------- */
 const ctx=vm.createContext({console,Math,JSON,Date,Array,Object,Number,String,Boolean,isFinite,isNaN,parseInt,parseFloat,Set,Map});
@@ -232,14 +290,22 @@ console.log('\n-- B 公式验证（确定性，零 RNG）--');
   ok('顶薪：英超争冠 > 英超欧战 > 英超保级', tops[0]>tops[1]&&tops[1]>tops[2], tops.slice(0,3).join('>'));
   ok('顶薪：英超 > 英甲 > 全国联赛', tops[1]>tops[3]&&tops[3]>tops[4], `${tops[1]}>${tops[3]}>${tops[4]}`);
   ok('顶薪：同级别中游 > 保级', tops[4]>tops[5], `${tops[4]}>${tops[5]}`);
-  /* 核心诉求：小球队给不起高薪 */
-  const sal=[];
+  /* 核心诉求：小球队给不起高薪。
+     1204.8 合同化后**起薪**不再随身价走（各级别都是低起点，且会被保底
+     小幅托起），所以「小球队给不起」要改看两件事：
+       ① 市场参考价（转会能拿到的钱）随级别单调；
+       ② 合同天花板 payCapOf 随级别单调 —— 这才是「给不起」的硬约束。 */
+  const sal=[],mkt=[],caps=[];
   [[1,5,27,8],[3,5,24,8],[5,5,22,8]].forEach(([t,s,a,i])=>{
     run(`${MK}(${t},${s},${a},424242,${i})`);
-    sal.push(run('G.salary'));
+    sal.push(run('G.salary')); mkt.push(run('G.marketSalary')); caps.push(run('payCapOf(G)'));
   });
-  ok('同一个 5★ 天才：英超周薪 > 英甲 > 全国联赛（小球队给不起高薪）',
-    sal[0]>sal[1]&&sal[1]>sal[2], sal.join(' > '));
+  ok('同一个 5★ 天才：市场参考价 英超 > 英甲 > 全国联赛',
+    mkt[0]>mkt[1]&&mkt[1]>mkt[2], mkt.join(' > '));
+  ok('合同天花板 英超 > 英甲 > 全国联赛（小球队给不起高薪）',
+    caps[0]>caps[1]&&caps[1]>caps[2], caps.join(' > '));
+  ok('各级别合同都不超本级天花板', sal.every((s,i)=>s<=caps[i]+1e-9),
+    sal.map((s,i)=>`${s}/${caps[i]}`).join(' '));
   ok('全国联赛 5★ 周薪 ≤ 该级顶薪（不再白拿 250）', sal[2]<=10, String(sal[2]));
   ok('英甲 5★ 周薪 ≤ 该级顶薪', sal[1]<=60, String(sal[1]));
   /* 薪资地位分：小球队更容易拿满（宁为鸡头） */
@@ -280,7 +346,7 @@ console.log('\n-- C 结算纪律（留队才长，转会清零）--');
   ok('年资封顶 5 季（30 分）', Math.max(...seq)<=5, seq.join(','));
   ok('年资不会无限增长', seq[seq.length-1]<=5);
   /* 明确要求机会每季重置 */
-  ok('advanceSeason 后要求机会重置为 1', run('G.demandLeft')===1);
+  ok('advanceSeason 后要求机会重置为 2（预算制）', run('G.demandLeft')===2);
   ok('advanceSeason 后尝试记录清空', run('G.demandTried.length')===0);
   /* 转会清零：构造一份外部报价并接受 */
   run(`${MK}(3,5,24,424242,8)`);
@@ -294,8 +360,27 @@ console.log('\n-- C 结算纪律（留队才长，转会清零）--');
   ok('转会后设施等级留在旧东家（清零）', run('G.facilityTier')===0);
   ok('转会后战术倾斜失效', run('G.tacticsTilt')===false);
   const vAfter=JSON.parse(run('JSON.stringify(voiceScore(G))'));
-  ok('转会后话语权显著下降（年资 30 分归零的代价可感）',
-    vAfter.total<vBefore.total, `${vBefore.total.toFixed(1)} → ${vAfter.total.toFixed(1)}`);
+  /* 1204.8：合同化后「低级别老臣」的合同可能很低（薪资分只有十几），
+     转会去英超拿 120 反而把薪资分抬上去，总分未必下降 —— 那是真实取舍
+     （收入 vs 地位）。所以这里改锁**年资分量**归零，并单独验证
+     「同级同薪转会」时总分确实下降。 */
+  ok('转会后年资分量归零（30 分老臣身份没了）',
+    vBefore.tenure>=24&&vAfter.tenure===0,
+    `${vBefore.tenure} → ${vAfter.tenure}（总分 ${vBefore.total.toFixed(1)} → ${vAfter.total.toFixed(1)}）`);
+  {
+    /* 同级同薪转会：薪资分不变，总分必须因年资归零而下降 */
+    run(`${MK}(3,5,24,424242,8)`);
+    run('G.tenureSeasons=5; G.salary=payCapOf(G)');
+    const vb=JSON.parse(run('JSON.stringify(voiceScore(G))'));
+    const keepSal=run('G.salary');
+    run(`G.offers=[{kind:'approach',club:clubName(3,3),tier:3,clubIdx:3,band:'safe',
+      role:ROLE_PLAN.key.name,salary:${keepSal},years:3,interest:80}]`);
+    run('acceptOffer(0)');
+    run(`G.salary=${keepSal}`);
+    const va=JSON.parse(run('JSON.stringify(voiceScore(G))'));
+    ok('同级同薪转会：话语权下降（年资 30 分归零的代价可感）',
+      va.total<vb.total, `${vb.total.toFixed(1)} → ${va.total.toFixed(1)}`);
+  }
   /* 续约不清零 */
   run(`${MK}(3,4,26,424242,8)`);
   run('G.tenureSeasons=3; G.facilityTier=1');
@@ -320,12 +405,100 @@ console.log('\n-- C 结算纪律（留队才长，转会清零）--');
     !promoted.newClub);
 }
 
+/* ---------- C2 章 · 升级落差（1204.8 用户反馈） ----------
+   用户：「让小球队升级之后工资帽涨的多，但是球员涨的少，符合现实，
+   也给了涨薪的需求（否则就转会）。」
+   踩过的坑：保底若没有每季步长，升级当季合同一步跳到帽子 35%，
+   涨幅反而**超过**工资帽（×2.9 vs ×2.5），落差当场反转。 */
+console.log('\n-- C2 升级落差 --');
+{
+  const PROM=`(function(tier,stars,age,seed,idx){
+    newGame('升级','前锋','genius','tech','poacher','none',seed);
+    G.clubTier=tier; G.clubIdx=idx; G.roleId='key'; G.age=age;
+    ATTRS_BY_POS['前锋'].forEach(k=>{G.attr[k]=8;});
+    const ca0=calcCA(G); const pct=(stars-3)/5+0.5;
+    let zl=-4,zh=4;
+    for(let i=0;i<50;i++){const zm=(zl+zh)/2;if(normCdf(zm)<pct)zl=zm;else zh=zm;}
+    const target=leagueCAMean(tier)*STAR_BASE_RATIO+((zl+zh)/2)*PLAYER_SPREAD_CA;
+    const sc=target/ca0;
+    ATTRS_BY_POS['前锋'].forEach(k=>{G.attr[k]=Math.max(1,Math.min(19,Math.round(G.attr[k]*sc)));});
+    G.attr.stamina=Math.max(G.attr.stamina,16);
+    G.fitness=fitMax(G); G.potential=300;
+    G.league=createLeague(tier,idx,null,calcCA(G));
+    G.salary=START_PAY[tier];
+    fixtures=genFixture(G); viewRound=0;
+    for(let r=0;r<fixtures.length;r++){
+      prepareMatchFitness();
+      const fx=fixtures[viewRound]; if(!fx) break;
+      const m=simMatch(G,fx.opp,fx.home,'normal');
+      m.round=viewRound; applyWeekResult(m,0); viewRound++;
+      G.fitness=fitMax(G);
+    }
+    updateValue(G);
+    const before={sal:G.salary,cap:payCapOf(G)};
+    G.league.teams.forEach((t,i)=>{t.pts=i===G.clubIdx?100:40;t.gf=i===G.clubIdx?80:30;t.ga=20;t.pl=38;});
+    const r=advanceSeason();
+    return JSON.stringify({promoted:!!r.summary.promoted,before,
+      after:{sal:G.salary,cap:payCapOf(G),tier:G.clubTier}});
+  })`;
+  let drops=0, allCapped=true, detail=[];
+  for(const [tier,idx] of [[5,18],[4,10],[3,8],[2,4]]){
+    const r=JSON.parse(run(`${PROM}(${tier},4.5,21,777001,${idx})`));
+    if(!r.promoted){allCapped=false;detail.push(`t${tier} 未升级`);continue;}
+    const payMul=r.after.sal/r.before.sal;
+    const pctBefore=r.before.sal/r.before.cap, pctAfter=r.after.sal/r.after.cap;
+    /* 判据一：合同单季涨幅有硬上限（保底步长 1.25 × 升级跟涨 1.12） */
+    if(payMul>1.45) allCapped=false;
+    /* 判据二：升级后合同仍远低于帽子（加薪诉求始终存在） */
+    if(pctAfter>0.40) allCapped=false;
+    if(pctAfter<pctBefore) drops++;
+    detail.push(`t${tier}→${r.after.tier} 合同×${payMul.toFixed(2)} 薪/帽${(pctBefore*100).toFixed(0)}%→${(pctAfter*100).toFixed(0)}%`);
+  }
+  /* 允许个别边界情形占比持平：升级同时掉档位（英甲 upper → 英冠 safe）
+     时帽子的级别增益被档位损失抵掉，而合同已被保底托到 35% 附近。
+     只要「多数升级占比下降 + 全部远低于帽子」，加薪诉求就成立。 */
+  ok('升级后合同涨幅受限且远低于帽子（加薪诉求成立）',
+    allCapped&&drops>=3, `${drops}/4 占比下降 | `+detail.join(' | '));
+  /* 升级后合同占帽比必须掉下来（才有加薪诉求） */
+  const one=JSON.parse(run(`${PROM}(3,4.5,22,777001,8)`));
+  ok('升级后「薪/帽」显著下降（催生加薪诉求）',
+    one.after.sal/one.after.cap < one.before.sal/one.before.cap,
+    `${(one.before.sal/one.before.cap*100).toFixed(0)}% → ${(one.after.sal/one.after.cap*100).toFixed(0)}%`);
+  ok('升级后仍有加薪空间（未顶薪）', one.after.sal<one.after.cap-0.5,
+    `${one.after.sal} / ${one.after.cap}`);
+  /* 保底步长：连续升级也不会一季追平帽子 */
+  const chain=JSON.parse(run(`(function(){
+    newGame('连升','前锋','genius','tech','poacher','none',777001);
+    G.clubTier=5; G.clubIdx=18; G.roleId='key';
+    G.league=createLeague(5,18,null,calcCA(G)); G.salary=START_PAY[5];
+    const out=[];
+    for(let s=0;s<4;s++){
+      fixtures=genFixture(G); viewRound=0;
+      for(let r=0;r<fixtures.length;r++){
+        prepareMatchFitness();
+        const fx=fixtures[viewRound]; if(!fx) break;
+        const m=simMatch(G,fx.opp,fx.home,'normal');
+        m.round=viewRound; applyWeekResult(m,0); viewRound++; G.fitness=fitMax(G);
+      }
+      updateValue(G);
+      out.push({tier:G.clubTier,pct:+(G.salary/payCapOf(G)*100).toFixed(0)});
+      G.league.teams.forEach((t,i)=>{t.pts=i===G.clubIdx?100:40;t.gf=i===G.clubIdx?80:30;t.ga=20;t.pl=38;});
+      const r=advanceSeason(); if(r.retired) break;
+    }
+    return JSON.stringify(out);
+  })()`));
+  ok('连升三级合同始终追不上帽子（不提要求就永远有诉求）',
+    chain.length>=3&&chain.every(r=>r.pct<=40), JSON.stringify(chain));
+}
+
 /* ---------- D 章 · 要求机制 ---------- */
 console.log('\n-- D 要求机制 --');
 {
-  /* 构造一个高话语权画像：低级别顶薪 + 满年资 + S 表现 */
+  /* 构造一个高话语权画像：低级别顶薪 + 满年资 + S 表现。
+     1204.8 合同化后起薪很低，必须显式把合同谈到本队顶薪才是「老臣」画像
+     （否则薪资分只有十几分，测不到高话语权分支）。 */
   run(`${MK}(5,5,22,424242,8)`);
-  run('G.tenureSeasons=5');
+  run('G.tenureSeasons=5; G.salary=payCapOf(G)');
   const v=JSON.parse(run('JSON.stringify(voiceScore(G))'));
   ok('高话语权画像构造成功（≥70）', v.total>=70, v.total.toFixed(1));
   /* 门槛不足 */
@@ -333,17 +506,18 @@ console.log('\n-- D 要求机制 --');
   const lowV=JSON.parse(run('JSON.stringify(voiceScore(G))'));
   const lowRes=JSON.parse(run('JSON.stringify(makeDemand(G,"reinforce"))'));
   ok('话语权不足时被拒（lowVoice）', !lowRes.ok&&lowRes.reason==='lowVoice', JSON.stringify(lowV.total));
-  ok('门槛不足不消耗机会', run('G.demandLeft')===1);
+  ok('门槛不足不消耗机会', run('G.demandLeft')===2);
   ok('门槛不足不写尝试记录', run('G.demandTried.length')===0);
   /* 无效种类 */
   ok('无效要求种类被拒（badKind）',
     JSON.parse(run('JSON.stringify(makeDemand(G,"nonsense"))')).reason==='badKind');
-  /* 成功路径：把话语权拉满，成功率 92%，用固定 seed 找到成功的一次 */
+  /* 成功路径：把话语权拉满，成功率 92%，用固定 seed 找到成功的一次。
+     demandLog 必须一起清空 —— 预算是从 log 现算的（1204.8）。 */
   run(`${MK}(5,5,22,424242,8)`);
-  run('G.tenureSeasons=5');
+  run('G.tenureSeasons=5; G.salary=payCapOf(G)');
   let granted=null,refused=null;
   for(let s=1;s<=40&&(!granted||!refused);s++){
-    run(`G.rngState=${s*7919}; G.demandLeft=1; G.demandTried=[]; G.clubBoost=0; G.facilityTier=0; G.tacticsTilt=false; G.rep=50`);
+    run(`G.rngState=${s*7919}; G.demandLeft=2; G.demandTried=[]; G.demandLog=[]; G.clubBoost=0; G.facilityTier=0; G.tacticsTilt=false; G.rep=50`);
     const r=JSON.parse(run('JSON.stringify(makeDemand(G,"reinforce"))'));
     if(r.ok&&r.granted&&!granted) granted={r,seed:s*7919};
     if(r.ok&&!r.granted&&!refused) refused={r,seed:s*7919};
@@ -352,42 +526,124 @@ console.log('\n-- D 要求机制 --');
   if(granted){
     ok('成功时消耗一次机会', granted.r.rec.granted===true);
     ok('成功写入 demandLog（含成功率）', typeof granted.r.rec.chance==='number');
+    ok('谈成时按门槛扣预算（reinforce 记 40）', granted.r.rec.budget===40);
   }
   /* 拒绝代价：不扣机会、掉声望、该种作废 */
   if(refused){
-    run(`G.rngState=${refused.seed}; G.demandLeft=1; G.demandTried=[]; G.rep=50; G.clubBoost=0`);
+    run(`G.rngState=${refused.seed}; G.demandLeft=2; G.demandTried=[]; G.demandLog=[]; G.rep=50; G.clubBoost=0`);
     const r=JSON.parse(run('JSON.stringify(makeDemand(G,"reinforce"))'));
-    ok('拒绝不消耗机会（可换个要求提）', !r.granted&&run('G.demandLeft')===1);
+    ok('拒绝不消耗机会（可换个要求提）', !r.granted&&run('G.demandLeft')===2);
+    ok('拒绝不占预算额度', run('demandSpent(G)')===0);
     ok('拒绝掉 2 点声望', run('G.rep')===48, String(run('G.rep')));
     ok('拒绝后该要求本休赛期作废（tried）',
       JSON.parse(run('JSON.stringify(makeDemand(G,"reinforce"))')).reason==='tried');
-    ok('拒绝后仍可提别的要求（机会还在）', run('G.demandLeft')===1);
+    ok('拒绝后仍可提别的要求（机会还在）', run('G.demandLeft')===2);
     ok('拒绝不产生任何效果', run('G.clubBoost')===0);
   }
-  /* 一次机会：成功后不能再提 */
-  run('G.rngState=7919; G.demandLeft=1; G.demandTried=[]; G.clubBoost=0; G.rep=50');
-  /* 找一次成功 */
+  /* 个数上限：谈成 2 个后第三个被拒 */
+  run('G.rngState=7919; G.demandLeft=2; G.demandTried=[]; G.demandLog=[]; G.clubBoost=0; G.rep=50');
   let okSeed=null;
   for(let s=1;s<=60;s++){
-    run(`G.rngState=${s*7919}; G.demandLeft=1; G.demandTried=[]; G.clubBoost=0`);
+    run(`G.rngState=${s*7919}; G.demandLeft=2; G.demandTried=[]; G.demandLog=[]; G.clubBoost=0`);
     const r=JSON.parse(run('JSON.stringify(makeDemand(G,"reinforce"))'));
     if(r.ok&&r.granted){okSeed=s*7919;break;}
   }
   if(okSeed!=null){
-    run(`G.rngState=${okSeed}; G.demandLeft=1; G.demandTried=[]; G.clubBoost=0`);
+    run(`G.rngState=${okSeed}; G.demandLeft=2; G.demandTried=[]; G.demandLog=[]; G.clubBoost=0`);
     run('makeDemand(G,"reinforce")');
-    ok('成功后机会归零', run('G.demandLeft')===0);
-    const no=JSON.parse(run('JSON.stringify(makeDemand(G,"facility"))'));
-    ok('机会用完后再提被拒（noChance）', !no.ok&&no.reason==='noChance');
+    ok('谈成 1 个后还剩 1 个名额', run('G.demandLeft')===1);
+    ok('已用预算 = 40', run('demandSpent(G)')===40);
+    /* 满分话语权下 40+55=95 ≤ 100，第二个应当放行（这正是用户要的兑现） */
+    const second=JSON.parse(run('JSON.stringify(canDemand(G,"tactics"))'));
+    ok('高话语权可再提 55 档（40+55 ≤ 总分）', second.ok, JSON.stringify(second));
+    /* 人为塞满 2 个名额 → 第三个必须 noChance */
+    run(`G.demandLog.push({kind:'facility',season:G.season,granted:true})`);
+    const no=JSON.parse(run('JSON.stringify(makeDemand(G,"tactics"))'));
+    ok('谈满 2 个后再提被拒（noChance）', !no.ok&&no.reason==='noChance', JSON.stringify(no));
+    ok('谈满后剩余名额归零', run('G.demandLeft')===0||run('demandGrantedCount(G)')>=2);
   }else{ ok('构造成功样本（概率路径）',false); }
   /* 掷骰纪律：makeDemand 消耗 RNG，预览不消耗 */
   run(`${MK}(5,5,22,424242,8)`);
-  run('G.tenureSeasons=5');
+  run('G.tenureSeasons=5; G.salary=payCapOf(G)');
   const r0=run('G.rngState');
-  run('voiceScore(G); demandChance(voiceScore(G).total,"reinforce")');
-  ok('预览不消耗 RNG', run('G.rngState')===r0);
+  run('voiceScore(G); demandChance(voiceScore(G).total,"reinforce"); canDemand(G,"reinforce"); demandSpent(G); demandGrantedCount(G)');
+  ok('预览不消耗 RNG（含预算三函数）', run('G.rngState')===r0);
   run('makeDemand(G,"reinforce")');
   ok('makeDemand 消耗 RNG（掷骰只在提交时）', run('G.rngState')!==r0);
+}
+
+/* ---------- D2 章 · 预算制（1204.8 用户反馈核心） ----------
+   用户：「两个40的档和两个55的档最多执行两个（40+40/40+55）不影响平衡，
+   可以在不超过总量的情况下执行，否则超过55就没有意义了。」
+   这里逐条锁住「门槛之和 ≤ 话语权」这条唯一约束，以及总量没有变多。 */
+console.log('\n-- D2 预算制 --');
+{
+  /* 造一个可控画像：薪资分靠 salary/clubTopPay，年资靠 tenureSeasons，
+     表现分靠伪造一份 S 级 summary（impact 与 avgRating 都拉满）。 */
+  const SETV=`(function(pay,tenure,grade){
+    G.demandLog=[]; G.demandTried=[]; G.demandLeft=2;
+    G.facilityTier=1; G.medicalTier=0; G.tacticsTilt=false; G.clubBoost=0;
+    G.tenureSeasons=tenure;
+    /* MK 踢完一季后可能已随队升级（天才成长快），级别会漂到英超。
+       这里显式锁回英冠 + 争冠档：帽 150 < 硬顶 250，薪资分才能到满分 50。
+       （英超争冠帽 400 > 250，薪资分上限只有 31.25，测不到预算边界。） */
+    G.clubTier=2;
+    if(G.league&&+G.league.tier!==2){
+      G.league=createLeague(2,G.clubIdx,null,calcCA(G));
+    }
+    if(G.league&&G.league.teams&&G.league.teams[G.clubIdx]) G.league.teams[G.clubIdx].group='title';
+    G.salary=Math.round(payCapOf(G)*(pay/50)*10)/10;
+    /* grade: 'S' 满额高光 / 'C' 平庸（impact 满但评分只有 6.0）/ null 无历史 */
+    G.history=grade?[{season:G.season,position:G.position,role:G.fieldRoleId,
+      stars:5,apps:38,impact:99999,avgRating:grade==='S'?8.0:6.0}]:[];
+    return voiceScore(G).total;
+  })`;
+  /* 用英冠争冠画像（帽 150 < 硬顶 250）：薪资分才能真的到满分 50。
+     英超争冠帽 400 > 硬顶 250，薪资分上限只有 31.25 —— 那是「豪门凤尾」
+     的既有设计，不适合用来测预算边界。 */
+  run(`${MK}(2,4,26,424242,8)`);
+  /* pay=48 而非 50：合同略低于帽子，payrise 才有空间（否则天然 maxed） */
+  run(`${SETV}(48,5,'S')`);
+  const vv=JSON.parse(run('JSON.stringify(voiceScore(G))'));
+  ok('高话语权画像（薪资 48 + 年资 30 + S 20 = 98）', vv.total>=97, JSON.stringify(vv));
+  /* 40+40 = 80：两个低门槛可以同季谈成 */
+  const c40=JSON.parse(run('JSON.stringify(canDemand(G,"reinforce"))'));
+  ok('高话语权下第一个 40 档放行', c40.ok);
+  run(`G.demandLog=[{kind:'reinforce',season:G.season,granted:true}]`);
+  const c40b=JSON.parse(run('JSON.stringify(canDemand(G,"payrise"))'));
+  ok('40+40=80 ≤ 98 → 第二个 40 档放行（用户要的兑现）', c40b.ok, JSON.stringify(c40b));
+  ok('已用额度现算为 40', run('demandSpent(G)')===40);
+  /* 40+55 = 95 ≤ 98 也放行 */
+  const c55=JSON.parse(run('JSON.stringify(canDemand(G,"tactics"))'));
+  ok('40+55=95 ≤ 98 → 高低搭配也放行', c55.ok, JSON.stringify(c55));
+  /* 55+55 = 110 > 100 → 必须拦 */
+  run(`${SETV}(50,5,'S')`);
+  run(`G.demandLog=[{kind:'tactics',season:G.season,granted:true}]`);
+  const c55b=JSON.parse(run('JSON.stringify(canDemand(G,"facility"))'));
+  ok('55+55=110 > 100 → 被拦（noBudget，平衡未被破坏）',
+    !c55b.ok&&c55b.reason==='noBudget', JSON.stringify(c55b));
+  ok('noBudget 携带诊断字段（spent/left/need）',
+    c55b.spent===55&&c55b.need===55&&c55b.left===45);
+  /* 话语权 80 时：40+40 刚好用满，55 档挤不进 */
+  run(`${SETV}(47,5,'C')`);
+  const v80=run('voiceScore(G).total');
+  ok('中等画像总分 80（薪资 47 + 年资 30 + C 3）', v80>=79&&v80<=81, String(v80));
+  run(`G.demandLog=[{kind:'reinforce',season:G.season,granted:true}]`);
+  const mid=JSON.parse(run('JSON.stringify(canDemand(G,"tactics"))'));
+  ok('总分 80 时 40+55=95 超额被拦', !mid.ok&&mid.reason==='noBudget', JSON.stringify(mid));
+  const mid2=JSON.parse(run('JSON.stringify(canDemand(G,"payrise"))'));
+  ok('总分 80 时 40+40=80 恰好用满 → 放行', mid2.ok, JSON.stringify(mid2));
+  /* 再加一个就超额：80 已用满 + 名额已满，第三个必须拦（总量没变多） */
+  run(`G.demandLog.push({kind:'payrise',season:G.season,granted:true})`);
+  const mid3=JSON.parse(run('JSON.stringify(canDemand(G,"facility"))'));
+  ok('总分 80 用满后第三个被拦（个数与预算双重护栏）',
+    !mid3.ok&&(mid3.reason==='noChance'||mid3.reason==='noBudget'), JSON.stringify(mid3));
+  /* 跨季不串账：上一季谈成的不占本季额度 */
+  run(`G.demandLog=[{kind:'tactics',season:G.season-1,granted:true},{kind:'facility',season:G.season-1,granted:true}]`);
+  ok('上一季的额度不占本季（按 season 过滤）', run('demandSpent(G)')===0);
+  /* 被拒不占额度 */
+  run(`G.demandLog=[{kind:'reinforce',season:G.season,granted:false}]`);
+  ok('被拒的要求不占额度', run('demandSpent(G)')===0&&run('demandGrantedCount(G)')===0);
 }
 
 /* ---------- E 章 · 效果护栏 ---------- */
@@ -572,85 +828,200 @@ console.log('\n-- E 效果护栏 --');
   ok('存在设施升级成功样本', facGranted);
   run('G.facilityTier=0; G.medicalTier=0');
 
-  /* ---------- 1204.7 续约加薪 ----------
-     核心风险：updateValue 每场比赛后重算 salary，谈成的加薪若直接写
-     G.salary 会被冲掉。这里逐条锁住「倍率机制 + 天花板 + 转会清零」。 */
-  /* 用英冠画像：顶薪 150 > 基础周薪，加薪有真实空间。
-     （英超 5★ 基础周薪就已顶到 SALARY_CEIL=250，加薪天然无空间 —— 已单独覆盖） */
+  /* ---------- 1204.8 薪资合同化 + 续约加薪 ----------
+     用户反馈：「球员不重新签合同的情况下升级工资自动上涨了，这就导致
+     我如果一直不转会，我的薪资一直是封顶的，那么要求高薪就毫无意义。」
+     核心风险反转了：旧版怕加薪被 updateValue 冲掉，新版怕 updateValue
+     **偷偷涨薪**。这里逐条锁住「合同不动 + 加薪有效 + 天花板 + 转会换约」。 */
   run(`${MK}(2,4,24,424242,8)`);
-  run('G.tenureSeasons=3; G.salaryBonus=0; updateValue(G)');
+  run('G.tenureSeasons=3; G.salary=22; updateValue(G)');
   const payBase=run('G.salary'), capNow=run('payCapOf(G)');
-  ok('未谈加薪时周薪与旧版一致（bonus=0 不改数值）',
-    payBase>0&&payBase<=capNow, `${payBase} / cap ${capNow}`);
-  ok('该画像确有加薪空间（基础周薪未顶到天花板）', payBase<capNow-0.5,
+  ok('合同薪资不被 updateValue 改动（签字数字）', payBase===22, `${payBase} / cap ${capNow}`);
+  ok('该画像确有加薪空间（合同远低于帽子）', payBase<capNow-0.5,
     `${payBase} / cap ${capNow}`);
-  /* 手动灌倍率 → updateValue 后周薪真的涨（不被重算冲掉） */
-  run('G.salaryBonus=0.20; updateValue(G)');
-  const payUp=run('G.salary');
-  ok('加薪倍率在 updateValue 重算后仍生效（不被冲掉）', payUp>payBase,
-    `${payBase} → ${payUp}`);
-  run('updateValue(G); updateValue(G)');
-  ok('反复重算周薪稳定（倍率不累乘）', run('G.salary')===payUp);
-  /* 天花板：倍率再大也不能超过俱乐部给得起的顶薪 */
-  run('G.salaryBonus=1.0; updateValue(G)');
-  ok('周薪不超俱乐部顶薪与 250 硬顶', run('G.salary')<=capNow+1e-9,
+  /* 反复重算：身价怎么涨，合同都不动（这是本次修复的核心） */
+  run('G.marketValue=G.marketValue*3; updateValue(G); updateValue(G)');
+  ok('身价翻 3 倍后合同仍不动（不签新约就不涨）', run('G.salary')===22,
+    `合同 ${run('G.salary')} / 市场参考 ${run('G.marketSalary')}`);
+  ok('市场参考价随身价上涨（与合同拉开落差）', run('G.marketSalary')>payBase,
+    `市场 ${run('G.marketSalary')} > 合同 ${payBase}`);
+  /* 天花板兜底：合同高于新帽子时下调（降级场景） */
+  run('G.salary=999; updateValue(G)');
+  ok('超出俱乐部顶薪的合同被下调（降级兜底）', run('G.salary')<=capNow+1e-9,
     `${run('G.salary')} / cap ${capNow}`);
   /* 顶薪后拒收：不消耗 RNG / 机会 / 尝试记录 */
-  run(`${MK}(5,18,22,424242,8)`);
-  run('G.tenureSeasons=5; G.salaryBonus=0; updateValue(G); G.demandLeft=1; G.demandTried=[]');
+  run(`${MK}(5,4,22,424242,8)`);
+  run('G.tenureSeasons=5; G.demandLeft=2; G.demandTried=[]; G.demandLog=[]');
   const smallCap=run('payCapOf(G)');
   ok('小球队顶薪很低（加薪空间天然受限）', smallCap<=10, String(smallCap));
-  run('G.salaryBonus=1.0; updateValue(G)');
+  run('G.salary=payCapOf(G)');
   const prRng=run('G.rngState');
   const prMax=JSON.parse(run('JSON.stringify(makeDemand(G,"payrise"))'));
   ok('顶薪后加薪被拒（maxed）', !prMax.ok&&prMax.reason==='maxed', JSON.stringify(prMax));
   ok('加薪封顶拦截不消耗 RNG', run('G.rngState')===prRng);
-  ok('加薪封顶拦截不消耗机会', run('G.demandLeft')===1);
+  ok('加薪封顶拦截不消耗机会', run('G.demandLeft')===2);
   ok('加薪封顶拦截不写尝试记录', run('G.demandTried.length')===0);
-  /* 正常路径：英冠中档、未顶薪 → 存在成功样本，涨幅落在 15%~25% */
+  /* 正常路径：英冠中档、合同 40（帽子 80，仍有空间）+ 满年资 → 话语权过 40 门槛 */
   run(`${MK}(2,4,24,424242,8)`);
   let prOK=null;
   for(let s=1;s<=40&&!prOK;s++){
-    run(`G.rngState=${s*104729}; G.tenureSeasons=3; G.salaryBonus=0; updateValue(G);
-         G.demandLeft=1; G.demandTried=[]; G.rep=50`);
+    run(`G.rngState=${s*104729}; G.tenureSeasons=5; G.salary=40;
+         G.demandLeft=2; G.demandTried=[]; G.demandLog=[]; G.rep=50`);
     const before=run('G.salary');
     const r=JSON.parse(run('JSON.stringify(makeDemand(G,"payrise"))'));
     if(r.ok&&r.granted) prOK={before,after:run('G.salary'),rec:r.rec};
   }
   ok('存在续约加薪成功样本', !!prOK);
   if(prOK){
-    ok('加薪后周薪真的上涨', prOK.after>prOK.before, `${prOK.before} → ${prOK.after}`);
-    ok('单次涨幅落在 +15%~25%（受顶薪钳制时可更低）',
-      prOK.after/prOK.before<=1.25+1e-6, `×${(prOK.after/prOK.before).toFixed(4)}`);
+    ok('加薪后合同真的上涨', prOK.after>prOK.before, `${prOK.before} → ${prOK.after}`);
+    ok('单次涨幅落在 +15%~25%',
+      prOK.after/prOK.before>=1.15-0.01&&prOK.after/prOK.before<=1.25+1e-6,
+      `×${(prOK.after/prOK.before).toFixed(4)}`);
     ok('加薪写入交涉记录（含新周薪）', prOK.rec.salary===prOK.after);
-    ok('加薪消耗一次机会', run('G.demandLeft')===0);
+    ok('加薪消耗一个名额', run('G.demandLeft')===1);
+    ok('加薪占 40 预算', run('demandSpent(G)')===40);
+    /* 加薪不被后续重算冲掉（合同化的另一面） */
+    const kept=prOK.after;
+    run('updateValue(G); updateValue(G)');
+    ok('谈成的加薪不被 updateValue 冲掉', run('G.salary')===kept,
+      `${kept} → ${run('G.salary')}`);
     /* 自我强化：涨薪 → 薪资地位分上升 → 话语权更高 */
     const vAfter=run('voiceScore(G).total');
-    run('G.salaryBonus=0; updateValue(G)');
+    run('G.salary=22');
     ok('涨薪抬高话语权（薪资地位分自我强化）', vAfter>run('voiceScore(G).total'),
       `${run('voiceScore(G).total').toFixed(1)} → ${vAfter.toFixed(1)}`);
   }
-  /* 累计倍率封顶 1.0（+100%），不会无限涨 */
-  run('G.salaryBonus=5; migrateSave(G)');
-  ok('累计加薪倍率被钳到 1.0', run('G.salaryBonus')===1.0);
-  /* 转会清零：新东家不认旧合同 */
-  run(`${MK}(4,3,22,20260202,10)`);
-  run('G.salaryBonus=0.4');
-  const prMv=JSON.parse(run(`(function(){
-    const S=JSON.parse(JSON.stringify(G)); S.salaryBonus=0.4;
-    const migrated=migrateSave(S);
-    return JSON.stringify({kept:migrated.salaryBonus});
+  /* 旧档倍率折算：保护玩家已谈到的待遇，然后删字段 */
+  const prMig=JSON.parse(run(`(function(){
+    const S=JSON.parse(JSON.stringify(G));
+    S.salary=40; S.salaryBonus=0.4;
+    const m=migrateSave(S);
+    return JSON.stringify({sal:m.salary,bonus:m.salaryBonus,mkt:m.marketSalary});
   })()`));
-  ok('留队读档保留加薪倍率', Math.abs(prMv.kept-0.4)<1e-9, String(prMv.kept));
+  ok('旧档倍率折进合同（40 ×1.4 = 56）', Math.abs(prMig.sal-56)<1e-9, JSON.stringify(prMig));
+  ok('折算后删除 salaryBonus 字段', prMig.bonus===undefined);
+  ok('marketSalary 读档兜底为数字', typeof prMig.mkt==='number');
+  /* 转会换约：新东家给的合同覆盖旧合同，年资同时清零 */
+  run(`${MK}(4,3,22,20260202,10)`);
   const prClear=JSON.parse(run(`(function(){
-    const snap=G.rngState;
-    G.salaryBonus=0.4; G.tenureSeasons=3;
+    G.salary=5; G.tenureSeasons=3; G.salaryBonus=0.4;
     G.offers=[{club:'测试新东家',tier:2,clubIdx:3,salary:120,years:3,kind:'permanent'}];
     acceptOffer(0);
-    return JSON.stringify({bonus:G.salaryBonus,tenure:G.tenureSeasons});
+    return JSON.stringify({sal:G.salary,bonus:G.salaryBonus,tenure:G.tenureSeasons});
   })()`));
-  ok('转会清零加薪倍率（与年资同时机）', prClear.bonus===0&&prClear.tenure===0,
+  ok('转会换新合同（旧合同不带去新东家）', prClear.sal===120&&prClear.tenure===0,
     JSON.stringify(prClear));
+  ok('转会清除遗留倍率字段', prClear.bonus===undefined);
+}
+
+/* ---------- E2 章 · 出身平衡与低级别产量（1204.8 用户反馈） ----------
+   用户①：「现在在英甲/乙的数据太超模了，前期成长曲线压低一点」
+   用户②：「降低天才球员的起始属性，延长发展的时间，自然就平衡了，
+           不然天才现在对比另外两个开局的优势太大」
+   这里锁住两条：低级别产量梯度单调、三出身在同龄不再碾压。 */
+console.log('\n-- E2 出身平衡与低级别产量 --');
+{
+  /* 低级别产量梯度：各级别 5★ 27 岁定标画像（本队争冠档）。
+     现实金靴量级：英超 34~36 / 英冠 25~30 / 英甲 20~25 / 英乙以下更少。 */
+  const PEAKT=`(function(seed,tier,idx){
+    newGame('梯度','前锋','genius','tech','poacher','none',seed);
+    G.clubTier=tier; G.clubIdx=idx; G.roleId='key'; G.age=27;
+    ATTRS_BY_POS['前锋'].forEach(k=>{G.attr[k]=8;});
+    const ca0=calcCA(G);
+    const target=leagueCAMean(tier)*STAR_BASE_RATIO+1.5*PLAYER_SPREAD_CA;
+    const sc=target/ca0;
+    ATTRS_BY_POS['前锋'].forEach(k=>{G.attr[k]=Math.max(1,Math.min(19,Math.round(G.attr[k]*sc)));});
+    G.attr.stamina=Math.max(G.attr.stamina,16);
+    G.fitness=fitMax(G); G.potential=300;
+    G.league=createLeague(tier,idx,null,calcCA(G));
+    let g=0,a=0;
+    fixtures=genFixture(G); viewRound=0;
+    for(let r=0;r<fixtures.length;r++){
+      prepareMatchFitness();
+      const fx=fixtures[viewRound]; if(!fx) break;
+      const m=simMatch(G,fx.opp,fx.home,'normal');
+      m.round=viewRound; applyWeekResult(m,0); viewRound++; g+=m.goals; a+=m.assists;
+      G.fitness=fitMax(G);
+    }
+    return JSON.stringify({g:g,a:a});
+  })`;
+  const S6=[777001,777002,777003,777004,777005,777006];
+  const av=(rows,k)=>rows.reduce((s,r)=>s+r[k],0)/rows.length;
+  const goals={};
+  for(const [t,idx] of [[1,1],[2,2],[3,8],[4,10],[5,18]]){
+    goals[t]=av(S6.map(s=>JSON.parse(run(`${PEAKT}(${s},${t},${idx})`))),'g');
+  }
+  ok('英超巅峰定标不被新闸门影响（≥32 球，用户定标 35+10）',
+    goals[1]>=32, goals[1].toFixed(1)+' 球');
+  ok('低级别产量梯度单调（英超 > 英冠 > 英甲/英乙/全国）',
+    goals[1]>goals[2]&&goals[2]>goals[3]&&goals[2]>goals[4]&&goals[2]>goals[5],
+    `英超${goals[1].toFixed(1)} 英冠${goals[2].toFixed(1)} 英甲${goals[3].toFixed(1)} 英乙${goals[4].toFixed(1)} 全国${goals[5].toFixed(1)}`);
+  ok('英甲/英乙/全国 5★ 产量 ≤28 球（不再超模，贴近本级金靴）',
+    goals[3]<=28&&goals[4]<=28&&goals[5]<=28,
+    `${goals[3].toFixed(1)} / ${goals[4].toFixed(1)} / ${goals[5].toFixed(1)}`);
+  /* 年轻折扣：同画像 18 岁必须显著低于 27 岁 */
+  const y18=av(S6.map(s=>JSON.parse(run(`(function(){
+    const r=${PEAKT}(${s},3,8); return r;
+  })()`))),'g');
+  const yYouth=av(S6.map(s=>JSON.parse(run(`(function(){
+    newGame('青年','前锋','genius','tech','poacher','none',${s});
+    G.clubTier=3; G.clubIdx=8; G.roleId='key'; G.age=18;
+    ATTRS_BY_POS['前锋'].forEach(k=>{G.attr[k]=8;});
+    const ca0=calcCA(G);
+    const target=leagueCAMean(3)*STAR_BASE_RATIO+1.5*PLAYER_SPREAD_CA;
+    const sc=target/ca0;
+    ATTRS_BY_POS['前锋'].forEach(k=>{G.attr[k]=Math.max(1,Math.min(19,Math.round(G.attr[k]*sc)));});
+    G.attr.stamina=Math.max(G.attr.stamina,16);
+    G.fitness=fitMax(G); G.potential=300;
+    G.league=createLeague(3,8,null,calcCA(G));
+    let g=0;
+    fixtures=genFixture(G); viewRound=0;
+    for(let r=0;r<fixtures.length;r++){
+      prepareMatchFitness();
+      const fx=fixtures[viewRound]; if(!fx) break;
+      const m=simMatch(G,fx.opp,fx.home,'normal');
+      m.round=viewRound; applyWeekResult(m,0); viewRound++; g+=m.goals;
+      G.fitness=fitMax(G);
+    }
+    return JSON.stringify({g:g});
+  })()`))),'g');
+  ok('同能力 18 岁产量低于 27 岁（年轻球员还没适应）',
+    yYouth<y18*0.9, `18岁 ${yYouth.toFixed(1)} vs 27岁 ${y18.toFixed(1)}`);
+  /* 三出身：天才起始 CA 必须低于另两个出身的本级相对水平，
+     且 24 岁时不再碾压（用户核心诉求）。 */
+  const startCA={};
+  for(const o of ['genius','youth','hometown']){
+    startCA[o]=av(S6.map(s=>JSON.parse(run(`(function(){
+      newGame('出身','前锋','${o}','tech','poacher','none',${s});
+      return JSON.stringify({ca:calcCA(G),st:caStars(calcCA(G),G.clubTier)});
+    })()`))),'ca');
+  }
+  ok('天才起始 CA 显著低于豪门弃子/临门一脚（降起点）',
+    startCA.genius<110&&startCA.genius<startCA.youth&&startCA.genius<startCA.hometown,
+    `天才${startCA.genius.toFixed(0)} 弃子${startCA.youth.toFixed(0)} 临门${startCA.hometown.toFixed(0)}`);
+  ok('天才起始不再是本级 4★（少年还没长开）',
+    av(S6.map(s=>JSON.parse(run(`(function(){
+      newGame('出身','前锋','genius','tech','poacher','none',${s});
+      return JSON.stringify({st:caStars(calcCA(G),G.clubTier)});
+    })()`))),'st')<3.2);
+  /* 发展期延长：天才第 8 季（24 岁）CA 必须明显低于旧基线 210 */
+  const g8=JSON.parse(run(`(function(){
+    newGame('发展','前锋','genius','tech','poacher','none',777001);
+    for(let s=0;s<8;s++){
+      fixtures=genFixture(G); viewRound=0;
+      for(let r=0;r<fixtures.length;r++){
+        G.roundTrained=-1; G.weekFitPlan=null;
+        doTraining('tech','basic',3); prepareMatchFitness();
+        const fx=fixtures[viewRound]; if(!fx) break;
+        const m=simMatch(G,fx.opp,fx.home,'normal');
+        m.round=viewRound; applyWeekResult(m,3); viewRound++;
+      }
+      const r=advanceSeason(); if(r.retired) break;
+    }
+    return JSON.stringify({age:G.age,ca:calcCA(G)});
+  })()`));
+  ok('天才发展期被拉长（25 岁 CA <205，旧基线 217）',
+    g8.ca<205, `${g8.age}岁 CA${g8.ca.toFixed(0)}`);
 }
 
 /* ---------- F 章 · 存档兼容 ---------- */
@@ -666,7 +1037,7 @@ console.log('\n-- F 存档兼容 --');
       rec:fitRecoverRest(S),tr:fitRecoverTrain(S)});
   })()`));
   ok('旧档年资兜底 0（不追溯补发）', mig.tenure===0);
-  ok('旧档要求机会给满 1（进休赛期就能用）', mig.left===1);
+  ok('旧档要求机会给满 2（进休赛期就能用）', mig.left===2);
   ok('旧档 tried/log 兜底为数组', mig.tried&&mig.log);
   ok('旧档补强/设施/倾斜兜底 0/false', mig.boost===0&&mig.fac===0&&mig.tilt===false);
   ok('旧档恢复率与旧版完全一致（11% / 9%）', mig.rec===11&&mig.tr===9);
@@ -679,7 +1050,7 @@ console.log('\n-- F 存档兼容 --');
     return JSON.stringify({t:S.tenureSeasons,l:S.demandLeft,b:S.clubBoost,f:S.facilityTier,tilt:S.tacticsTilt});
   })()`));
   ok('越界年资钳到 5', clampRes.t===5);
-  ok('越界机会钳到 1', clampRes.l===1);
+  ok('越界机会钳到 2', clampRes.l===2);
   ok('越界补强钳到 24', clampRes.b===24);
   ok('越界设施钳到 3', clampRes.f===3);
   ok('倾斜归一为布尔', clampRes.tilt===true);
@@ -893,7 +1264,7 @@ console.log('\n-- G UI 实调 --');
       G.fitness=fitMax(G);
     }
     updateValue(G); advanceSeason();
-    G.tenureSeasons=5;
+    G.tenureSeasons=5; G.salary=payCapOf(G);
   `);
   urun('renderOffseason()');
   ok('休赛期方格显示话语权分值', /^\d+$/.test(els['os-voice-score'].textContent),
@@ -903,7 +1274,9 @@ console.log('\n-- G UI 实调 --');
   /* 打开面板 */
   urun('renderVoice()');
   ok('面板总分渲染', /^\d+$/.test(els['vo-total'].textContent));
-  ok('面板机会文案', els['vo-chance'].textContent.includes('1'));
+  ok('面板预算文案（1204.8：可用分量 + 最多个数）',
+    els['vo-chance'].textContent.includes('分量')&&els['vo-chance'].textContent.includes('2'),
+    els['vo-chance'].textContent);
   ok('三分量条渲染 3 段', (els['vo-bar'].innerHTML.match(/<i /g)||[]).length===3);
   ok('三分量图例渲染 3 项', (els['vo-legend'].innerHTML.match(/<span>/g)||[]).length===3);
   ok('处境解释非空（讲清小球队顶薪）', els['vo-why'].textContent.length>10);

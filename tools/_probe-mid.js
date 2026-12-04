@@ -14,6 +14,10 @@ const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
 const SEASON=`(function(pos,role,targetStars,seed){
   newGame('探针',pos,'genius','tech',role,'none',seed);
   G.clubTier=1; G.clubIdx=8; G.roleId='key';
+  /* 1204.8：本探针测的是**巅峰角色定标**（5★ 各角色的球助分配），
+     必须显式设成年。genius 出身默认 17 岁，会吃年轻球员产出折扣
+     （youthOutputMul 0.70），测出来的就不是角色差异而是年龄折扣。 */
+  G.age=27;
   ATTRS_BY_POS[pos].forEach(k=>{G.attr[k]=8;});
   const ca0=calcCA(G);
   const pct=(targetStars-3)/5+0.5;

@@ -1760,15 +1760,16 @@ function renderOffseason(){
   const $vs=$('#os-voice-score'); if($vs) $vs.textContent=Math.round(vo.total);
   const $vb=$('#os-voice-sub');
   if($vb){
+    /* 1204.8 预算制：可提清单直接问 canDemand（含预算与个数约束） */
+    const okKinds=Object.keys(VOICE_REQ_MIN).filter(k=>canDemand(G,k).ok);
     const tried=(G.demandTried||[]).length;
-    const left=(typeof G.demandLeft==='number')?G.demandLeft:VOICE_DEMANDS_PER_OFFSEASON;
-    const okKinds=Object.keys(VOICE_REQ_MIN).filter(k=>vo.total>=VOICE_REQ_MIN[k]);
-    $vb.textContent=left<=0
-      ?'本休赛期的要求已提出'
-      :tried
-        ?'被拒了一次 · 还可换个要求提'
-        :okKinds.length
-          ?`可提：${okKinds.map(k=>VOICE_REQ_INFO[k].name.replace('要求','')).join(' / ')}`
+    const grantedN=demandGrantedCount(G);
+    $vb.textContent=okKinds.length
+      ?`可提：${okKinds.map(k=>VOICE_REQ_INFO[k].name.replace('要求','')).join(' / ')}`
+      :grantedN>=VOICE_BUDGET_MAX_REQ
+        ?'本休赛期的要求已谈完'
+        :tried
+          ?'本季提过的都被拒了 · 攒够分量再来'
           :`分量还不够（补强需 ${VOICE_REQ_MIN.reinforce}）`;
   }
 }
@@ -2164,10 +2165,17 @@ function renderReview(){
 function renderVoice(){
   if(!G) return;
   const v=voiceScore(G);
-  const left=(typeof G.demandLeft==='number')?G.demandLeft:VOICE_DEMANDS_PER_OFFSEASON;
   const tried=G.demandTried||[];
+  /* 1204.8 预算制：剩余额度 = 话语权总分 − 本季已谈成要求的门槛之和 */
+  const spent=demandSpent(G), grantedN=demandGrantedCount(G);
+  const budgetLeft=Math.max(0,Math.round(v.total)-spent);
+  const reqLeft=Math.max(0,VOICE_BUDGET_MAX_REQ-grantedN);
   $('#vo-total').textContent=Math.round(v.total);
-  $('#vo-chance').textContent=left>0?`本休赛期还可提 ${left} 个要求`:'本休赛期的要求已提出';
+  $('#vo-chance').textContent=reqLeft<=0
+    ?'本休赛期的要求已谈完'
+    :spent>0
+      ?`已用 ${spent} 分量 · 还剩 ${budgetLeft} 分量可谈（最多再提 ${reqLeft} 个）`
+      :`本休赛期可用分量 ${budgetLeft} · 最多谈 ${reqLeft} 个要求`;
   /* 三分量条：宽度按各自满分归一（薪资 50 / 年资 30 / 表现 20），
      这样条长直接反映「这一项拿满了没有」，而不是被总分稀释。 */
   const seg=[
@@ -2200,6 +2208,9 @@ function renderVoice(){
     const enough=v.total>=min;
     const chance=demandChance(v.total,kind);
     const done=tried.indexOf(kind)>=0;
+    /* 1204.8：准入判定走 canDemand（与提交同一口径），预算不足单独提示 */
+    const gate=canDemand(G,kind);
+    const noBudget=gate.reason==='noBudget';
     /* 1204.6：设施满级 = 这张卡永久完成（不是「本休赛期已提过」）。
        旧版满级仍显示「提出要求」，点下去消耗机会却 gain=0。 */
     /* 1204.7：设施满 3 级后转医疗中心，医疗中心也建好才算这张卡完成。 */
@@ -2221,9 +2232,12 @@ function renderVoice(){
     if(kind==='tactics'&&G.tacticsTilt) stateTxt='本赛季已倾斜';
     if(kind==='payrise'){
       const cap=payCapOf(G);
+      /* 1204.8：合同薪资 vs 市场参考价的落差 —— 这就是加薪的谈判筹码 */
+      const mkt=G.marketSalary||marketSalary(G);
       stateTxt=maxed?`已是本队顶薪（${moneyWk(cap)}/周）`
-        :(G.salaryBonus||0)>0?`已谈涨 ${(G.salaryBonus*100).toFixed(0)}% · 本队顶薪 ${moneyWk(cap)}/周`
-        :`本队顶薪 ${moneyWk(cap)}/周`;
+        :mkt>G.salary*1.05
+          ?`合同 ${moneyWk(G.salary)} / 市场参考 ${moneyWk(mkt)} · 本队顶薪 ${moneyWk(cap)}`
+          :`合同 ${moneyWk(G.salary)} · 本队顶薪 ${moneyWk(cap)}/周`;
     }
     /* 设施满级后这张卡改口径为「建医疗中心」（引擎仍是 facility 分支） */
     const medNext=kind==='facility'&&facFull&&(G.medicalTier||0)<1;
@@ -2238,7 +2252,9 @@ function renderVoice(){
       <div class="vo-req-eff">${cardEff}</div>
       ${stateTxt?`<div class="vo-req-state">${stateTxt}</div>`:''}
       <div class="vo-req-foot">
-        <span class="vo-chance-pct">${enough?`成功率 ${(chance*100).toFixed(0)}%`:'分量不足'}</span>
+        <span class="vo-chance-pct">${!enough?'分量不足'
+          :noBudget?`分量已用尽（剩 ${gate.left}）`
+          :`成功率 ${(chance*100).toFixed(0)}%`}</span>
         <span class="vo-long">${info.long}</span>
       </div>`;
     const btn=document.createElement('button');
@@ -2250,8 +2266,10 @@ function renderVoice(){
       btn.disabled=true; btn.classList.add(rec&&rec.granted?'yes':'no');
     }else if(!enough){
       btn.textContent=`需 ${min}`; btn.disabled=true;
-    }else if(left<=0){
-      btn.textContent='无机会'; btn.disabled=true;
+    }else if(noBudget){
+      btn.textContent=`分量不够`; btn.disabled=true;
+    }else if(!gate.ok){
+      btn.textContent='已谈完'; btn.disabled=true;
     }else{
       btn.textContent=medNext?'提出建设':'提出要求';
       btn.onclick=()=>doDemand(kind);
@@ -2278,7 +2296,8 @@ function doDemand(kind){
   openConfirm(`向${info.who}提出「${reqName}」？`,()=>{
     const res=makeDemand(G,kind);
     if(!res.ok){
-      toast(res.reason==='noChance'?'本休赛期的要求机会用完了'
+      toast(res.reason==='noChance'?'本休赛期最多谈成 2 个要求，已经谈完了'
+        :res.reason==='noBudget'?`分量不够：还剩 ${Math.round(res.left)}，这个要求要 ${res.need}`
         :res.reason==='tried'?'这个要求本休赛期已经提过了'
         :res.reason==='maxed'?(kind==='payrise'
           ?`你已经拿到这家俱乐部给得起的最高周薪（${moneyWk(payCapOf(G))}/周）`
