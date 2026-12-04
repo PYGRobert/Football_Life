@@ -342,7 +342,36 @@ function leagueGroupPlan(tierId, overrideRanks){
    ④ 球员份额 plAtk/plDef 完全不动 —— 买人买的不是你自己。
    预览路径（示好列表 / 杯赛对手池）不传此参 → 0，既有基线完全不变。 */
 const REINFORCE_ATK_PER_PT = 0.01;
-function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted, playerName, playerCrestKey, clubBoost){
+
+/* ============================================================
+   1205.0 P2a · 班底漂移（squadDrift，仅 drama/brutal）
+   ------------------------------------------------------------
+   问题：AI 队的 CA 是写死在 LEAGUE_TIERS 里的常量，一个生涯踢 18 季，
+   利物浦永远 233、桑德兰永远 182。集团洗牌只改「集团归属」，
+   同集团内部的基本盘一动不动 —— 足坛没有这种世界。
+
+   做法：给每支 AI 队一个**持久化的 CA 偏移量**（G.squadShift[20]），
+   每季推进时做一次「均值回归 + 随机游走」：
+       next = prev × (1 − 0.35) + ri(−6, +6)，钳制 ±14
+   · 均值回归保证长期不会跑飞（稳态标准差 ≈ 4.6 CA）；
+   · 随机游走制造「豪门卖人崩盘 / 小球会买对人了」的年份。
+
+   量纲：CA 偏移 → 攻防倍率，每点 0.6%（±14 点 ≈ ±8.4%）。
+   对照集团台阶（保级 0.84 → 中下游 0.98 = 17%），满幅漂移约半个集团档，
+   典型年份 ±3% —— 能改变保级/欧战的归属，但不会把争冠队变成保级队。
+
+   三条护栏：
+     ① **玩家队永不漂移**（i===playerIdx 一律取 0）——
+        你的班底只由 clubBoost（要求补强）驱动，努力必须有确定回报；
+     ② 偏移是**持久状态**，不是每次调用现抽 —— leagueStrength 被
+        示好面板/杯赛对手池反复调用，现抽会让预览消耗 RNG（铁律）；
+     ③ 不传 squadShift 的调用（所有预览路径）行为逐比特不变。 */
+const SQUAD_DRIFT_PER_PT = 0.006;   /* CA 偏移 → 攻防倍率（每点 0.6%） */
+const SQUAD_DRIFT_REVERT = 0.35;    /* 每季向联赛均值回归的比例 */
+const SQUAD_DRIFT_STEP   = 6;       /* 每季随机游走幅度（CA 点） */
+const SQUAD_DRIFT_CAP    = 14;      /* 偏移硬上限（±14 CA ≈ ±8.4%） */
+
+function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted, playerName, playerCrestKey, clubBoost, squadShift){
   const t = LEAGUE_TIERS.find(x => x.id === +tierId);
   if (!t) return [];
   const plan = leagueGroupPlan(tierId, overrideRanks);
@@ -373,8 +402,19 @@ function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted, pl
     const jitter = ((c.ca - t.mean) / t.sd) * 0.02;
     let teamAtk = (p.atk + jitter) * T;
     let teamDef = (p.def - jitter * 0.75) / T;
+    /* 1205.0 P2a 班底漂移：AI 队的基本盘按持久偏移量缩放。
+       玩家队一律 0（你的班底只由 clubBoost 驱动，见函数头护栏①）。
+       不传 squadShift（预览路径）→ 全 0，行为与 1204.x 逐比特一致。 */
+    const shiftPt = (squadShift && i!==+playerIdx)
+      ? clamp(Math.round(squadShift[i]||0), -SQUAD_DRIFT_CAP, SQUAD_DRIFT_CAP) : 0;
+    if(shiftPt){
+      const dm = 1 + shiftPt*SQUAD_DRIFT_PER_PT;
+      teamAtk *= dm; teamDef /= dm;
+    }
     /* 1204.4：原始基本盘（未含话语权补强）。存档迁移用它做幂等锚点 ——
-       反复读档时从 Raw 重算，不会把补强增量一次次叠乘上去。 */
+       反复读档时从 Raw 重算，不会把补强增量一次次叠乘上去。
+       注意 Raw **含漂移**：漂移是这一季班底的真实基本盘，
+       只有 clubBoost 是「额外叠上去的增量」，两者不能混。 */
     const rawAtk = teamAtk, rawDef = teamDef;
     let atk = teamAtk, def = teamDef;
     const isMyClub = hasPlayer && i===+playerIdx;
@@ -398,7 +438,9 @@ function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted, pl
     return {
       /* 1203.19：玩家队用固定身份名（随队升降级名字跟着走）。
          池里被顶掉的那支队不再出现 —— 与球队身份连续性的既有设计一致。 */
-      name:(isMyClub && playerName)?playerName:c.name, ca:c.ca, style:c.style,
+      name:(isMyClub && playerName)?playerName:c.name,
+      /* 1205.0 P2a：漂移后的真实班底 CA（玩家队不吃漂移，仍是池值） */
+      ca:Math.round(c.ca+shiftPt), style:c.style,
       /* crestKey：队徽文件的权威键（<tier>-<idx>），在池内身份确立时锁定。
          玩家队 = 出身队的徽（升级后名字还是韦尔德斯通，徽也不能换成
          新级别随机索引那支队）；AI 队 = 自己的池位。
@@ -406,7 +448,7 @@ function leagueStrength(tierId, overrideRanks, playerCA, playerIdx, promoted, pl
          升级后队名与队徽错位的根因。 */
       crestKey:(isMyClub && playerCrestKey)?playerCrestKey:(tierId+'-'+i),
       group:p.group, groupName:p.groupName, groupRank:p.rank,
-      atk, def, z:(c.ca-t.mean)/t.sd,
+      atk, def, z:(c.ca+shiftPt-t.mean)/t.sd,
       strength: atk/def,
       /* 1203.6：把两份拆开挂在队上，供「每场波动」在结算时重新混合。
          baseAtk/baseDef = 球队定位份额（含 T）；

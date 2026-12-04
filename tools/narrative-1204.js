@@ -3,10 +3,12 @@
    ------------------------------------------------------------
    P1 只落地「字段 + 创建 UI」，drama/brutal 的玩法在 P2/P3 实装。
    本套件锁三件事：
-     A 结构锁：配置表三档齐全、只有 stable enabled、newGame 第 8 参、
+     A 结构锁：配置表三档齐全、已实装档 enabled / 未实装档置灰、newGame 第 8 参、
                migrateSave 兜底、向导第 6 步与 DOM/CSS 入口
      B 行为：非法/未实装值一律回落 stable；stable 档 RNG 零漂移
      C UI 实调：列表渲染、置灰档点击不生效、确认页展示风格名
+   实装进度：1204.7 只开 stable；1205.0 起 drama 也开（brutal 留 P3）。
+   本套件的断言随实装进度跟进，但意图不变 —— 未实装的档位永远开不出来。
    运行：node tools/narrative-1204.js
    ============================================================ */
 'use strict';
@@ -26,9 +28,11 @@ console.log('-- A 结构锁 --');
 ok('NARRATIVE 配置表三档齐全',
   /const NARRATIVE=\{/.test(eng)
   &&/stable:\{/.test(eng)&&/drama:\{/.test(eng)&&/brutal:\{/.test(eng));
-ok('只有 stable 可选（drama/brutal 未实装置灰）',
+/* 1205.0：drama 已实装解锁，brutal 仍留 P3。
+   本条跟随实装进度，但**意图不变**：未实装的档位必须 enabled:false。 */
+ok('已实装档可选、未实装档置灰（1205.0：stable+drama 开，brutal 关）',
   /id:'stable', name:'稳定发挥', tag:'推荐', enabled:true,/.test(eng)
-  &&/id:'drama', name:'戏剧性', tag:'即将开放', enabled:false,/.test(eng)
+  &&/id:'drama', name:'戏剧性', tag:'[^']+', enabled:true,/.test(eng)
   &&/id:'brutal', name:'残酷挑战', tag:'即将开放', enabled:false,/.test(eng));
 ok('stable 全部参数取「不改变现有行为」的值',
   /coachSystem:false,\s*\/\*[^*]*\*\/\s*\n\s*injuryEvents:false,/.test(eng)
@@ -88,8 +92,10 @@ ok('narrativeCfg 非法值回落 stable',
   &&run('narrativeCfg({}).id')==='stable');
 ok('不传 narrative 开档 → stable',
   run('(function(){newGame("N","前锋","genius","tech","poacher","none",424242);return G.narrative;})()')==='stable');
-ok('传未实装档位（drama/brutal）→ 回落 stable',
-  run('(function(){newGame("N","前锋","genius","tech","poacher","none",424242,"drama");return G.narrative;})()')==='stable'
+/* 1205.0：drama 已实装 → 正常开出 drama；brutal 仍未实装 → 回落 stable。
+   意图不变：未实装档位永远开不出来。 */
+ok('传已实装档位正常生效、未实装档位回落 stable',
+  run('(function(){newGame("N","前锋","genius","tech","poacher","none",424242,"drama");return G.narrative;})()')==='drama'
   &&run('(function(){newGame("N","前锋","genius","tech","poacher","none",424242,"brutal");return G.narrative;})()')==='stable');
 ok('传非法字符串 → 回落 stable',
   run('(function(){newGame("N","前锋","genius","tech","poacher","none",424242,"xxx");return G.narrative;})()')==='stable');
@@ -124,14 +130,16 @@ const mig=JSON.parse(run(`(function(){
   const base={attrVersion:5,position:'前锋',clubTier:1,clubIdx:8,attr:{},xp:{},
     season:3,age:24,seed:1,fieldRoleId:'poacher',contractYears:2,salary:50,marketValue:500};
   const a=migrateSave(JSON.parse(JSON.stringify(base)));
-  const b=migrateSave(Object.assign(JSON.parse(JSON.stringify(base)),{narrative:'drama'}));
+  const b=migrateSave(Object.assign(JSON.parse(JSON.stringify(base)),{narrative:'brutal'}));
   const c=migrateSave(Object.assign(JSON.parse(JSON.stringify(base)),{narrative:'stable'}));
   const d=migrateSave(Object.assign(JSON.parse(JSON.stringify(base)),{narrative:'乱码'}));
-  return JSON.stringify({a:a.narrative,b:b.narrative,c:c.narrative,d:d.narrative});
+  const e=migrateSave(Object.assign(JSON.parse(JSON.stringify(base)),{narrative:'drama'}));
+  return JSON.stringify({a:a.narrative,b:b.narrative,c:c.narrative,d:d.narrative,e:e.narrative});
 })()`));
 ok('老档无 narrative → stable', mig.a==='stable', JSON.stringify(mig));
-ok('老档写着未实装档位 → 回落 stable', mig.b==='stable'&&mig.d==='stable');
+ok('老档写着未实装档位（brutal）或非法值 → 回落 stable', mig.b==='stable'&&mig.d==='stable');
 ok('老档已是 stable → 原样保留', mig.c==='stable');
+ok('老档已是 drama（1205.0 已实装）→ 原样保留', mig.e==='drama');
 /* 存档往返 */
 ok('narrative 随存档往返不丢',
   run('(function(){newGame("N","前锋","genius","tech","poacher","none",424242);const S=migrateSave(JSON.parse(JSON.stringify(G)));return S.narrative;})()')==='stable');
@@ -162,17 +170,20 @@ console.log('\n-- C UI 实调 --');
   const listHtml=els['narr-list'].innerHTML;
   ok('渲染三个风格按钮', (listHtml.match(/class="opt-box/g)||[]).length===3, String((listHtml.match(/class="opt-box/g)||[]).length));
   ok('stable 默认选中', /opt-box active" data-id="stable"/.test(listHtml));
-  ok('drama / brutal 带 locked 类',
-    /opt-box locked" data-id="drama"/.test(listHtml)&&/opt-box locked" data-id="brutal"/.test(listHtml));
-  ok('未实装档位带 aria-disabled',
-    (listHtml.match(/aria-disabled="true"/g)||[]).length===2);
+  ok('未实装档（brutal）带 locked 类，已实装档不带',
+    /opt-box locked" data-id="brutal"/.test(listHtml)
+    &&!/opt-box locked" data-id="drama"/.test(listHtml)
+    &&!/opt-box locked" data-id="stable"/.test(listHtml));
+  ok('只有未实装档带 aria-disabled（1205.0：仅 brutal 一个）',
+    (listHtml.match(/aria-disabled="true"/g)||[]).length===1);
   ok('说明区展示风格名与描述',
     els['narr-desc'].innerHTML.includes('稳定发挥')
     &&els['narr-desc'].innerHTML.includes('成绩由实力与决策决定'));
   /* 切到未实装档位：wizNextEnabled 应判 false（纯函数口径） */
-  ok('未实装档位不可作为有效选择',
-    vm.runInContext('!!(NARRATIVE["drama"]&&NARRATIVE["drama"].enabled)',uctx)===false
-    &&vm.runInContext('!!(NARRATIVE["stable"]&&NARRATIVE["stable"].enabled)',uctx)===true);
+  ok('未实装档不可作为有效选择（brutal 关 / stable+drama 开）',
+    vm.runInContext('!!(NARRATIVE["brutal"]&&NARRATIVE["brutal"].enabled)',uctx)===false
+    &&vm.runInContext('!!(NARRATIVE["stable"]&&NARRATIVE["stable"].enabled)',uctx)===true
+    &&vm.runInContext('!!(NARRATIVE["drama"]&&NARRATIVE["drama"].enabled)',uctx)===true);
 }
 
 console.log(`\n==== narrative-1204: ${pass} PASS / ${fail} FAIL ====`);

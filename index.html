@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=202612041400">
+<link rel="stylesheet" href="assets/style.css?v=202612051000">
 </head>
 <body>
 
@@ -199,6 +199,20 @@
         <div class="t-main" id="tile-lg-pos">—</div>
         <div class="lg-band" id="tile-lg-band">—</div>
         <div class="comps-cupsum" id="tile-cup-sum">—</div>
+      </button>
+      <!-- 1205.0 P2c 冬季转会窗：赛季中段的宽幅条，只在第 19~23 轮出现。
+           平时整条隐藏（display:none），不占网格 —— 主界面仍是 3 行 6 格。
+           开窗时插在底部，语义是「半程看清了天花板，现在可以动」。 -->
+      <button class="tile t-market t-wide" id="tile-market" data-panel="ov-market" style="display:none">
+        <div class="t-head"><span class="t-name">冬季转会窗</span><span class="t-more" id="tile-market-left">—</span></div>
+        <div class="mk-cover">
+          <span class="mk-badge" id="tile-market-badge">开窗</span>
+          <span class="mk-txt">
+            <b id="tile-market-main">—</b>
+            <i id="tile-market-sub">—</i>
+          </span>
+        </div>
+        <div class="t-foot">进入转会市场 ›</div>
       </button>
     </div>
   </div>
@@ -658,6 +672,12 @@
       <div class="st-block"><span class="st-k">教练态度</span><b class="st-v" id="st-coach">—</b></div>
       <div class="st-block"><span class="st-k">球队预期</span><b class="st-v" id="st-team-expect">—</b></div>
       <!-- 1203.1：球迷态度已移除（杯赛加入后，球队氛围由赛事成绩承载） -->
+      <!-- 1205.0 P2b 伤停名单：仅 drama/brutal 有内容，stable 整块隐藏。
+           伤的是队友不是你 —— 这里告诉你「这周球队少了谁、还要缺几轮」。 -->
+      <div class="st-injury" id="st-injury" style="display:none">
+        <div class="st-inj-head"><span>球队伤停</span><b id="st-inj-count">—</b></div>
+        <div class="st-inj-list" id="st-inj-list"></div>
+      </div>
     </div>
   </div>
 </div>
@@ -926,7 +946,7 @@
      每休赛期 3 次机会，同一休赛期不能重复示好同一家。 -->
 <div class="overlay" role="dialog" aria-modal="true" id="ov-approach">
   <div class="panel">
-    <div class="panel-head"><span>主动示好</span><button class="panel-close" data-close="ov-approach">×</button></div>
+    <div class="panel-head"><span id="ap-title">主动示好</span><button class="panel-close" data-close="ov-approach">×</button></div>
     <div class="panel-body">
       <div class="ap-head">
         <span class="ap-chance" id="ap-chance">剩余机会 3</span>
@@ -935,6 +955,27 @@
       <div class="ap-tabs" id="ap-tabs"></div>
       <div class="ap-list" id="ap-list"></div>
       <div class="ap-log" id="ap-log"></div>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 1205.0 P2c 冬季转会窗面板 =====
+     半程（第 19~23 轮）开一次，只够办一件事：
+       走 —— 向心仪球队示好 1 次（夏窗 3 次）
+       留 —— 向母队提 1 个要求（补强 / 续约加薪）
+     两条路互斥，与夏窗同一套规则。面板把「现在能做什么」摆在最上面，
+     两个入口各自直通已有的示好面板与话语权面板，不另造一套交互。 -->
+<div class="overlay" role="dialog" aria-modal="true" id="ov-market">
+  <div class="panel">
+    <div class="panel-head"><span>冬季转会窗</span><button class="panel-close" data-close="ov-market">×</button></div>
+    <div class="panel-body">
+      <div class="mk-head">
+        <span class="mk-state" id="mk-state">开窗</span>
+        <span class="mk-note" id="mk-note">—</span>
+      </div>
+      <div class="mk-why" id="mk-why">—</div>
+      <div class="mk-choices" id="mk-choices"></div>
+      <div class="mk-log" id="mk-log"></div>
     </div>
   </div>
 </div>
@@ -978,11 +1019,11 @@
 
 
 <!-- 依赖顺序：配置数据 → 联赛内核 → 杯赛内核 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=202612041400"></script>
-<script src="js/data.js?v=202612041400"></script>
-<script src="js/league.js?v=202612041400"></script>
-<script src="js/cups.js?v=202612041400"></script>
-<script src="js/engine.js?v=202612041400"></script>
-<script src="js/ui.js?v=202612041400"></script>
+<script src="js/leagues.js?v=202612051000"></script>
+<script src="js/data.js?v=202612051000"></script>
+<script src="js/league.js?v=202612051000"></script>
+<script src="js/cups.js?v=202612051000"></script>
+<script src="js/engine.js?v=202612051000"></script>
+<script src="js/ui.js?v=202612051000"></script>
 </body>
 </html>

@@ -48,10 +48,12 @@ ok('每休赛期最多谈成 2 个要求（1204.8 预算制）',
 ok('预算制三函数存在（额度现算，不另存字段）',
   /function demandSpent\(g\)\{/.test(eng)&&/function demandGrantedCount\(g\)\{/.test(eng)
   &&/function canDemand\(g,kind\)\{/.test(eng)
-  &&/\.filter\(r=>r\.season===season&&r\.granted\)/.test(eng));
+  /* 1205.0：过滤键升级为 (season, win) —— 夏窗谈成的不占冬窗额度 */
+  &&/\.filter\(r=>r\.season===season&&recWindow\(r\)===win&&r\.granted\)/.test(eng));
 ok('预算判定：门槛之和 ≤ 话语权，超额给 noBudget',
   /if\(spent\+min>v\.total\) return \{ok:false,reason:'noBudget'/.test(eng)
-  &&/if\(demandGrantedCount\(gg\)>=VOICE_BUDGET_MAX_REQ\) return \{ok:false,reason:'noChance'\}/.test(eng));
+  /* 1205.0：个数上限按窗口取（夏窗 2 / 冬窗 1） */
+  &&/if\(demandGrantedCount\(gg\)>=demandCapOf\(gg\)\) return \{ok:false,reason:'noChance'\}/.test(eng));
 ok('拒绝掉 2 点声望', /const VOICE_REFUSE_REP=2;/.test(eng));
 ok('顶薪表五级 × 四档齐全',
   /const CLUB_TOP_PAY=\{/.test(eng)
@@ -128,13 +130,15 @@ ok('migrateSave 把旧倍率折进合同后删字段（保护已谈到的待遇�
   &&/delete S\.salaryBonus;/.test(eng)
   &&/if\(typeof S\.marketSalary!=='number'\) S\.marketSalary=0;/.test(eng));
 ok('leagueStrength 接 clubBoost 第 8 参（只抬玩家队基本盘）',
-  /function leagueStrength\(tierId, overrideRanks, playerCA, playerIdx, promoted, playerName, playerCrestKey, clubBoost\)\{/.test(lgs)
+  /* 1205.0：第 9 参 squadShift（班底漂移），clubBoost 仍是第 8 参 */
+  /function leagueStrength\(tierId, overrideRanks, playerCA, playerIdx, promoted, playerName, playerCrestKey, clubBoost, squadShift\)\{/.test(lgs)
   &&/if\(isMyClub && clubBoost>0\)\{/.test(lgs));
 ok('createLeague 透传 clubBoost',
-  /function createLeague\(tierId, playerIdx, groupRanks, playerCA, promoted, playerName, playerCrestKey, clubBoost\)\{/.test(lg)
-  &&/playerCrestKey, clubBoost\|\|0\);/.test(lg));
-ok('advanceSeason 重建联赛带补强点数',
-  /G_\.clubName, G_\.clubCrestKey, G_\.clubBoost\|\|0\);/.test(eng));
+  /function createLeague\(tierId, playerIdx, groupRanks, playerCA, promoted, playerName, playerCrestKey, clubBoost, squadShift\)\{/.test(lg)
+  &&/playerCrestKey, clubBoost\|\|0, squadShift\|\|null\);/.test(lg));
+/* 1205.0：重建时同时透传补强点数与本季班底偏移（第 9 参） */
+ok('advanceSeason 重建联赛带补强点数与班底偏移',
+  /G_\.clubName, G_\.clubCrestKey, G_\.clubBoost\|\|0, G_\.squadShift\|\|null\);/.test(eng));
 ok('补强流失在联赛重建之前结算（否则新季表带旧点数）',
   eng.indexOf('G_.clubBoost=Math.max(0,G_.clubBoost-REINFORCE_DECAY)')
   < eng.indexOf('G_.league=createLeague(G_.clubTier, G_.clubIdx, groupRanks'));
@@ -237,8 +241,8 @@ ok('老档 duty 快照按 origin id 刷新（改名不丢档）',
   /if\(S\.origin\)\{[\s\S]{0,160}S\.duty=og\.name;/.test(eng));
 ok('开档新闻自述按实际定位取（不再硬编码 starter）',
   /pick\(ROLE_SELF\[gg\.roleId\]\|\|ROLE_SELF\.starter\)/.test(eng));
-ok('版本号已 bump 到 202612041400（7 处）',
-  (html.match(/202612041400/g)||[]).length===7&&!html.includes('202612041300'));
+ok('版本号已 bump 到 202612051000（7 处）',
+  (html.match(/202612051000/g)||[]).length===7&&!html.includes('202612041400'));
 
 /* ---------- 引擎上下文 ---------- */
 const ctx=vm.createContext({console,Math,JSON,Date,Array,Object,Number,String,Boolean,isFinite,isNaN,parseInt,parseFloat,Set,Map});

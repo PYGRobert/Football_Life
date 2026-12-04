@@ -622,10 +622,12 @@ function genAttrByCA(skel){
      · brutal 残酷挑战 —— 在 drama 之上再加压：转会门槛更高、强弱压制
        更狠、个人发挥更不稳定、下课线更严、伤病预算更大。
    ------------------------------------------------------------
-   **P1（1204.7）只落地字段与创建 UI，drama/brutal 的玩法在 P2/P3 实装。**
-   所以现在这张表里 stable 是唯一 enabled 的档位，另两档在 UI 上置灰
-   并标注「即将开放」。这样做的理由：字段先进存档，老档 migrate 补 stable，
-   等 P2 加玩法时不需要再动存档结构，也不会出现「选了戏剧性但什么都没发生」。
+   实装进度（每版只承诺**已经落地**的玩法，绝不让玩家选了个空壳）：
+     · P1 1204.7：字段 + 创建 UI，三档都在表里，只有 stable enabled。
+     · P2 1205.0：drama 解锁 —— 班底漂移、球队伤病、冬季转会窗。
+       教练更迭（coachSystem）留给 P3，所以 drama 的 desc **不提教练**，
+       coachSystem 在 P2 期间置 false（参数保留，P3 直接翻 true 即可）。
+     · P3 1205.1：教练实体 + 管理层谈话 + 队长袖标，随后 brutal 解锁。
    ------------------------------------------------------------
    随机纪律铁律：stable 档必须与 1204.6 的引擎 RNG 序列**逐比特一致**。
    所有 drama/brutal 的新随机消耗都必须挂在 narrative!=='stable' 的分支里，
@@ -646,10 +648,11 @@ const NARRATIVE={
     injuryBudgetMul:1       /* 伤病预算倍率 */
   },
   drama:{
-    id:'drama', name:'戏剧性', tag:'即将开放', enabled:false,
-    desc:'教练会更迭，核心会伤停，班底会漂移。你的生涯会被别人的决定改写。',
-    lead:'适合已经熟悉系统、想要真实足坛起伏的玩家。',
-    coachSystem:true, injuryEvents:true, squadDrift:true,
+    id:'drama', name:'戏剧性', tag:'真实起伏', enabled:true,
+    desc:'队友会伤停，对手的班底会起伏，半程还多开一个冬季转会窗。你的生涯会被别人的决定改写。',
+    lead:'适合已经熟悉系统、想要真实足坛起伏的玩家。你自己的成长与出场不受影响。',
+    /* coachSystem 留到 P3（1205.1）：现在置 true 会让 desc 承诺一个没有的玩法 */
+    coachSystem:false, injuryEvents:true, squadDrift:true,
     transferGateAdd:0, tierGapMul:1, formVarMul:1, sackLineShift:0, injuryBudgetMul:1
   },
   brutal:{
@@ -668,6 +671,190 @@ function narrativeCfg(g){
   const gg=g||G;
   const id=(gg&&gg.narrative)||NARRATIVE_DEFAULT;
   return NARRATIVE[id]||NARRATIVE.stable;
+}
+
+/* ============================================================
+   1205.0 P2a · 班底漂移（引擎侧状态机）
+   ------------------------------------------------------------
+   量纲与护栏见 leagues.js 的 SQUAD_DRIFT_* 注释。这里只管三件事：
+     ① 每季推进一次（advanceSeason 内、联赛重建之前）；
+     ② 状态持久化在 G.squadShift（长度 20 的整数数组，随存档走）；
+     ③ stable 档**整段跳过**，一次 rnd() 都不消耗。
+
+   为什么不做「按球队名记忆」：跨级别升降级会换整个联赛池子，
+   偏移量属于「当前这个级别的 20 个池位」，换级别时清零重来
+   （新联赛的班底本来就是另一批人，带着旧偏移没有意义）。 */
+function squadShiftOf(g){
+  const gg=g||G;
+  if(!gg) return null;
+  if(!Array.isArray(gg.squadShift)||gg.squadShift.length!==20) gg.squadShift=new Array(20).fill(0);
+  return gg.squadShift;
+}
+/* 推进一季班底漂移。返回本季的偏移数组（stable 档返回全 0 且不掷骰）。
+   调用时机：advanceSeason 里、createLeague 之前。 */
+function advanceSquadDrift(g){
+  const gg=g||G;
+  const arr=squadShiftOf(gg);
+  if(!narrativeCfg(gg).squadDrift){
+    /* stable：保持全 0（老档若曾是 drama 又改回来，这里也归零） */
+    for(let i=0;i<20;i++) arr[i]=0;
+    return arr;
+  }
+  for(let i=0;i<20;i++){
+    /* 玩家队永不漂移 —— 你的班底只由 clubBoost 驱动 */
+    if(i===gg.clubIdx){ arr[i]=0; continue; }
+    const prev=arr[i]||0;
+    const next=prev*(1-SQUAD_DRIFT_REVERT)+ri(-SQUAD_DRIFT_STEP,SQUAD_DRIFT_STEP);
+    arr[i]=clamp(Math.round(next),-SQUAD_DRIFT_CAP,SQUAD_DRIFT_CAP);
+  }
+  return arr;
+}
+/* 换级别（升降级/永久转会）→ 池子换了一批人，偏移清零。
+   stable 档同样清零（本来就是 0，无副作用）。 */
+function resetSquadShift(g){
+  const gg=g||G;
+  if(!gg) return;
+  gg.squadShift=new Array(20).fill(0);
+}
+
+/* ============================================================
+   1205.0 P2b · 球队伤病事件（injuryEvents，仅 drama/brutal）
+   ------------------------------------------------------------
+   用户要的「戏剧性」不是玩家自己受伤（那会直接掐断成长曲线，
+   而且玩家没有阵容可轮换，伤停只能干等，纯负体验）。
+   真实足坛改写生涯的是**队友**伤停：核心前锋伤了，你的球队突然
+   不会进球；中卫组合散了，本该赢的比赛变成平局。
+
+   模型：每周按预算掷一次「谁伤了」，命中则该队进入伤停状态，
+   持续 N 周，期间球队基本盘打折（进攻 −X% / 防守 +Y%）。
+
+   预算制（不是每周独立抛硬币）：
+     每季每队伤病预算 = INJURY_BUDGET_BASE × narrativeCfg.injuryBudgetMul
+     drama 6 次/季/队，brutal 8.4 次/季/队。
+     每周命中概率 = 剩余预算 / 剩余周数 —— 期望正好用完预算，
+     且赛季末不会「攒着没用」突然爆发。
+
+   减灾：玩家队若有医疗中心（medicalTier=1），伤停周数 ×0.7、
+   幅度 ×0.8 —— 「要求改善设施」这条话语权路线终于有了第二个回报。
+
+   三条铁律：
+     ① stable 档整段跳过（injuryEvents:false），零 RNG 消耗；
+     ② 伤停只改**球队基本盘**（baseAtk/baseDef），
+        球员份额 plAtk/plDef 完全不动 —— 伤的是队友，不是你；
+     ③ 玩家本人**永不伤停**：属性、体能、出场计划一律不受影响。 */
+const INJURY_BUDGET_BASE = 6;      /* 每季每队的伤病次数预算（drama 基准） */
+const INJURY_WEEKS_MIN   = 2;
+const INJURY_WEEKS_MAX   = 6;
+const INJURY_ATK_HIT     = 0.10;   /* 核心伤停：进攻 −10% */
+const INJURY_DEF_HIT     = 0.08;   /* 防守 +8%（def 越大越容易失球） */
+const INJURY_MED_WEEKS   = 0.7;    /* 医疗中心：伤停周数 ×0.7 */
+const INJURY_MED_HIT     = 0.8;    /* 医疗中心：幅度 ×0.8 */
+/* 伤停名单里「核心」的比例：其余是轮换球员，影响减半 */
+const INJURY_CORE_RATE   = 0.45;
+
+/* 读当前伤停表（缺省补空）。结构：{ [teamIdx]: {weeks, atk, def, core, name} } */
+function injuryListOf(g){
+  const gg=g||G;
+  if(!gg) return {};
+  if(!gg.injuries||typeof gg.injuries!=='object') gg.injuries={};
+  return gg.injuries;
+}
+/* 某队本周的伤病倍率（纯确定性预览，零 RNG）。
+   返回 {atk,def}，无伤停时 {1,1}。 */
+function injuryMulOf(g,teamIdx){
+  const gg=g||G;
+  const list=injuryListOf(gg);
+  const rec=list[teamIdx];
+  if(!rec||!(rec.weeks>0)) return {atk:1,def:1};
+  return {atk:1-(rec.atk||0),def:1+(rec.def||0)};
+}
+/* 把伤停倍率灌进联赛表（只改球队基本盘，球员份额不动）。
+   幂等：每次都从 baseAtkRaw 重算，反复调用不会叠乘。
+   与 migrateSave 的补强幂等锚点是同一套做法。 */
+function applyInjuries(g){
+  const gg=g||G;
+  if(!gg||!gg.league||!Array.isArray(gg.league.teams)) return;
+  const list=injuryListOf(gg);
+  gg.league.teams.forEach((t,i)=>{
+    if(t.baseAtkRaw==null) t.baseAtkRaw=t.baseAtk;
+    if(t.baseDefRaw==null) t.baseDefRaw=t.baseDef;
+    /* 先还原到「含补强的基本盘」，再乘伤停倍率 */
+    const rb=(i===gg.clubIdx)?clamp(gg.clubBoost||0,0,REINFORCE_CAP)*REINFORCE_ATK_PER_PT:0;
+    const baseA=t.baseAtkRaw*(1+rb), baseD=t.baseDefRaw/(1+rb);
+    const rec=list[i];
+    const on=rec&&rec.weeks>0;
+    const mA=on?1-(rec.atk||0):1, mD=on?1+(rec.def||0):1;
+    t.baseAtk=baseA*mA; t.baseDef=baseD*mD;
+    const wT=(typeof t.wTeam==='number')?t.wTeam:1;
+    const wP=(typeof t.wPlayer==='number')?t.wPlayer:0;
+    if(t.plAtk!=null&&wP){
+      t.atk=Math.min(wT*t.baseAtk+wP*t.plAtk,MATCH_ATK_CAP);
+      t.def=Math.max(wT*t.baseDef+wP*t.plDef,MATCH_DEF_FLOOR);
+    }else{
+      t.atk=t.baseAtk; t.def=t.baseDef;
+    }
+    t.strength=t.atk/t.def;
+  });
+}
+/* 推进一周伤病：先让在伤的队减一周（到 0 就痊愈），再按预算掷新伤。
+   只在**真正结算一周**时调用（applyWeekResult 内），stable 零消耗。
+   返回本周新增的伤停记录数组（供 UI 播报）。 */
+function advanceInjuries(g,weeksLeft){
+  const gg=g||G;
+  const list=injuryListOf(gg);
+  if(!narrativeCfg(gg).injuryEvents){
+    /* stable：清空（老档若曾开过 drama，读回来也不该留着伤停） */
+    gg.injuries={};
+    return [];
+  }
+  const total=gg.league&&gg.league.schedule?gg.league.schedule.length:38;
+  const left=Math.max(1,typeof weeksLeft==='number'?weeksLeft:total);
+  /* ① 在伤的队：本周过后减一周 */
+  Object.keys(list).forEach(k=>{
+    const rec=list[k];
+    if(!rec) return;
+    rec.weeks=(rec.weeks||0)-1;
+    if(rec.weeks<=0) delete list[k];
+  });
+  /* ② 预算掷新伤：每队独立，概率 = 剩余预算 / 剩余周数 */
+  if(!gg.injuryBudget||typeof gg.injuryBudget!=='object') gg.injuryBudget={};
+  const budgetMul=narrativeCfg(gg).injuryBudgetMul||1;
+  const fresh=[];
+  const n=gg.league&&Array.isArray(gg.league.teams)?gg.league.teams.length:20;
+  for(let i=0;i<n;i++){
+    if(typeof gg.injuryBudget[i]!=='number')
+      gg.injuryBudget[i]=INJURY_BUDGET_BASE*budgetMul;
+    if(gg.injuryBudget[i]<=0) continue;
+    if(list[i]&&list[i].weeks>0) continue;   /* 已在伤停：不叠加 */
+    const p=clamp(gg.injuryBudget[i]/left,0,1);
+    if(rnd()>=p) continue;
+    gg.injuryBudget[i]=Math.max(0,gg.injuryBudget[i]-1);
+    const core=rnd()<INJURY_CORE_RATE;
+    const scale=core?1:0.5;
+    const isMe=(i===gg.clubIdx);
+    const med=isMe&&(gg.medicalTier||0)>0;
+    const wkMul=med?INJURY_MED_WEEKS:1;
+    const hitMul=(med?INJURY_MED_HIT:1)*scale;
+    const weeks=Math.max(1,Math.round(ri(INJURY_WEEKS_MIN,INJURY_WEEKS_MAX)*wkMul));
+    const rec={weeks,core,
+      atk:Math.round(INJURY_ATK_HIT*hitMul*1000)/1000,
+      def:Math.round(INJURY_DEF_HIT*hitMul*1000)/1000,
+      name:(gg.league.teams[i]&&gg.league.teams[i].name)||clubName(gg.clubTier,i),
+      week:total-left+1};
+    list[i]=rec;
+    fresh.push(Object.assign({idx:i},rec));
+  }
+  applyInjuries(gg);
+  return fresh;
+}
+/* 本周伤停摘要（确定性预览，UI 用）：返回 [{idx,name,weeks,core,mine}] */
+function injuryReport(g){
+  const gg=g||G;
+  const list=injuryListOf(gg);
+  return Object.keys(list).map(k=>{
+    const rec=list[k];
+    return {idx:+k,name:rec.name,weeks:rec.weeks,core:!!rec.core,mine:+k===gg.clubIdx};
+  }).filter(r=>r.weeks>0).sort((a,b)=>(b.mine-a.mine)||(b.core-a.core)||(b.weeks-a.weeks));
 }
 
 function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed, narrative){
@@ -738,10 +925,15 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed, narr
     tenureSeasons:0, demandLeft:2, demandTried:[], demandLog:[],
     clubBoost:0, tacticsTilt:false, facilityTier:0, medicalTier:0, marketSalary:0,
     camMode:'full',
-    /* 1204.7 叙事风格：stable/drama/brutal。P1 只有 stable 可选，
-       另两档的玩法在 P2/P3 实装（见 NARRATIVE 注释）。
-       非法值一律回落 stable —— 存档被手改也不会开出未实装的模式。 */
+    /* 1204.7 叙事风格：stable/drama/brutal。
+       1205.0 起 stable + drama 可选，brutal 留到 P3（见 NARRATIVE 注释）。
+       非法值与未实装档一律回落 stable —— 存档被手改也不会开出没有的玩法。 */
     narrative:(NARRATIVE[narrative]&&NARRATIVE[narrative].enabled)?narrative:NARRATIVE_DEFAULT,
+    /* 1205.0 P2：班底漂移偏移量（20 池位）/ 伤停表 / 每队伤病预算 /
+       冬窗已办标记 / 本季冬窗转会轮次。stable 档前三项恒为空/0。 */
+    squadShift:new Array(20).fill(0),
+    injuries:{}, injuryBudget:{}, injuryNews:[],
+    winterUsed:false, midSeasonTransfer:0,
     simPlan:null,            /* 模拟赛季策略（null=未启用；弹窗确认后写入） */
     idleWeeks:0,    seasonStats:{apps:0,minutes:0,goals:0,assists:0,keyPasses:0,tackles:0,ratings:[],motm:0,impact:0,impactAtk:0,impactOrg:0,impactDef:0,cupApps:0,cupGoals:0,cupAssists:0},
     careerStats:{apps:0,goals:0,assists:0,cleanSheets:0,motm:0,ratings:[],seasons:0},
@@ -828,6 +1020,9 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed, narr
   initCups(G);
   initMonth();
   initSeasonLog();
+  /* 1205.0 P2c：新档轮次指针显式归零 —— marketWindow 读 G.viewRound
+     判定夏窗/冬窗，不能让上一档的残值把新档误判成赛季中段。 */
+  G.viewRound=0;
   return G;
 }
 
@@ -1379,7 +1574,12 @@ function myClubName(g){
 
 /* 赛程直接取联赛日程：每轮对手与主客场都由赛程表决定（20 队 = 38 轮） */
 function genFixture(G_){
-  if(!G_.league) G_.league=createLeague(G_.clubTier, G_.clubIdx, null, calcCA(G_), false, G_.clubName, G_.clubCrestKey, G_.clubBoost||0);
+  /* 兜底建表也要带上本季班底偏移与伤停，否则「先 genFixture 后 refresh」
+     的路径会拿到一张没有漂移的联赛（drama 档同档不同结果）。 */
+  if(!G_.league){
+    G_.league=createLeague(G_.clubTier, G_.clubIdx, null, calcCA(G_), false, G_.clubName, G_.clubCrestKey, G_.clubBoost||0, G_.squadShift||null);
+    applyInjuries(G_);
+  }
   const L=G_.league;
   const rounds=[];
   for(let r=0;r<L.schedule.length;r++){
@@ -2898,6 +3098,10 @@ function recordMatch(m){
 
 /* 周结算：只负责记录比赛、写入体能、清空本周训练标记（状态系统已移除） */
 function applyWeekResult(m, daysTrained){
+  /* 1205.0 P2c：把 UI 的轮次指针同步进引擎权威字段。
+     手动/自动/模拟/收官四条路径都经过这里，是唯一可靠的同步点
+     （saveGame 只在部分路径调用，冬窗判定不能依赖它）。 */
+  if(typeof viewRound==='number') G.viewRound=viewRound;
   if(m.played){
     /* 1203.13：先把联赛轮次挂到比赛对象上，recordMatch 里的「整季高光」
        才记得住这是第几轮（杯赛场次由 cups.js 挂 cupName/cupRound）。
@@ -2943,6 +3147,14 @@ function applyWeekResult(m, daysTrained){
   if(G.league && m && typeof viewRound==='number'){
     const roundIdx=viewRound-1;
     if(roundIdx>=G.league.round) leaguePlayRound(G.league, roundIdx, m.score);
+  }
+  /* 1205.0 P2b：本周踢完 → 推进伤病（在伤的减一周、按预算掷新伤）。
+     必须排在 leaguePlayRound **之后**：本轮其余 9 场要用「本周的」
+     伤停状态结算，新掷出的伤停从下一周开始生效。
+     stable 档 advanceInjuries 内部整段跳过，零 RNG 消耗。 */
+  if(G.league && typeof viewRound==='number'){
+    const total=G.league.schedule?G.league.schedule.length:38;
+    G.injuryNews=advanceInjuries(G,total-viewRound);
   }
   /* 1203 Phase C：杯赛 AI 半区后台推进。
      玩家已出局的杯赛仍要踢完（产生冠军 → 下季社区盾资格）。
@@ -3387,6 +3599,12 @@ function marketSalary(g){
 
 function advanceSeason(){
   const G_=G;
+  /* 1205.0 P2c：进入休赛期 = 轮次归零、市场回到夏窗口径。
+     全局 viewRound 是 UI 运行时指针（正常由 startSeason 归零），
+     但引擎侧也可能被直接调用（模拟收官 / 测试 / 未来的自动推进），
+     所以这里一并归零，保证「休赛期一定是夏窗」这条口径不依赖调用方。 */
+  viewRound=0;
+  G_.viewRound=0;
   /* 1202.5：转会新闻只属于「刚过去的这个休赛期」。进入结算即清掉，
      本休赛期没有续约/转会/租借就不会再有任何新闻弹出（用户要求）。 */
   G_.lastTransferNews=null;
@@ -3397,6 +3615,9 @@ function advanceSeason(){
      年资的累加放在函数末尾（那时才知道这一季有没有留队）。 */
   G_.demandLeft=VOICE_DEMANDS_PER_OFFSEASON;
   G_.demandTried=[];
+  /* 1205.0 P2c：冬窗标记随赛季重置（新赛季半程会再开一次） */
+  G_.winterUsed=false;
+  G_.midSeasonTransfer=0;
   const seasonSummary={
     season:G_.season, age:G_.age+1,
     club:myClubName(G_), tier:G_.clubTier,
@@ -3555,8 +3776,15 @@ function advanceSeason(){
      战术倾斜只覆盖一季：新赛季回到常规战术（想再要就得再提要求）。 */
   if((G_.clubBoost||0)>0) G_.clubBoost=Math.max(0,G_.clubBoost-REINFORCE_DECAY);
   G_.tacticsTilt=false;
+  /* 1205.0 P2a：班底漂移在联赛重建**之前**推进一季。
+     升降级换了联赛池子（另一批人）→ 偏移清零重来；留级则均值回归+随机游走。
+     stable 档 advanceSquadDrift 内部整段跳过，一次 rnd() 都不消耗。 */
+  if(seasonSummary.promoted||seasonSummary.relegated) resetSquadShift(G_);
+  else advanceSquadDrift(G_);
+  /* 1205.0 P2b：新赛季伤病表与预算清零（上季的伤停不该带进新赛季） */
+  G_.injuries={}; G_.injuryBudget={};
   G_.league=createLeague(G_.clubTier, G_.clubIdx, groupRanks, calcCA(G_), seasonSummary.promoted,
-    G_.clubName, G_.clubCrestKey, G_.clubBoost||0);
+    G_.clubName, G_.clubCrestKey, G_.clubBoost||0, G_.squadShift||null);
   const myName=G_.clubName||clubName(G_.clubTier,G_.clubIdx);
   G_.clubName=myName;
   /* 老档没有 clubCrestKey：用升级前的旧键兜底（migrateSave 已补），
@@ -3863,25 +4091,137 @@ function interestRole(interest){
   if(interest>=70) return 'starter';
   return 'squad';
 }
+
+/* ============================================================
+   1205.0 P2c · 冬季转会窗
+   ------------------------------------------------------------
+   旧世界一年只有一个窗口（休赛期），于是「赛季踢崩了想走」只能干等
+   19 轮。真实足坛冬窗正是为这种处境存在的：半程看清了球队的天花板，
+   要么走人，要么让俱乐部买人。
+
+   规则（沿用夏窗那一套，不另起炉灶）：
+     · 开窗时机：联赛第 19 轮踢完（半程），到第 23 轮结束关窗 —— 4 周；
+     · 每冬窗**只够办一件事**：示好 1 次（夏窗 3 次），
+       或向母队提 1 个要求（夏窗 2 个）；
+     · 窗口互斥照旧：向母队开了口就不能再接触下家，
+       接受了转会就不能再向新东家提条件；
+     · 冬窗只办「转会窗该办的事」：补强 / 续约加薪。
+       战术倾斜与设施改善是季前工程，不在冬窗受理。
+
+   **窗口口径**：夏窗与冬窗同属一个 G.season，所以旧的
+   demandMadeThisWindow / transferredThisWindow（只按 season 过滤）
+   会把夏窗的记录误判成冬窗已操作。这里给记录加 win 标记，
+   所有窗口判定都按 (season, win) 双键过滤。
+   老档记录没有 win → 一律视为 'summer'，行为不变。
+
+   随机纪律：开窗/关窗/预览全部零 RNG。只有玩家真的点「示好」
+   或「提要求」才掷骰 —— 所以 stable 档开着冬窗也不会漂移基线。 */
+const WINTER_OPEN_ROUND  = 19;   /* 第 19 轮踢完开窗（半程） */
+const WINTER_CLOSE_ROUND = 23;   /* 第 23 轮踢完关窗（4 周窗口） */
+const APPROACHES_PER_WINTER = 1;
+const VOICE_BUDGET_WINTER   = 1;
+const WINTER_DEMAND_KINDS   = ['reinforce','payrise'];
+
+/* 当前市场窗口：联赛还没开踢 = 夏窗，赛季进行中 = 冬窗。
+   注意这是「记录归属」口径，不是「窗口开着」口径 ——
+   第 1~18 轮也返回 winter，但那段时间根本没有任何市场入口。
+
+   口径 = 全局 viewRound（UI 与引擎共享的运行时指针，engine.js 顶部声明）。
+   它由 startSeason / syncSeason / restoreSeason 归零、每周自增，
+   是「这个赛季踢到第几轮」的唯一真相。G.viewRound 只是它的存档快照
+   （saveGame 写入、读档时恢复），不能反过来当判定依据 ——
+   赛季跑完后快照停在 38，而指针已被 startSeason 归零，读快照会把
+   休赛期误判成赛季中段。纯引擎沙箱同样声明这个全局，口径一致。 */
+function marketRound(g){
+  const gg=g||G;
+  if(typeof viewRound==='number') return viewRound;
+  return (gg&&typeof gg.viewRound==='number')?gg.viewRound:0;
+}
+function marketWindow(g){
+  const gg=g||G;
+  if(!gg) return 'summer';
+  const played=(gg.league&&typeof gg.league.round==='number')?gg.league.round:0;
+  return (played>0||marketRound(gg)>0)?'winter':'summer';
+}
+/* 记录归属的窗口（老档无 win → summer） */
+function recWindow(r){ return (r&&r.win)||'summer'; }
+/* 冬窗现在开着吗（确定性预览，零 RNG）。
+   已办过事（示好用完 / 提过要求 / 已转会）→ 窗口对玩家关闭。 */
+function winterWindowOpen(g){
+  const gg=g||G;
+  if(!gg||gg.retired||!gg.league) return false;
+  const vr=marketRound(gg);
+  if(vr<WINTER_OPEN_ROUND||vr>=WINTER_CLOSE_ROUND) return false;
+  if(gg.winterUsed) return false;
+  if(transferredThisWindow(gg)) return false;
+  return true;
+}
+/* 冬窗状态摘要（UI 封面用，零 RNG） */
+function winterInfo(g){
+  const gg=g||G;
+  const vr=marketRound(gg);
+  const open=winterWindowOpen(gg);
+  const log=((gg&&gg.approachLog)||[]).filter(a=>recWindow(a)==='winter');
+  const dm=((gg&&gg.demandLog)||[]).filter(r=>r.season===(gg&&gg.season)&&recWindow(r)==='winter');
+  const used=!!(gg&&gg.winterUsed)||log.length>0||dm.length>0;
+  let phase='before';
+  if(vr>=WINTER_CLOSE_ROUND) phase='closed';
+  else if(vr>=WINTER_OPEN_ROUND) phase=used?'used':'open';
+  return {open,phase,used,roundsLeft:Math.max(0,WINTER_CLOSE_ROUND-vr),
+    approachesLeft:Math.max(0,APPROACHES_PER_WINTER-log.length),
+    log,demands:dm};
+}
+/* 关窗（办完事 / 轮次走完）。零 RNG。 */
+function closeWinterWindow(g){
+  const gg=g||G;
+  if(gg) gg.winterUsed=true;
+}
+/* 本窗口的示好机会上限 */
+function approachesLimit(g){
+  return marketWindow(g)==='winter'?APPROACHES_PER_WINTER:APPROACHES_PER_OFFSEASON;
+}
+/* 本窗口已示好次数（按窗口过滤，不读 approachesLeft —— 那是跨窗口共用字段） */
+function approachesUsed(g){
+  const gg=g||G;
+  const win=marketWindow(gg);
+  return ((gg&&gg.approachLog)||[]).filter(a=>recWindow(a)===win).length;
+}
+/* 本窗口剩余示好机会（确定性，UI 与引擎共用） */
+function approachesLeftOf(g){
+  return Math.max(0,approachesLimit(g)-approachesUsed(g));
+}
+/* 本窗口已尝试过的要求种类（从 demandLog 现算，冬夏互不干扰） */
+function demandTriedOf(g){
+  const gg=g||G;
+  const win=marketWindow(gg);
+  const season=gg?gg.season:0;
+  return ((gg&&gg.demandLog)||[])
+    .filter(r=>r.season===season&&recWindow(r)===win).map(r=>r.kind);
+}
 /* 示好：消耗一次机会 + 一次掷骰。返回结果对象（UI 直接渲染）。
    兴趣 ≥ 阈值 → 生成报价插到 offers 最前（kind:'approach'）；
    否则只记录「对方婉拒」，不产生报价。 */
 function approachClub(g,tier,clubIdx){
   const gg=g||G;
+  const win=marketWindow(gg);
+  /* 1205.0 P2c：冬窗必须在窗口期内才受理（拦截在掷骰之前）。
+     夏窗不受此限 —— 休赛期 league.round 已随重建归零，走 summer 分支。 */
+  if(win==='winter'&&!winterWindowOpen(gg)) return {ok:false,reason:'windowClosed'};
   /* 1204.8c：本窗口已向母队提过条件（无论成败）→ 选择了留队谈判，
      转会路线封死。拦截在掷骰之前：不消耗机会、不消耗 RNG。 */
   if(demandMadeThisWindow(gg)) return {ok:false,reason:'demandMade'};
-  if(gg.approachesLeft<=0) return {ok:false,reason:'noChance'};
+  if(approachesLeftOf(gg)<=0) return {ok:false,reason:'noChance'};
   const key=tier+':'+clubIdx;
   if(tier===gg.clubTier && clubIdx===gg.clubIdx) return {ok:false,reason:'ownClub'};
-  if((gg.approachLog||[]).some(a=>a.key===key)) return {ok:false,reason:'dup'};
+  /* 同一窗口不能重复示好同一家（跨窗口可以再来 —— 冬窗被拒夏窗再试是合理的） */
+  if((gg.approachLog||[]).some(a=>a.key===key&&recWindow(a)===win)) return {ok:false,reason:'dup'};
   const summary=(gg.history&&gg.history.length)?gg.history[gg.history.length-1]:null;
   const base=interestBase(gg,tier,clubIdx,summary);
   const jitter=Math.round((rnd()*2-1)*INTEREST_JITTER);
   const interest=clamp(Math.round(base.total+jitter),0,100);
-  gg.approachesLeft--;
+  gg.approachesLeft=Math.max(0,(gg.approachesLeft||0)-1);
   const rec={key,tier,clubIdx,club:clubName(tier,clubIdx),interest,
-    fit:base.fit,need:base.need,rep:base.rep,jitter,season:gg.season};
+    fit:base.fit,need:base.need,rep:base.rep,jitter,season:gg.season,win};
   if(!Array.isArray(gg.approachLog)) gg.approachLog=[];
   gg.approachLog.push(rec);
   if(interest>=INTEREST_THRESHOLD){
@@ -3894,13 +4234,16 @@ function approachClub(g,tier,clubIdx){
       band:bandOf(tier,clubIdx),
       role:ROLE_PLAN[role].name,
       salary:Math.max(gg.salary+3,Math.round(gg.marketValue*0.012*(0.9+rnd()*0.6)*payMul)+8),
-      years:ri(2,4), interest
+      years:ri(2,4), interest, win
     };
     gg.offers.unshift(offer);
     rec.offer=true;
+    /* 冬窗只够办一件事：示好一次即关窗 */
+    if(win==='winter') closeWinterWindow(gg);
     return {ok:true,interest,offer,rec};
   }
   rec.offer=false;
+  if(win==='winter') closeWinterWindow(gg);
   return {ok:true,interest,offer:null,rec};
 }
 
@@ -4166,54 +4509,66 @@ function demandChance(voice,kind){
    随机纪律：额度只在**谈成时**扣除（被拒不扣，与旧版「拒绝不消耗机会」
    一致）；canDemand 是纯确定性预览，零 RNG。 */
 const VOICE_BUDGET_MAX_REQ=2;         /* 每休赛期最多谈成 2 个要求（硬上限） */
-/* 本休赛期已占用的预算额度（只统计**谈成**的，被拒不占额） */
+/* 本窗口最多谈成的要求个数（1205.0：冬窗只够办一件事） */
+function demandCapOf(g){
+  return marketWindow(g)==='winter'?VOICE_BUDGET_WINTER:VOICE_BUDGET_MAX_REQ;
+}
+/* 本窗口已占用的预算额度（只统计**谈成**的，被拒不占额）。
+   1205.0：按 (season, win) 双键过滤 —— 夏窗谈成的不占冬窗额度。 */
 function demandSpent(g){
   const gg=g||G;
   const log=(gg&&gg.demandLog)||[];
-  const season=gg?gg.season:0;
-  return log.filter(r=>r.season===season&&r.granted)
+  const season=gg?gg.season:0, win=marketWindow(gg);
+  return log.filter(r=>r.season===season&&recWindow(r)===win&&r.granted)
     .reduce((s,r)=>s+(VOICE_REQ_MIN[r.kind]||0),0);
 }
-/* 本休赛期已谈成的要求个数 */
+/* 本窗口已谈成的要求个数 */
 function demandGrantedCount(g){
   const gg=g||G;
   const log=(gg&&gg.demandLog)||[];
-  const season=gg?gg.season:0;
-  return log.filter(r=>r.season===season&&r.granted).length;
+  const season=gg?gg.season:0, win=marketWindow(gg);
+  return log.filter(r=>r.season===season&&recWindow(r)===win&&r.granted).length;
 }
 /* 1204.8c 窗口互斥（用户定案）：更衣室与转会市场，一个窗口只能走一条路。
    · 向母队提过条件（无论成败）= 选择了留队谈判 → 本窗口禁止示好其他球队。
      开口向俱乐部要东西，转头又去接触下家，更衣室里说不过去。
    · 接受转会 = 新人身份 → 本窗口禁止再向新东家提条件（年资/地位从零挣，
      表现分也不该带着上家的成绩单来谈判）。
-   两个判定都读**当季记录**（demandLog / transferHistory），零新增字段，
-   旧档天然兼容；转会时再物理清空记录，双保险。 */
+   1205.0 P2c：判定升级为 (season, win) 双键 —— 夏窗与冬窗同属一个
+   G.season，只按 season 过滤会把夏窗记录误判成冬窗已操作。
+   老档记录无 win → recWindow 回落 'summer'，夏窗行为逐比特不变。 */
 function demandMadeThisWindow(g){
   const gg=g||G;
-  const season=gg?gg.season:0;
-  return ((gg&&gg.demandLog)||[]).some(r=>r.season===season);
+  const season=gg?gg.season:0, win=marketWindow(gg);
+  return ((gg&&gg.demandLog)||[]).some(r=>r.season===season&&recWindow(r)===win);
 }
 function transferredThisWindow(g){
   const gg=g||G;
-  const season=gg?gg.season:0;
-  return ((gg&&gg.transferHistory)||[]).some(t=>t.season===season);
+  const season=gg?gg.season:0, win=marketWindow(gg);
+  return ((gg&&gg.transferHistory)||[]).some(t=>t.season===season&&recWindow(t)===win);
 }
 /* 还能不能提这个要求（确定性预览，UI 与引擎共用同一判定）。
    返回 {ok,reason,...}；reason 与 makeDemand 的拒收口径一致。 */
 function canDemand(g,kind){
   const gg=g||G;
   if(!VOICE_REQ_INFO[kind]) return {ok:false,reason:'badKind'};
-  /* 1204.8c：本窗口已转会 → 新人身份，休赛期不能再向新东家提条件。
+  /* 1205.0 P2c：冬窗只受理「转会窗该办的事」（补强/续约加薪），
+     且必须在窗口期内。战术倾斜与设施改善是季前工程。 */
+  if(marketWindow(gg)==='winter'){
+    if(WINTER_DEMAND_KINDS.indexOf(kind)<0) return {ok:false,reason:'winterKind'};
+    if(!winterWindowOpen(gg)) return {ok:false,reason:'windowClosed'};
+  }
+  /* 1204.8c：本窗口已转会 → 新人身份，本窗口不能再向新东家提条件。
      放在最前：转会后哪怕旧记录没清干净，也一律拦下。 */
   if(transferredThisWindow(gg)) return {ok:false,reason:'moved'};
   if(kind==='facility'&&(gg.facilityTier||0)>=FACILITY_CAP&&(gg.medicalTier||0)>=1)
     return {ok:false,reason:'maxed'};
   if(kind==='payrise'&&payRiseMaxed(gg)) return {ok:false,reason:'maxed'};
-  if((gg.demandTried||[]).indexOf(kind)>=0) return {ok:false,reason:'tried'};
+  if(demandTriedOf(gg).indexOf(kind)>=0) return {ok:false,reason:'tried'};
   const v=voiceScore(gg);
   const min=VOICE_REQ_MIN[kind];
   if(v.total<min) return {ok:false,reason:'lowVoice',voice:v.total,min};
-  if(demandGrantedCount(gg)>=VOICE_BUDGET_MAX_REQ) return {ok:false,reason:'noChance'};
+  if(demandGrantedCount(gg)>=demandCapOf(gg)) return {ok:false,reason:'noChance'};
   const spent=demandSpent(gg);
   if(spent+min>v.total) return {ok:false,reason:'noBudget',spent,left:v.total-spent,need:min};
   return {ok:true,voice:v.total,spent,left:v.total-spent,min,
@@ -4257,11 +4612,11 @@ function makeDemand(g,kind){
   if(!Array.isArray(gg.demandTried)) gg.demandTried=[];
   gg.demandTried.push(kind);
   const rec={kind,name:info.name,season:gg.season,voice:Math.round(v.total),
-    chance:Math.round(chance*100),granted,club:myClubName(gg)};
+    chance:Math.round(chance*100),granted,club:myClubName(gg),win:marketWindow(gg)};
   if(granted){
     /* 预算按门槛扣（记在 demandLog 里，demandSpent 现算，不另存字段）。
        demandLeft 保留为「剩余可提个数」，供旧 UI 与存档兼容读取。 */
-    gg.demandLeft=Math.max(0,VOICE_BUDGET_MAX_REQ-demandGrantedCount(gg)-1);
+    gg.demandLeft=Math.max(0,demandCapOf(gg)-demandGrantedCount(gg)-1);
     rec.budget=min;
     if(kind==='reinforce'){
       /* 1204.6：单次引援 4~8 点（旧 2~4）。对标真实转会窗：
@@ -4272,8 +4627,9 @@ function makeDemand(g,kind){
       gg.clubBoost=clamp(before+add,0,REINFORCE_CAP);
       rec.gain=gg.clubBoost-before;
       rec.clubBoost=gg.clubBoost;
-      /* 班底变了必须重建联赛表（休赛期 round=0，重建无副作用）：
-         沿用本赛季已确定的集团洗牌，只把补强点数灌进球队份额。 */
+      /* 班底变了必须把补强灌进联赛表。
+         夏窗（round=0）整体重建无副作用；冬窗（赛季中段）走就地更新，
+         积分榜/已踢轮次/班底漂移/伤停全部保留（见 refreshClubStrength）。 */
       refreshClubStrength(gg);
     }else if(kind==='payrise'){
       /* 1204.8：薪资已是合同数字，谈成后直接改合同（不再走倍率）。
@@ -4308,6 +4664,9 @@ function makeDemand(g,kind){
   }
   if(!Array.isArray(gg.demandLog)) gg.demandLog=[];
   gg.demandLog.push(rec);
+  /* 1205.0 P2c：冬窗只够办一件事 —— 无论谈成还是被拒，窗口就此关闭。
+     （夏窗沿用旧规则：被拒不扣机会，可改提另一个。） */
+  if(rec.win==='winter') closeWinterWindow(gg);
   return {ok:true,granted,rec,chance,voice:v};
 }
 /* 这家俱乐部给得起的最高周薪（与 updateValue 同一口径，UI 预览共用） */
@@ -4322,18 +4681,43 @@ function payRiseMaxed(g){
   const gg=g||G;
   return (gg.salary||0)>=payCapOf(gg)-0.5;
 }
-/* 把当前补强点数灌进联赛表（保留集团洗牌与队名/队徽身份） */
+/* 把当前补强点数灌进联赛表（保留集团洗牌与队名/队徽身份）。
+   1205.0：整体重建会把**积分榜与已踢轮次**一起抹掉 —— 夏窗（round=0）
+   无所谓，冬窗（赛季中段）就是灾难。所以有进度时改走就地更新：
+   只重算玩家队的球队份额，其余队原样不动（班底漂移/伤停都还在）。 */
 function refreshClubStrength(g){
   const gg=g||G;
   if(!gg||!gg.league) return;
-  const ranks=gg.league.groupRanks||null;
+  const L=gg.league;
+  if((L.round||0)>0){
+    /* 赛季中段（冬窗补强）：就地重算玩家队，保留积分榜/赛程/漂移/伤停 */
+    const me=L.teams[gg.clubIdx];
+    if(me&&me.baseAtkRaw!=null){
+      const rb=clamp(gg.clubBoost||0,0,REINFORCE_CAP)*REINFORCE_ATK_PER_PT;
+      me.baseAtk=me.baseAtkRaw*(1+rb);
+      me.baseDef=me.baseDefRaw/(1+rb);
+      const inj=injuryMulOf(gg,gg.clubIdx);
+      me.baseAtk*=inj.atk; me.baseDef*=inj.def;
+      const wT=(typeof me.wTeam==='number')?me.wTeam:1;
+      const wP=(typeof me.wPlayer==='number')?me.wPlayer:0;
+      if(me.plAtk!=null&&wP){
+        me.atk=Math.min(wT*me.baseAtk+wP*me.plAtk,MATCH_ATK_CAP);
+        me.def=Math.max(wT*me.baseDef+wP*me.plDef,MATCH_DEF_FLOOR);
+      }else{ me.atk=me.baseAtk; me.def=me.baseDef; }
+      me.strength=me.atk/me.def;
+      me.ca=Math.round(calcCA(gg)*0.95);
+    }
+    return;
+  }
+  const ranks=L.groupRanks||null;
   const promoted=!!gg.promotedThisSeason;
   gg.league=createLeague(gg.clubTier,gg.clubIdx,ranks,calcCA(gg),promoted,
-    gg.clubName,gg.clubCrestKey,gg.clubBoost||0);
+    gg.clubName,gg.clubCrestKey,gg.clubBoost||0,gg.squadShift||null);
   if(gg.league.teams[gg.clubIdx]){
     gg.league.teams[gg.clubIdx].name=myClubName(gg);
     gg.league.teams[gg.clubIdx].ca=Math.round(calcCA(gg)*0.95);
   }
+  applyInjuries(gg);
 }
 /* 设施带来的恢复加成（读档兜底：老档无 facilityTier → 0，恢复率不变） */
 function fitRecoverRest(g){
@@ -4491,6 +4875,8 @@ function offerClubIdx(o){
 function acceptOffer(idx){
   const o=G.offers[idx]; if(!o) return;
   const oldTier=G.clubTier;
+  /* 1205.0 P2c：记录本次转会属于哪个窗口（冬窗转会不会占用夏窗额度） */
+  const win=o.win||marketWindow(G);
   if(o.kind==='renew'){
     /* 续约：留在本队，涨薪，合同年限重置。
        1202.7：定位原样保留 —— 你没换队，核心身份不重置。 */
@@ -4516,7 +4902,7 @@ function acceptOffer(idx){
   /* 记录转会历史：一人一城成就以「生涯零转会」为准 */
   if(!Array.isArray(G.transferHistory)) G.transferHistory=[];
   G.transferHistory.push({season:G.season, from:G.clubName||clubName(G.clubTier,G.clubIdx),
-    to:o.club, kind:o.kind});
+    to:o.club, kind:o.kind, win});
   /* 1204.6：newClub 只由永久转会写入 —— 这是「一人一城」的唯一反例。
      随队升降级不算换队（见 advanceSeason），成就与年资口径一致。 */
   const mvSummary=G.history.find(h=>h.season===G.season);
@@ -4544,17 +4930,53 @@ function acceptOffer(idx){
   G.demandLeft=VOICE_BUDGET_MAX_REQ;
   /* 1204.8：新东家给的是 o.salary（上面已写入），合同薪资就此换掉。 */
   delete G.salaryBonus;   /* 1204.7 遗留字段，合同化后不再使用 */
+  /* 1205.0 P2c：冬窗转会发生在赛季中段 —— 必须记住已踢轮次，
+     否则新联赛 round=0 而 viewRound=19，积分榜与赛程全部错位。 */
+  const playedRounds=(typeof viewRound==='number')?viewRound:0;
   /* 换队后必须重建联赛：积分榜、赛程、球迷态度、排名都指向新球队；
      否则数据面板的「联赛排名」还在读旧联赛的旧队，赛季结算也会对不上。 */
-  G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G), false, G.clubName, G.clubCrestKey);
+  resetSquadShift(G);   /* 换了联赛池子（或至少换了身份）→ 班底偏移重来 */
+  G.injuries={}; G.injuryBudget={};
+  G.league=createLeague(G.clubTier, G.clubIdx, null, calcCA(G), false, G.clubName, G.clubCrestKey,
+    0, G.squadShift);
   if(G.league.teams[G.clubIdx]){
     G.league.teams[G.clubIdx].name=G.clubName;
     G.league.teams[G.clubIdx].ca=Math.round(calcCA(G)*0.95);
+  }
+  if(playedRounds>0){
+    /* ---- 冬窗加盟：把新东家「没有你」的前半程补出来 ----
+       新俱乐部的前 19 轮是**没有你**踢的，所以补赛程时必须把球员份额
+       摘掉（wPlayer=0），只用球队基本盘跑 AI 泊松 —— 否则等于凭空
+       给新东家前半程也加上了你的贡献，积分榜虚高。
+       补完再把真实的混合份额装回去，后半程你才真正上场。
+       这是玩家真实动作（签字转会），消耗主流是应该的；
+       夏窗路径 playedRounds=0，整段跳过，基线逐比特不变。 */
+    const me=G.league.teams[G.clubIdx];
+    const keep={plAtk:me.plAtk,plDef:me.plDef,wTeam:me.wTeam,wPlayer:me.wPlayer,
+      atk:me.atk,def:me.def,pForm:me.pForm};
+    me.plAtk=null; me.plDef=null; me.wTeam=1; me.wPlayer=0;
+    me.atk=me.baseAtk; me.def=me.baseDef; me.pForm=null;
+    for(let r=0;r<playedRounds&&r<G.league.schedule.length;r++)
+      leaguePlayRound(G.league,r,null);
+    Object.assign(me,keep);
+    me.name=G.clubName;
+    applyInjuries(G);
+    /* 轮次指针留在原地：你从第 playedRounds+1 轮开始为新东家出场 */
+    G.viewRound=playedRounds;
+    G.midSeasonTransfer=playedRounds;
+    /* 个人赛季数据**不清零**：那 19 轮的进球助攻是你踢出来的，
+       不会因为换了球衣就消失（真实足坛同季转会个人数据累计）。
+       但「在这家队的表现」要重置 —— 见下方 perfAvg/lowStreakLog。 */
+  }else{
+    G.midSeasonTransfer=0;
   }
   /* 1203 Phase C：换队后重建杯赛签表 —— 你代表新东家踢杯赛，
      旧签表里那支队已经和你无关。社区盾资格按新东家判定。 */
   G.cupLog=[];
   initCups(G);
+  /* 冬窗加盟：新东家的杯赛已经踢过几轮了，把进度追平到当前周。
+     cupCatchUp 内部快照/恢复 rngState（随机流隔离），不会污染后续序列。 */
+  if(playedRounds>0) cupCatchUp(G,playedRounds);
   /* 1202.7：起始定位 = 报价承诺的定位（谈判层已移除，承诺即起点）。
      之后的升降纯靠在新球队的表现（checkRoleChange）。 */
   if(o.role) G.roleId=Object.keys(ROLE_PLAN).find(k=>ROLE_PLAN[k].name===o.role)||G.roleId;
@@ -4565,6 +4987,8 @@ function acceptOffer(idx){
   G.roleChangeCd=0;
   G.roleTalk=null;
   G.offers=[];
+  /* 1205.0 P2c：转会即关窗（冬窗只够办一件事） */
+  if(win==='winter') closeWinterWindow(G);
 }
 
 function checkAchievements(ctx){
@@ -4901,6 +5325,24 @@ function migrateSave(S){
   /* 1204.7：叙事风格兜底。老档没有 → stable，引擎行为与 1204.6 逐比特一致。
      未实装的档位（drama/brutal）也回落 stable，避免开出空模式。 */
   if(!NARRATIVE[S.narrative]||!NARRATIVE[S.narrative].enabled) S.narrative=NARRATIVE_DEFAULT;
+  /* 1205.0 P2：班底漂移 / 伤病 / 冬窗的存档兜底。
+     老档全部补「无效果」初值 —— stable 档读回来与 1204.x 逐比特一致。
+     非 stable 档的偏移量做长度与钳制校验（存档被手改也不会让联赛跑飞）。 */
+  if(!Array.isArray(S.squadShift)||S.squadShift.length!==20) S.squadShift=new Array(20).fill(0);
+  S.squadShift=S.squadShift.map(v=>clamp(Math.round(+v||0),-SQUAD_DRIFT_CAP,SQUAD_DRIFT_CAP));
+  if(!NARRATIVE[S.narrative].squadDrift) S.squadShift=new Array(20).fill(0);
+  if(!S.injuries||typeof S.injuries!=='object') S.injuries={};
+  if(!S.injuryBudget||typeof S.injuryBudget!=='object') S.injuryBudget={};
+  if(!Array.isArray(S.injuryNews)) S.injuryNews=[];
+  if(!NARRATIVE[S.narrative].injuryEvents){ S.injuries={}; S.injuryBudget={}; S.injuryNews=[]; }
+  S.winterUsed=!!S.winterUsed;
+  if(typeof S.midSeasonTransfer!=='number') S.midSeasonTransfer=0;
+  S.midSeasonTransfer=clamp(Math.round(S.midSeasonTransfer),0,38);
+  /* 老档的窗口记录没有 win 标记 → 一律视为夏窗（recWindow 已兜底），
+     这里显式补上，避免同一份存档在不同版本里口径漂移。 */
+  ['approachLog','demandLog','transferHistory'].forEach(k=>{
+    if(Array.isArray(S[k])) S[k].forEach(r=>{ if(r&&!r.win) r.win='summer'; });
+  });
   S.tacticsTilt=!!S.tacticsTilt;
   /* 1204.8：薪资合同化。1204.7 的 salaryBonus 倍率字段废弃并清除 ——
      老档若带着它，把倍率一次性折算进合同薪资（保护玩家已谈到的待遇），
@@ -5056,7 +5498,7 @@ function migrateSave(S){
     || +L.tier!==S.clubTier || L.playerIdx!==S.clubIdx
     || !L.teams[S.clubIdx];
   if(badLeague){
-    S.league=createLeague(S.clubTier,S.clubIdx,null,calcCA(S),false,S.clubName,S.clubCrestKey,S.clubBoost||0);
+    S.league=createLeague(S.clubTier,S.clubIdx,null,calcCA(S),false,S.clubName,S.clubCrestKey,S.clubBoost||0,S.squadShift||null);
     if(S.league.teams[S.clubIdx]){
       S.league.teams[S.clubIdx].name=S.clubName||clubName(S.clubTier,S.clubIdx);
       S.clubName=S.league.teams[S.clubIdx].name;
@@ -5071,25 +5513,11 @@ function migrateSave(S){
        正常档要保留积分榜与已踢轮次，所以不整体重建 —— 只把补强增量
        补进玩家队的**球队份额**（baseAtk/baseDef），再按存档的权重
        重新混合出 atk/def。球员份额 plAtk/plDef 与权重原样不动。
-       幂等：用 baseAtkRaw（未含补强的原始基本盘）做锚，反复读档不会叠乘。 */
-    const me=L.teams[S.clubIdx];
-    const boost=clamp(S.clubBoost||0,0,REINFORCE_CAP);
-    if(me && me.baseAtk!=null){
-      if(me.baseAtkRaw==null) me.baseAtkRaw=me.baseAtk;
-      if(me.baseDefRaw==null) me.baseDefRaw=me.baseDef;
-      const rb=boost*REINFORCE_ATK_PER_PT;
-      me.baseAtk=me.baseAtkRaw*(1+rb);
-      me.baseDef=me.baseDefRaw/(1+rb);
-      const wT=(typeof me.wTeam==='number')?me.wTeam:1;
-      const wP=(typeof me.wPlayer==='number')?me.wPlayer:0;
-      if(me.plAtk!=null&&wP){
-        me.atk=Math.min(wT*me.baseAtk+wP*me.plAtk,MATCH_ATK_CAP);
-        me.def=Math.max(wT*me.baseDef+wP*me.plDef,MATCH_DEF_FLOOR);
-      }else{
-        me.atk=me.baseAtk; me.def=me.baseDef;
-      }
-      me.strength=me.atk/me.def;
-    }
+       幂等：用 baseAtkRaw（未含补强的原始基本盘）做锚，反复读档不会叠乘。
+       1205.0：改用 applyInjuries 统一处理**全部 20 支队** ——
+       它同样从 Raw 重算（幂等），并把伤停倍率一并灌回去。
+       stable 档伤停表为空 → 倍率恒 1，AI 队结果与旧版逐比特一致。 */
+    applyInjuries(S);
   }
   /* 1203 Phase C：杯赛存档迁移。
      旧档没有 cups → 建一份新签表，然后把「已经过去的周」自动补完
