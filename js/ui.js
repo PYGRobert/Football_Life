@@ -2990,11 +2990,15 @@ function renderTiles(){
     $('#tile-role').textContent='赛季结束';
     $('#tile-minutes').textContent='等待赛季结算';
     $('#tile-play-foot').textContent='—';
-  }else if(playerInjured(G)){
-    /* 1205.0c：伤期主界面现状格 —— 定位保留（不因伤降档），
-       预期上场改「伤缺 N 周」，玩家一眼知道这周上不了 */
+  }else{
     $('#tile-role').textContent=appr.role;
-    $('#tile-minutes').textContent=`伤缺 · 还剩 ${G.playerInjury.weeks} 周`;
+    /* 1205.0c：伤期预期上场改「伤缺 N 周」（定位保留，不因伤降档），
+       玩家一眼知道这周上不了。注意只换这一行文案 ——
+       1205.0c 初版误写成独立 else-if 分支，把健康路径整段吞掉，
+       正常开局现状格三行全是占位横线（玩家实测反馈）。 */
+    $('#tile-minutes').textContent=playerInjured(G)
+      ?`伤缺 · 还剩 ${G.playerInjury.weeks} 周`
+      :`预期上场 ${appr.expectMinutes} 分钟`;
     /* 脚注改「赛季场均出场」（v1201.19）
        ------------------------------------------------------------
        玩家原话：「现状中下边的体能显示有些多余，因为显然训练下面的

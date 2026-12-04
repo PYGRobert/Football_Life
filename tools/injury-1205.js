@@ -636,9 +636,28 @@ console.log('\n-- F UI 实调 --');
     String(els['tile-minutes'].textContent).includes('伤缺')
     &&String(els['tile-minutes'].textContent).includes('2 周')
     &&String(els['tile-role'].textContent).length>0, els['tile-minutes'].textContent);
+  ok('伤期现状格脚注仍写场均出场/还没有出场（不是横线）',
+    String(els['tile-play-foot'].innerHTML).includes('出场'), els['tile-play-foot'].innerHTML);
 
-  /* 赛程日历：伤期说明（训练照常 + 观战 + 还剩几周） */
-  urun(`renderFixturePanel();`);
+  /* 健康路径回归（1205.0c 热修：初版 else-if 误吞健康分支，
+     中流砥柱开局现状格三行全是占位横线 —— 玩家实测反馈）。
+     三出身健康开局现状格必须写满：定位 + 预期上场 + 脚注。 */
+  ['hometown','youth','genius'].forEach(org=>{
+    urun(`newGame('H','中场','${org}','tech','box2box','none',42,'stable');
+      fixtures=genFixture(G); viewRound=0; renderTiles();`);
+    const role=String(els['tile-role'].textContent);
+    const min=String(els['tile-minutes'].textContent);
+    const foot=String(els['tile-play-foot'].innerHTML);
+    ok(`健康开局现状格写满（${org}）：定位/预期上场/脚注都不是横线`,
+      role.length>0&&role!=='—'&&min.includes('预期上场')&&foot.includes('出场')
+      &&!min.includes('伤缺'), `${role} / ${min} / ${foot}`);
+  });
+
+  /* 赛程日历：伤期说明（训练照常 + 观战 + 还剩几周）
+     —— 上面健康开局循环把 G 覆盖成了健康状态，这里先恢复伤期再测 */
+  urun(`${TO20}('drama');
+    G.playerInjury={weeks:2,total:3,minor:true,name:'脚踝扭伤',note:'x',week:19,reported:true};
+    renderFixturePanel();`);
   ok('赛程日历伤期说明：照常训练 + 观战 + 还剩 2 周',
     els['fx-cal-note'].innerHTML.includes('照常训练')
     &&els['fx-cal-note'].innerHTML.includes('观战')
