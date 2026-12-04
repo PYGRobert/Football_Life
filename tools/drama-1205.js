@@ -28,19 +28,22 @@ const html=read('index.html'),ui=read('js/ui.js'),css=read('assets/style.css'),
 console.log('-- A 结构锁 --');
 ok('drama 已解锁（enabled:true）',
   /id:'drama', name:'戏剧性', tag:'[^']+', enabled:true,/.test(eng));
-ok('stable 仍为推荐档，brutal 仍未实装',
+/* 1205.1 P3：brutal 已解锁，五个压力参数全部接到真实计算点。
+   本套件只锁「三档都实装 + stable 仍是推荐档」，brutal 的细则见 coach-1205.js。 */
+ok('stable 仍为推荐档，brutal 已实装（1205.1 P3）',
   /id:'stable', name:'稳定发挥', tag:'推荐', enabled:true,/.test(eng)
-  &&/id:'brutal', name:'残酷挑战', tag:'即将开放', enabled:false,/.test(eng));
-ok('drama 描述只承诺已落地的玩法（不提教练）',
+  &&/id:'brutal', name:'残酷挑战', tag:'高压', enabled:true,/.test(eng));
+ok('drama 描述覆盖已落地玩法（1205.1 起含教练与袖标）',
   (function(){
     const s=eng.indexOf("id:'drama'"), e=eng.indexOf("id:'brutal'");
     const seg=eng.slice(s,e);
-    return /受伤/.test(seg)&&/班底/.test(seg)&&/冬季转会窗/.test(seg)&&!/教练会更迭/.test(seg);
+    return /受伤/.test(seg)&&/班底/.test(seg)&&/冬窗/.test(seg)
+      &&/教练会换人/.test(seg)&&/管理层/.test(seg)&&/队长袖标/.test(seg);
   })());
-ok('drama 的 coachSystem 仍为 false（教练体系留 P3，不做空承诺）',
+ok('drama 的 coachSystem 已打开（1205.1 P3 教练实体落地）',
   (function(){
     const s=eng.indexOf("id:'drama'"), e=eng.indexOf("id:'brutal'");
-    return /coachSystem:false, injuryEvents:true, squadDrift:true,/.test(eng.slice(s,e));
+    return /coachSystem:true, injuryEvents:true, squadDrift:true,/.test(eng.slice(s,e));
   })());
 ok('UI 置灰完全由 enabled 驱动（不写死档位名）',
   /const cls='opt-box'\+\(id===wiz\.narrative\?' active':''\)\+\(n\.enabled\?'':' locked'\);/.test(ui));
@@ -51,10 +54,10 @@ ok('漂移四常量齐全（每点 0.6% / 回归 0.35 / 步长 6 / 上限 14）'
   &&/const SQUAD_DRIFT_REVERT = 0\.35;/.test(lgs)
   &&/const SQUAD_DRIFT_STEP   = 6;/.test(lgs)
   &&/const SQUAD_DRIFT_CAP    = 14;/.test(lgs));
-ok('leagueStrength / createLeague 第 9 参 squadShift',
-  /function leagueStrength\(tierId, overrideRanks, playerCA, playerIdx, promoted, playerName, playerCrestKey, clubBoost, squadShift\)\{/.test(lgs)
-  &&/function createLeague\(tierId, playerIdx, groupRanks, playerCA, promoted, playerName, playerCrestKey, clubBoost, squadShift\)\{/.test(lg)
-  &&/clubBoost\|\|0, squadShift\|\|null\)/.test(lg));
+ok('leagueStrength / createLeague 第 9 参 squadShift（第 10 参 tierGapMul 向后兼容）',
+  /function leagueStrength\(tierId, overrideRanks, playerCA, playerIdx, promoted, playerName, playerCrestKey, clubBoost, squadShift, tierGapMul\)\{/.test(lgs)
+  &&/function createLeague\(tierId, playerIdx, groupRanks, playerCA, promoted, playerName, playerCrestKey, clubBoost, squadShift, tierGapMul\)\{/.test(lg)
+  &&/clubBoost\|\|0, squadShift\|\|null, tierGapMul\|\|1\)/.test(lg));
 ok('漂移只作用于非玩家队，且钳在 ±CAP 内',
   /const shiftPt = \(squadShift && i!==\+playerIdx\)/.test(lgs)
   &&/clamp\(Math\.round\(squadShift\[i\]\|\|0\), -SQUAD_DRIFT_CAP, SQUAD_DRIFT_CAP\)/.test(lgs));
@@ -80,9 +83,13 @@ ok('球队伤病系统已彻底移除（五函数与常量不残留）',
 ok('applyClubBoost 保留补强幂等锚点（从 Raw 重算，无伤病倍率）',
   /function applyClubBoost\(g\)\{/.test(eng)
   &&/baseAtkRaw/.test(eng.slice(eng.indexOf('function applyClubBoost'),eng.indexOf('function teamBaseOnly'))));
-ok('advancePlayerInjury 周概率制 + 预算硬上限（每季 ≤2 次）',
-  /const p=clamp\(PLAYER_INJURY_TARGET\/total\*PLAYER_INJURY_HIT_RATE,0,1\);/.test(eng)
-  &&/if\(gg\.injuryBudgetPlayer<=0\) return out;/.test(eng));
+ok('advancePlayerInjury 周概率制（分子=本季配额）+ 预算硬上限',
+  /* 1205.2：分子从常量 PLAYER_INJURY_TARGET 改为 injuryRateTarget(gg) ——
+     drama 取本季配额（0/1/2），brutal 恒取 TARGET（1.4）。
+     配额 0 的那一季预算也是 0，被 injuryBudgetPlayer<=0 直接拦掉。 */
+  /const p=clamp\(injuryRateTarget\(gg\)\/total\*PLAYER_INJURY_HIT_RATE,0,1\);/.test(eng)
+  &&/if\(gg\.injuryBudgetPlayer<=0\) return out;/.test(eng)
+  &&/function injuryRateTarget\(g\)\{/.test(eng));
 ok('在伤不叠加新伤、康复当周不掷新伤',
   /return out;   \/\* 在伤不叠加 \*\//.test(eng)
   &&/康复当周不掷新伤/.test(eng));
@@ -337,16 +344,26 @@ ok('医疗中心缩短康复周数（×0.7 四舍五入，至少 1 周）',
     const a=trial(0), b=trial(1);
     return b<a && b>=1;
   })()`)===true);
-ok('预算守恒：新增次数 + 剩余预算 = 初始预算（每季）',
+ok('预算守恒：新增次数 + 剩余预算 = 季初配额（每季，1205.2 配额制）',
+  /* 1205.2：季初掷 0/1/2 配额，预算 = 配额（不再是常量 2）。
+     守恒口径随之改为「用掉的 + 剩下的 = 开季时的配额」。
+     跑 60 个种子，覆盖三档配额都要出现（否则等于没做 0-2）。 */
   run(`(function(){
-    newGame('D','前锋','genius','tech','poacher','none',1234,'drama');
-    let used=0;
-    for(let w=0;w<38;w++){
-      const f=advancePlayerInjury(G,38-w);
-      if(f.fresh) used++;
-      if(f.recovered) G.playerInjury=null;
+    const seen={}; let bad=0;
+    for(let s=0;s<60;s++){
+      newGame('D','前锋','genius','tech','poacher','none',1234+s*7,'drama');
+      const q0=G.injuryQuota, b0=G.injuryBudgetPlayer;
+      if(b0!==q0) bad++;
+      seen[q0]=(seen[q0]||0)+1;
+      let used=0;
+      for(let w=0;w<38;w++){
+        const f=advancePlayerInjury(G,38-w);
+        if(f.fresh) used++;
+        if(f.recovered) G.playerInjury=null;
+      }
+      if(used+G.injuryBudgetPlayer!==q0 || used>q0) bad++;
     }
-    return used+G.injuryBudgetPlayer===PLAYER_INJURY_BUDGET && used<=PLAYER_INJURY_BUDGET;
+    return bad===0 && seen[0]>0 && seen[1]>0 && seen[2]>0;
   })()`)===true);
 ok('applyClubBoost 幂等：连调三次结果一致（读档安全）',
   run(`(function(){
@@ -511,35 +528,60 @@ ok('冬窗转会不清零个人赛季数据（同季累计）',
     return G.seasonStats.goals===g0 && G.seasonStats.apps===a0 && g0>0;
   })()`)===true);
 /* 关键对照（端到端）：新东家的前 20 轮必须是「没有你」踢出来的。
-   做法 —— 走真实 acceptOffer，记下它内部的 rng 起点，再从同一起点
-   建一张**整表无球员**（playerIdx=-1）的联赛跑同样 20 轮。
-   两路第 3 号队的 pts/gf/ga 必须逐个相等。
-   注意不能拿「有玩家的联赛」当路 A 来比 —— 8 号球员会改变 3 号队
-   对手的赛果，两路本来就该不同。唯一正确的基线是「谁都没有球员」。
-   若补赛程时忘了摘份额，新东家会吃到玩家加成，这条立刻 FAIL。 */
+   ------------------------------------------------------------
+   1205.2 重写口径。旧版做法是「回滚 G.rngState 到转会前，再建一张
+   playerIdx=-1 的表跑同样 20 轮，比 pts/gf/ga」。它**必然误报**：
+     · leaguePlayRound 会读全局 G（narrativeCfg(G).formVarMul），
+       而 acceptOffer 已经把 G 改写成新东家状态（教练重掷、CA 变化、
+       伤病配额掷骰…）。只回滚 rngState 不回滚 G，两路的**输入**就不同；
+     · 1205.2 给 drama 加了季初配额掷骰，rng 起点整体位移，
+       泊松序列跟着换了一条 —— 实测 got{43,60,30} vs base{41,51,25}，
+       但两版的建表入参、20 队 atk/def、wPlayer=0、plAtk=null、
+       赛程 schedule[0] 全部逐项相同（tools/_probe-wargs.js 已核）。
+   即「比分不同」是随机流位移，不是「凭空吃了玩家加成」。
+   新口径直接锁**因**而不是锁**果**：在补赛循环的每一轮入口，
+   断言新东家 plAtk/plDef 为 null、wPlayer===0、wTeam===1、
+   atk===baseAtk、def===baseDef、pForm===null（不吃状态波动）。
+   这才是「没有你」的充要条件，且与随机流起点完全无关。
+   另加一条对照：补赛结束后份额必须**原样装回**（后半程你才真正上场）。 */
 {
   const e2e=JSON.parse(run(`(function(){
     ${SEASON}('drama',20260407,20,1,8);
-    /* 记下转会前的随机流与联赛建表参数，供基线复现 */
     G.offers=[{kind:'approach',tier:1,clubIdx:3,club:clubName(1,3),salary:80,years:3,
       interest:85,role:'key',win:'winter'}];
-    /* acceptOffer 内部会 createLeague（消耗 RNG），所以基线必须
-       从**同一 rng 起点**出发、用同样的建表调用，再跑 20 轮。 */
-    const rBefore=G.rngState;
-    const caNow=calcCA(G);
+    const bad=[]; let rounds=0; let after=null;
+    const origLPR=leaguePlayRound;
+    leaguePlayRound=function(L,r,ps){
+      /* 只审 acceptOffer 的补赛循环：playerIdx=3 且传 null 比分 */
+      if(L.playerIdx===3 && ps===null && r<20){
+        rounds++;
+        const me=L.teams[3];
+        const pureAI = me.plAtk==null && me.plDef==null
+          && me.wPlayer===0 && me.wTeam===1
+          && me.atk===me.baseAtk && me.def===me.baseDef && me.pForm===null;
+        if(!pureAI) bad.push(r+':'+JSON.stringify({pl:me.plAtk,wP:me.wPlayer,wT:me.wTeam,
+          atk:me.atk,base:me.baseAtk,pF:me.pForm}));
+      }
+      return origLPR(L,r,ps);
+    };
     acceptOffer(0);
-    const mine=G.league.teams[3];
-    const got={pts:mine.pts,gf:mine.gf,ga:mine.ga};
-    /* 基线：同 rng 起点，建一张「3 号位是纯 AI」的表（playerIdx=-1），
-       其余参数与 acceptOffer 内部一致（clubBoost=0 / 全 0 漂移） */
-    G.rngState=rBefore;
-    const LB=createLeague(1,-1,null,null,false,null,null,0,new Array(20).fill(0));
-    for(let r=0;r<20;r++) leaguePlayRound(LB,r,null);
-    const base={pts:LB.teams[3].pts,gf:LB.teams[3].gf,ga:LB.teams[3].ga};
-    return JSON.stringify({got,base,caNow});
+    leaguePlayRound=origLPR;
+    const me=G.league.teams[3];
+    /* 补赛后份额装回：plAtk 有值、wPlayer>0、pForm 允许为 null（还没踢） */
+    /* 补赛后份额装回：plAtk 有值、wPlayer>0、两份权重之和为 1。
+       注意**不能断言 atk>baseAtk** —— 混合 atk = wT*base + wP*plAtk，
+       低 CA 球员的 plAtk 低于球队基本盘，装回后 atk 反而更低（这是对的：
+       你还没强到能拉动这支队）。锁的是「份额结构恢复」，不是数值方向。 */
+    after={pl:me.plAtk!=null,wP:me.wPlayer,wT:me.wTeam,
+      wSum:+(me.wTeam+me.wPlayer).toFixed(6),
+      pts:me.pts,gf:me.gf,ga:me.ga,pl20:me.pl};
+    return JSON.stringify({rounds,bad,after});
   })()`));
-  ok('冬窗转会：新东家前半程 = 纯 AI 基线（不凭空吃玩家加成）',
-    JSON.stringify(e2e.got)===JSON.stringify(e2e.base), JSON.stringify(e2e));
+  ok('冬窗转会：补赛每一轮新东家都是纯 AI（无球员份额、无状态波动）',
+    e2e.rounds===20&&e2e.bad.length===0, JSON.stringify(e2e.bad).slice(0,200));
+  ok('冬窗转会：补赛后球员份额原样装回（后半程你才真正上场）',
+    e2e.after.pl===true&&e2e.after.wP>0&&e2e.after.wSum===1&&e2e.after.pl20===20,
+    JSON.stringify(e2e.after));
 }
 ok('冬窗关窗后 canDemand 一律 windowClosed',
   run(`(function(){
@@ -575,7 +617,7 @@ console.log('\n-- E 存档兼容 --');
     mig.aNarr==='stable'&&mig.aShift===20&&mig.aShiftZero&&mig.aInj===0
     &&mig.aWinter===false&&mig.aMid===0, JSON.stringify(mig));
   ok('老档写着 drama → 保留（已实装）', mig.bNarr==='drama');
-  ok('老档写着 brutal → 回落 stable（仍未实装）', mig.cNarr==='stable');
+  ok('老档写着 brutal → 保留（1205.1 已实装）', mig.cNarr==='brutal');
   ok('脏 squadShift 被补长并钳到 ±14', mig.dShiftLen===20&&mig.dClamp);
   ok('旧球队伤病字段（injuries/injuryBudget/injuryNews 数组）一律清除', mig.dOldGone);
 }
@@ -758,11 +800,11 @@ console.log('\n-- F UI 实调 --');
   urun("wiz.narrative='drama'; renderNarrList();");
   const nh=els['narr-list'].innerHTML;
   ok('叙事列表：drama 不带 locked', !/opt-box locked" data-id="drama"/.test(nh));
-  ok('叙事列表：brutal 仍带 locked', /opt-box locked" data-id="brutal"/.test(nh));
-  ok('叙事说明区展示 drama 描述', els['narr-desc'].innerHTML.includes('冬季转会窗'));
+  ok('叙事列表：brutal 已解锁不带 locked（1205.1）', !/opt-box locked" data-id="brutal"/.test(nh));
+  ok('叙事说明区展示 drama 描述', els['narr-desc'].innerHTML.includes('冬窗'));
   ok('drama 可作为有效选择推进向导', urun('wiz.step=5; wizNextEnabled()')===true);
   urun("wiz.narrative='brutal';");
-  ok('brutal 不可推进向导', urun('wizNextEnabled()')===false);
+  ok('brutal 可作为有效选择推进向导（1205.1 已实装）', urun('wizNextEnabled()')===true);
 }
 
 console.log(`\n==== drama-1205: ${pass} PASS / ${fail} FAIL ====`);

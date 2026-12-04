@@ -93,8 +93,16 @@ ok('合同保底按评级分档（S 70%/1.75 … C 35%/1.25，解加薪死循环
    旧值让英超上游/争冠档的薪资地位分永久卡在 41.7 / 31.3（用户实测 42/50）。 */
 ok('全局薪资硬顶 400（与英超争冠档财力同尺，顶薪可拿满 50/50）',
   /const SALARY_CEIL=400;/.test(eng));
+/* 1205.2 第 6 问：合同年双收益。旧锁里的 `G_.salary*1.18` 已改为
+   `renewPayBase(G_)*1.18` —— 剔除上季「要求续约加薪」的增量后再做基准，
+   否则同一季先涨 20% 再按涨后数字 ×1.18，复利 +41.6%。
+   市场参考分支（×0.9）一个字不动。 */
 ok('续约报价参考市场价（不再是纯倍率）',
-  /Math\.max\(\(G_\.marketSalary\|\|marketSalary\(G_\)\)\*0\.9,G_\.salary\*1\.18\)/.test(eng));
+  /Math\.max\(\(G_\.marketSalary\|\|marketSalary\(G_\)\)\*0\.9,renewPayBase\(G_\)\*1\.18\)/.test(eng));
+ok('续约基准剔除上季加薪增量（1205.2 第 6 问：合同年不再双收益）',
+  /function renewPayBase\(g\)\{/.test(eng)
+  &&/r\.kind==='payrise'&&r\.granted&&r\.season===lastSeason/.test(eng)
+  &&/Math\.max\(0\.8,Math\.round\(\(cur-gain\)\*10\)\/10\)/.test(eng));
 ok('续约加薪常量与封顶判定（1204.8 去倍率）',
   /const PAYRISE_MIN=0\.15;/.test(eng)&&/const PAYRISE_MAX=0\.25;/.test(eng)
   &&!/const PAYRISE_CAP=/.test(eng)
@@ -130,15 +138,17 @@ ok('migrateSave 把旧倍率折进合同后删字段（保护已谈到的待遇�
   &&/delete S\.salaryBonus;/.test(eng)
   &&/if\(typeof S\.marketSalary!=='number'\) S\.marketSalary=0;/.test(eng));
 ok('leagueStrength 接 clubBoost 第 8 参（只抬玩家队基本盘）',
-  /* 1205.0：第 9 参 squadShift（班底漂移），clubBoost 仍是第 8 参 */
-  /function leagueStrength\(tierId, overrideRanks, playerCA, playerIdx, promoted, playerName, playerCrestKey, clubBoost, squadShift\)\{/.test(lgs)
+  /* 1205.0：第 9 参 squadShift（班底漂移）；1205.1 P3：第 10 参 tierGapMul
+     （brutal 强弱差拉大）。clubBoost 仍是第 8 参，语义不变。 */
+  /function leagueStrength\(tierId, overrideRanks, playerCA, playerIdx, promoted, playerName, playerCrestKey, clubBoost, squadShift, tierGapMul\)\{/.test(lgs)
   &&/if\(isMyClub && clubBoost>0\)\{/.test(lgs));
 ok('createLeague 透传 clubBoost',
-  /function createLeague\(tierId, playerIdx, groupRanks, playerCA, promoted, playerName, playerCrestKey, clubBoost, squadShift\)\{/.test(lg)
-  &&/playerCrestKey, clubBoost\|\|0, squadShift\|\|null\);/.test(lg));
-/* 1205.0：重建时同时透传补强点数与本季班底偏移（第 9 参） */
+  /function createLeague\(tierId, playerIdx, groupRanks, playerCA, promoted, playerName, playerCrestKey, clubBoost, squadShift, tierGapMul\)\{/.test(lg)
+  &&/playerCrestKey, clubBoost\|\|0, squadShift\|\|null, tierGapMul\|\|1\);/.test(lg));
+/* 1205.0：重建时同时透传补强点数与本季班底偏移（第 9 参）；
+   1205.1 P3：末尾追加 tierGapMul（stable 恒 1，行为不变） */
 ok('advanceSeason 重建联赛带补强点数与班底偏移',
-  /G_\.clubName, G_\.clubCrestKey, G_\.clubBoost\|\|0, G_\.squadShift\|\|null\);/.test(eng));
+  /G_\.clubName, G_\.clubCrestKey, G_\.clubBoost\|\|0, G_\.squadShift\|\|null, narrativeCfg\(G_\)\.tierGapMul\|\|1\);/.test(eng));
 ok('补强流失在联赛重建之前结算（否则新季表带旧点数）',
   eng.indexOf('G_.clubBoost=Math.max(0,G_.clubBoost-REINFORCE_DECAY)')
   < eng.indexOf('G_.league=createLeague(G_.clubTier, G_.clubIdx, groupRanks'));
@@ -155,9 +165,11 @@ ok('战术倾斜：角色差异化 raw 乘数 + cap +5%（硬顶 0.90）',
   &&/cap=Math\.min\(0\.90,cap\+TILT_SHARE_BONUS\);/.test(eng)
   &&/raw\*=tiltRawMul\(gg\);/.test(eng));
 ok('战术倾斜代价：球队整体 xG ×0.98',
+  /* 1205.1 P3：xG 链追加 capXG（队长更衣室加成，stable 恒 1），
+     tiltXG 语义不变，仍是 0.98 的代价。 */
   /const TILT_TEAM_XG=0\.98;/.test(eng)
   &&/const tiltXG=G_\.tacticsTilt\?TILT_TEAM_XG:1;/.test(eng)
-  &&/\*tacXG\*tiltXG,0\.45,3\.6\)/.test(eng));
+  &&/\*tacXG\*tiltXG\*capXG,0\.45,3\.6\)/.test(eng));
 ok('persScale 分母不带倾斜 + 上限放开（1204.7：否则加成被抵消/钳掉）',
   /const persRaw=persGoalRaw\(G_,oppDef,bigChance\);/.test(eng)
   &&/const tiltGoalMul=G_\.tacticsTilt\?tiltRawMul\(G_\):1;/.test(eng)
@@ -166,9 +178,26 @@ ok('战术倾斜只覆盖一季（赛季推进即失效）', /G_\.tacticsTilt=fa
 ok('补强上限 24 / 每季流失 3 / 设施上限 3（1204.6 引援校准）',
   /const REINFORCE_CAP=24;/.test(eng)&&/const REINFORCE_DECAY=3;/.test(eng)
   &&/const FACILITY_CAP=3;/.test(eng));
-ok('单次引援 4~8 点（对标下级冠军→本级保级水平）',
-  /const REINFORCE_GAIN_MIN=4;/.test(eng)&&/const REINFORCE_GAIN_MAX=8;/.test(eng)
-  &&/const add=ri\(REINFORCE_GAIN_MIN,REINFORCE_GAIN_MAX\);/.test(eng));
+ok('首次引援 4~8 点（对标下级冠军→本级保级水平）',
+  /const REINFORCE_GAIN_MIN=4;/.test(eng)&&/const REINFORCE_GAIN_MAX=8;/.test(eng));
+/* 1205.2 第 5 问：补强改走边际递减。旧锁 `ri(REINFORCE_GAIN_MIN,REINFORCE_GAIN_MAX)`
+   已被 `ri(rg.lo,rg.hi)` 取代 —— 改为锁「递减函数存在 + 首次仍是 4~8」的正面断言。 */
+ok('补强边际递减：档位表 + 现算函数 + makeDemand 接入（1205.2）',
+  /const REINFORCE_DIM_STEPS=\[/.test(eng)
+  &&/function reinforceGainRange\(before\)\{/.test(eng)
+  &&/const rg=reinforceGainRange\(before\);/.test(eng)
+  &&/const add=ri\(rg\.lo,rg\.hi\);/.test(eng));
+ok('递减档位 0/4/10/16 → 1/0.7/0.45/0.25（首次满额，越买越薄）',
+  /\{at:0,\s*mul:1\}/.test(eng)&&/\{at:4,\s*mul:0\.7\}/.test(eng)
+  &&/\{at:10,\s*mul:0\.45\}/.test(eng)&&/\{at:16,\s*mul:0\.25\}/.test(eng));
+ok('递减只改 ri 上下界、不改调用次数（随机流逐比特纪律）',
+  (eng.match(/const add=ri\(rg\.lo,rg\.hi\);/g)||[]).length===1
+  &&!/reinforceGainRange[\s\S]{0,400}rnd\(\)/.test(
+    eng.slice(eng.indexOf('function reinforceGainRange'),eng.indexOf('function reinforceGainRange')+700)));
+ok('递减可见性：reinforceDimNote + UI 要求卡/结果弹层现算（1205.2）',
+  /function reinforceDimNote\(before\)\{/.test(eng)
+  &&/const rfDim=kind==='reinforce'\?reinforceDimNote\(G\.clubBoost\|\|0\):null;/.test(ui)
+  &&/r\.dimMul!=null&&r\.dimMul<1/.test(ui));
 ok('每点补强 +1% 进攻（leagues.js 量纲）',
   /const REINFORCE_ATK_PER_PT = 0\.01;/.test(lgs));
 ok('设施满级 + 医疗中心已成才拒收（maxed，掷骰前拦截）',
@@ -241,8 +270,8 @@ ok('老档 duty 快照按 origin id 刷新（改名不丢档）',
   /if\(S\.origin\)\{[\s\S]{0,160}S\.duty=og\.name;/.test(eng));
 ok('开档新闻自述按实际定位取（不再硬编码 starter）',
   /pick\(ROLE_SELF\[gg\.roleId\]\|\|ROLE_SELF\.starter\)/.test(eng));
-ok('版本号已 bump 到 202612051900（7 处）',
-  (html.match(/202612051900/g)||[]).length===7&&!html.includes('202612051800'));
+ok('版本号已 bump 到 202612052100（7 处）',
+  (html.match(/202612052100/g)||[]).length===7&&!html.includes('202612052000'));
 
 /* ---------- 引擎上下文 ---------- */
 const ctx=vm.createContext({console,Math,JSON,Date,Array,Object,Number,String,Boolean,isFinite,isNaN,parseInt,parseFloat,Set,Map});

@@ -235,6 +235,8 @@ function bindPanels(){
       if(ov.id==='sim-cine') return;
       /* 1205.0c：队医报告点背景 = 点「知道了」（模拟循环在等这个回调） */
       if(ov.id==='inj-layer'){ const b=$('#inj-ok'); if(b) b.click(); return; }
+      /* 1205.1 P3：管理层谈话同理 —— 模拟循环在 await 这个回调 */
+      if(ov.id==='board-layer'){ const b=$('#bd-ok'); if(b) b.click(); return; }
       /* 1203.11：有来源的面板只收自己，父面板露出来 */
       dismissPanel(ov.id);
     });
@@ -256,6 +258,8 @@ function bindPanels(){
     if(top.id==='sim-cine'){ const b=$('#sim-exit'); if(b&&!b.disabled) b.click(); else requestSimExit(); return; }
     /* 1205.0c：队医报告 ESC = 点「知道了」（模拟循环在等这个回调） */
     if(top.id==='inj-layer'){ const b=$('#inj-ok'); if(b) b.click(); return; }
+    /* 1205.1 P3：管理层谈话 ESC = 点确认（同一条纪律） */
+    if(top.id==='board-layer'){ const b=$('#bd-ok'); if(b) b.click(); return; }
     dismissPanel(top.id);
   });
 }
@@ -1085,6 +1089,31 @@ async function runSimSeason(plan){
       simCineRow('inj ok',`康复 R${roundNo}`,'队医放行 · 下周重新上场');
       await simWait(SIM_T_INJURY);
     }
+    /* 1205.1 P3：管理层半程约谈 + 袖标变动。
+       约谈与队医报告同一条纪律：弹层 z-index 58 高于过场 56，
+       await 玩家点掉再继续（否则等于没告诉他）。
+       袖标只插一行，不弹层 —— 那是好消息，不值得打断模拟。 */
+    if(G.boardTalkPending){
+      const bt=G.boardTalkPending;
+      simCineRow('board',`管理层 R${roundNo}`,`半程第 ${bt.from} 名 · 要求赛季末进前 ${bt.target}`);
+      await simWait(SIM_T_KEY);
+      if(token!==simCineToken){ exitReason=exitReq.asked?'user':'stale'; break; }
+      await new Promise(res=>showBoardTalk(bt,res));
+      if(token!==simCineToken){ exitReason=exitReq.asked?'user':'stale'; break; }
+    }
+    {
+      const cn=takeCoachNews(G);
+      for(const n of cn){
+        if(n.kind==='captainOn'){
+          simCineRow('cap',`袖标 R${n.round||roundNo}`,`队长袖标 · 话语权 +${CAPTAIN_VOICE_BONUS} · 球队期望 +2%`);
+          await simWait(SIM_T_INJURY);
+        }else if(n.kind==='captainOff'){
+          simCineRow('coach',`袖标 R${n.round||roundNo}`,'定位变动 · 袖标交还');
+          await simWait(SIM_T_INJURY);
+        }
+      }
+      if(cn.length&&token!==simCineToken){ exitReason=exitReq.asked?'user':'stale'; break; }
+    }
     /* 这一轮已完整入账（训练+杯赛+联赛+成长+身价），退出零损失。
        下一次循环开头会重新问 keyMatchOf，玩家接管后按手动流程走。 */
     if(token!==simCineToken){ exitReason=exitReq.asked?'user':'stale'; break; }
@@ -1320,9 +1349,16 @@ function showRoleTalk(talk){
   const fromName=ROLE_PLAN[talk.from]?ROLE_PLAN[talk.from].name:'—';
   const toName=ROLE_PLAN[talk.to]?ROLE_PLAN[talk.to].name:'—';
   const head=$('#demote-layer .panel-head span');
-  if(head) head.textContent=talk.dir==='up'?'主教练谈话 · 定位提升':'主教练谈话 · 定位调整';
-  $('#demote-say').textContent=say;
-  $('#demote-note').textContent=`定位调整：${fromName} → ${toName}。${talk.dir==='up'?'保持状态，位置就是你的。':'想拿回来，就用场上表现说话。'}`;
+  /* 1205.1 P3：换帅引起的定位重评要说明「是谁做的决定」——
+     否则玩家莫名其妙被降档，找不到原因。 */
+  if(head) head.textContent=talk.newCoach
+    ?'新帅谈话 · 定位重评'
+    :(talk.dir==='up'?'主教练谈话 · 定位提升':'主教练谈话 · 定位调整');
+  const who=(G&&G.coach&&talk.newCoach)?`${G.coach.name}：`:'';
+  $('#demote-say').textContent=who+say;
+  $('#demote-note').textContent=`定位调整：${fromName} → ${toName}。${
+    talk.newCoach?'新帅按自己的打法重排了位置，用表现说服他。'
+    :(talk.dir==='up'?'保持状态，位置就是你的。':'想拿回来，就用场上表现说话。')}`;
   const ok=$('#demote-ok');
   if(ok) ok.textContent=talk.dir==='up'?'我会保持状态':'我会证明自己';
   $('#demote-layer').classList.add('show');
@@ -1399,6 +1435,8 @@ function settleMatchWith(m,daysTrained,fx,roundNo){
   /* 定位变动：结算入账后弹主教练谈话（升级表彰 / 降级训话） */
   const talk=takeRoleTalk(G);
   if(talk) setTimeout(()=>showRoleTalk(talk),350);
+  /* 1205.1 P3：袖标授予/交还的轻量提示（换帅与目标结算走赛季末汇总） */
+  flushCoachNews();
   return {ups,unl};
 }
 function playMatch(auto,note){
@@ -1564,12 +1602,20 @@ function finishSeason(){
   const seasonGoalsSnapshot=G.seasonStats?G.seasonStats.goals:0;
   const seasonAssistsSnapshot=G.seasonStats?G.seasonStats.assists:0;
   const res=advanceSeason();
+  /* 1205.1 P3：赛季推进产生的教练/管理层消息（换帅、目标达成/未达成、
+     袖标交还）先取出来暂存 —— startSeason 与成绩单会重渲染多次，
+     消息队列必须只消费一次。成绩单确认后由 flushCoachNews 播提示。 */
+  const coachNews=takeCoachNews(G);
   /* 供休赛期过场文案读取（升级/降级赛季有不同开场白） */
   G.promotedThisSeason=!!res.summary.promoted;
   G.relegatedThisSeason=!!res.summary.relegated;
   const unl=checkAchievements({season:true, seasonGoals:seasonGoalsSnapshot,
     seasonAssists:seasonAssistsSnapshot,
-    trophy:res.summary.standing===1, promoted:res.summary.promoted});
+    /* 1205.2 第 4 问：必须带上**赛季所在级别**。此刻 G.clubTier 已被
+       advanceSeason 自减（英冠夺冠升英超后已是 1），只传 trophy:true
+       会让引擎把英冠冠军误判成英超冠军。summary.tier 是自减前的快照。 */
+    trophy:res.summary.standing===1, trophyTier:res.summary.tier,
+    promoted:res.summary.promoted});
   const s=res.summary;
   if(res.retired){
     const lines=[
@@ -1590,6 +1636,20 @@ function finishSeason(){
   offseasonPending=true;
   showSeasonReport(s,unl,pendingOffers);
   renderAll();
+  /* 1205.1 P3：教练/管理层消息播在成绩单之后（错开 1.2 秒起，
+     每条间隔 2.6 秒）—— 成绩单是主戏，这些是附注，不能抢戏。 */
+  if(coachNews.length){
+    coachNews.forEach((n,i)=>{
+      const txt=n.kind==='sack'
+        ? `${n.old}下课，新帅${n.name}上任（${n.style}）${n.roleTo?`，把你调整为${ROLE_PLAN[n.roleTo].name}`:''}`
+        : n.kind==='goalMet'?`赛季末第 ${n.pos} 名，兑现了对管理层的承诺（声望 +${BOARD_REP_OK}）`
+        : n.kind==='goalFail'?`赛季末第 ${n.pos} 名，没达到承诺的第 ${n.target} 名 —— 你被放上转会名单`
+        : n.kind==='captainOff'?'定位变动，队长袖标交给了别人'
+        : n.kind==='captainOn'?'教练把队长袖标交给了你'
+        : '';
+      if(txt) setTimeout(()=>toast(txt),1200+i*2600);
+    });
+  }
 }
 
 /* ---------- 赛季成绩单（逐项落下 + D~S 分级，确认后再看转会） ---------- */
@@ -2437,13 +2497,20 @@ function renderVoice(){
     const medNext=kind==='facility'&&facFull&&(G.medicalTier||0)<1;
     const cardName=medNext?'要求建医疗中心':info.name;
     const cardDesc=medNext?'训练基地已经到顶，把预算投向运动医学与恢复科学':info.desc;
-    const cardEff=medNext?'31 岁后属性流失概率 −15%（老将生涯多撑两年）':info.effect;
+    /* 1205.2 第 5 问：补强的收益按当前班底现算这一档，不能恒写 +4~8。
+       数值递减了而文案不变，玩家只会觉得「这次买亏了」，
+       而不是理解「班底厚了，边际收益本来就该下降」。 */
+    const rfDim=kind==='reinforce'?reinforceDimNote(G.clubBoost||0):null;
+    const cardEff=medNext?'31 岁后属性流失概率 −15%（老将生涯多撑两年）'
+      :rfDim?`母队班底 ${rfDim.range}（累计上限 ${REINFORCE_CAP}，每季自然流失 ${REINFORCE_DECAY}）`
+      :info.effect;
     card.innerHTML=`<div class="vo-req-head">
         <b>${cardName}</b><span class="vo-who">${info.who}</span>
         <span class="vo-min ${enough?'ok':'no'}">门槛 ${min}</span>
       </div>
       <div class="vo-req-desc">${cardDesc}</div>
       <div class="vo-req-eff">${cardEff}</div>
+      ${rfDim&&rfDim.why?`<div class="vo-req-state">${rfDim.why}</div>`:''}
       ${stateTxt?`<div class="vo-req-state">${stateTxt}</div>`:''}
       <div class="vo-req-foot">
         <span class="vo-chance-pct">${!enough?'分量不足'
@@ -2522,7 +2589,9 @@ function doDemand(kind){
         extra:`<div class="vo-result">${kind==='tactics'
           ?'代价：球队整体进攻期望下降 2% —— 队友的跑位要为你的习惯让路，教练组之外也有微词。'
           :kind==='reinforce'
-            ?'买来的阵容不会永久保值：每季自然流失 3 点，想维持就得持续提要求。'
+            ?(r.dimMul!=null&&r.dimMul<1
+              ?`班底已经厚了，这个窗口只买得到 ${r.gain} 点（满额时是 4~8 点）。买来的阵容每季自然流失 ${REINFORCE_DECAY} 点 —— 继续堆补强的净收益会越来越薄，不妨把分量花在别处。`
+              :'买来的阵容不会永久保值：每季自然流失 3 点，想维持就得持续提要求。')
             :kind==='payrise'
               ?'涨薪会同时抬高你的薪资地位分 —— 更衣室里说话更有分量。但转会时这份合同留在旧东家。'
               :r.medical
@@ -2543,7 +2612,8 @@ function doDemand(kind){
     extra:`<div class="vo-result">${kind==='tactics'
       ?'注意：这是取舍不是白拿 —— 你多拿的球权是从队友嘴里抢的，球队整体期望会降 2%。'
       :kind==='reinforce'
-        ?'注意：补强每季自然流失 3 点（人会老、会被卖），累计上限 24 点。'
+        ?(()=>{const d=reinforceDimNote(G.clubBoost||0);
+            return `注意：本次能买到 ${d.range}（班底越厚买到的越少），每季自然流失 ${REINFORCE_DECAY} 点，累计上限 ${REINFORCE_CAP} 点。${d.why}`;})()
         :kind==='payrise'
           ?`注意：这家俱乐部给得起的上限是 ${moneyWk(payCapOf(G))}/周。想要更高的收入，得去更大的俱乐部。`
           :medNext
@@ -2954,6 +3024,30 @@ function fitTiles(){
   $$('.tiles').forEach(tiles=>{
     if(tiles.style.getPropertyValue('--tile-max')) tiles.style.removeProperty('--tile-max');
   });
+  syncBarSpace();
+}
+/* 1205.2 · 底栏占位实测（第 3 问：休赛期话语权方格被底栏按钮遮挡）
+   ------------------------------------------------------------
+   CSS 里 .os-body / .home-body 的底部留白已改成
+     calc(var(--bar-h) + var(--bar-gap))
+   --bar-h 的 CSS 默认值 calc(78px + env(safe-area-inset-bottom)) 只是兜底；
+   这里量一次**两条底栏的真实 offsetHeight 取较大者**写回根变量。
+   offsetHeight 天然包含底栏自己的 padding-bottom（其中已含 env 安全区），
+   所以写回后 CSS 不再另加 env —— 不会重复计。于是：
+     · 字号缩放 / 系统字体差异 / 未来加按钮 → 自动跟上，不用改常数；
+     · 刘海屏安全区 → 实测值里已经带着，留白恰好盖住整条底栏。
+   零 RNG、零副作用（只写一个 CSS 变量），预览路径安全。
+   量不到（元素不存在 / 高度 0，如测试桩）就保持 CSS 默认值不动。 */
+function syncBarSpace(){
+  const root=document.documentElement;
+  if(!root||!root.style||typeof root.style.setProperty!=='function') return;
+  let h=0;
+  ['#bottombar','#os-bar'].forEach(sel=>{
+    const el=$(sel);
+    if(el&&typeof el.offsetHeight==='number'&&el.offsetHeight>h) h=el.offsetHeight;
+  });
+  if(!(h>0)) return;
+  root.style.setProperty('--bar-h',Math.round(h)+'px');
 }
 /* 切屏 / 旋转后重新量一次（等下一帧，display 生效后再算） */
 function refitTiles(){ requestAnimationFrame(fitTiles); }
@@ -3030,7 +3124,10 @@ function renderTiles(){
     $('#tile-minutes').textContent='等待赛季结算';
     $('#tile-play-foot').textContent='—';
   }else{
-    $('#tile-role').textContent=appr.role;
+    /* 1205.1：戴上队长袖标时定位后缀「· 队长」。只在 drama/brutal
+       且满足袖标资格时出现（isCaptain 在 stable 恒 false，文案不变）。
+       同样只改这一行 —— 不新增分支，避免重蹈 1205.0c 吞分支的坑。 */
+    $('#tile-role').textContent=appr.role+(isCaptain(G)?' · 队长':'');
     /* 1205.0c：伤期预期上场改「伤缺 N 周」（定位保留，不因伤降档），
        玩家一眼知道这周上不了。注意只换这一行文案 ——
        1205.0c 初版误写成独立 else-if 分支，把健康路径整段吞掉，
@@ -4452,8 +4549,11 @@ function closeMonthReport(){
 }
 function maybeShowReport(){
   /* 1205.0c：队医报告优先于月报 —— 受伤是大事，先让玩家知道要缺几周，
-     月报随后再弹（pendingReport 不丢，下次 maybeShowReport 会取到）。 */
+     月报随后再弹（pendingReport 不丢，下次 maybeShowReport 会取到）。
+     1205.1 P3：管理层约谈排在伤病之后、月报之前 —— 都是「大事优先」，
+     伤病影响接下来几周怎么安排，比董事会的要求更急。 */
   if(maybeShowInjury()) return true;
+  if(maybeShowBoard()) return true;
   const rep=takePendingReport();
   if(rep){ showMonthReport(rep); return true; }
   return false;
@@ -4634,6 +4734,9 @@ function renderStatusPanel(){
   else if(recentAvg>=6.2) coach='需要更稳定';
   else if(recentAvg>=5.6) coach='竞争加剧';
   else coach='可能失去位置';
+  /* 1205.1 P3：coachSystem 档把教练名字带上 —— 说话的人现在是实体。
+     stable 档文案与 1204.x 完全一样（不多一个字）。 */
+  if(narrativeCfg(G).coachSystem&&G.coach) coach=`${G.coach.name}：${coach}`;
   $('#st-coach').innerHTML=coach;
   /* 球队预期：只报名次，档位名在「球队目标」里已经有了 */
   const bandDef=TEAM_BANDS.find(b=>b.id===bandOf(G.clubTier,G.clubIdx))||TEAM_BANDS[2];
@@ -4645,6 +4748,119 @@ function renderStatusPanel(){
      那段时间你根本没上场；定位也不会因伤缺被降档） */
   if(playerInjured(G)) $('#st-coach').textContent='安心养伤，位置给你留着';
   renderInjuryBlock();
+  renderCoachCard();
+  renderCaptainBlock();
+  renderBoardBlock();
+}
+/* ============================================================
+   1205.1 P3 · 教练卡 / 队长袖标 / 管理层目标（现状面板三块）
+   ------------------------------------------------------------
+   全部只在 coachSystem 档（drama/brutal）显示，stable 整块隐藏 ——
+   稳定档面板与 1204.x 完全一样。三块都是**纯读渲染，零 RNG**：
+   教练名字/风格来自存档实体，绝不现抽（现抽会让每次开面板消耗随机流，
+   那是本作明令禁止的「预览路径消耗 RNG」）。
+   ============================================================ */
+function renderCoachCard(){
+  const box=$('#st-coach-card');
+  if(!box||!G) return;
+  const c=narrativeCfg(G).coachSystem?G.coach:null;
+  box.style.display=c?'':'none';
+  if(!c) return;
+  const st=COACH_STYLE_BY_ID[c.style];
+  const nm=$('#st-cc-name'); if(nm) nm.textContent=c.name||'主教练';
+  const sy=$('#st-cc-style'); if(sy) sy.textContent=st?st.name:'—';
+  const de=$('#st-cc-desc');
+  if(de){
+    /* 风格说明 + 对你这个位置的适配（让玩家知道该练哪条线） */
+    const fit=coachFitMul(G);
+    const fitTxt=fit>1.005?`他的打法适合你（个人产出 +${Math.round((fit-1)*100)}%）`
+      :fit<0.995?`他的打法不太用得上你（个人产出 ${Math.round((fit-1)*100)}%）`
+      :`他的打法对你中性`;
+    de.textContent=(st?st.desc:'')+' '+fitTxt+'。';
+  }
+  const me=$('#st-cc-meta');
+  if(me){
+    const trust=coachTrustOf(G);
+    const tTxt=trust>=75?'非常信任':trust>=60?'信任':trust>=45?'观望':'信任不足';
+    me.textContent=`在队 ${c.tenure||1} 年 · 带你 ${c.seasons||0} 季 · 信任度 ${trust}（${tTxt}）`;
+  }
+}
+function renderCaptainBlock(){
+  const box=$('#st-captain');
+  if(!box||!G) return;
+  const on=isCaptain(G);
+  box.style.display=on?'':'none';
+  if(!on) return;
+  const since=$('#st-cap-since');
+  if(since) since.textContent=`第 ${G.captain.season} 季戴上`;
+  const note=$('#st-cap-note');
+  if(note) note.textContent=`话语权 +${CAPTAIN_VOICE_BONUS} · 队友为你多跑一步（球队期望 +2%）。袖标跟着核心定位走，掉出核心就交还。`;
+}
+function renderBoardBlock(){
+  const box=$('#st-board');
+  if(!box||!G) return;
+  const goal=narrativeCfg(G).coachSystem?G.boardGoal:null;
+  const listed=boardListed(G);
+  box.style.display=(goal||listed)?'':'none';
+  if(!goal&&!listed) return;
+  const tg=$('#st-bd-target'), nt=$('#st-bd-note');
+  if(goal){
+    if(tg) tg.textContent=`赛季末进前 ${goal.target}`;
+    if(nt) nt.textContent=`半程第 ${goal.from} 名，管理层要求后半程爬到第 ${goal.target} 名。达成有声望奖励；没达成会被放上转会名单。`;
+  }else{
+    if(tg) tg.textContent='已挂牌';
+    if(nt) nt.textContent='上季没兑现承诺，母队愿意听报价 —— 这段时间接触下家更容易谈成。';
+  }
+}
+/* 管理层谈话层（半程约谈）。与队医报告同纪律：reported 打开即置 true，
+   ESC/遮罩关掉也不会再弹第二次。 */
+function showBoardTalk(talk,onDone){
+  if(!talk){ if(onDone) onDone(); return; }
+  const layer=$('#board-layer');
+  if(!layer){ if(onDone) onDone(); return; }
+  $('#bd-say').textContent=`半程过去，我们排在第 ${talk.from} 名。董事会当初给的目标是第 ${talk.expect} 名 —— 这个成绩，更衣室外面已经有人在问了。`;
+  $('#bd-goal').innerHTML=
+    `<div class="bd-goal-row"><b>后半程目标</b><span>赛季末进前 ${talk.target} 名</span></div>`+
+    `<div class="bd-goal-row"><b>达成</b><span>声望 +${BOARD_REP_OK}，董事会记你一功</span></div>`+
+    `<div class="bd-goal-row"><b>未达成</b><span>声望 −${BOARD_REP_FAIL}，你会被放上转会名单</span></div>`;
+  $('#bd-note').textContent='挂牌不是解约 —— 是母队愿意听报价，那段时间你接触下家更容易谈成。想留下就把名次踢回来。';
+  const ok=$('#bd-ok');
+  if(ok) ok.onclick=()=>{
+    layer.classList.remove('show');
+    if(G&&G.boardTalk) G.boardTalk.reported=true;
+    if(G) G.boardTalkPending=null;
+    saveGame();
+    if(onDone) onDone();
+  };
+  layer.classList.add('show');
+}
+/* 周结算后检查：管理层约谈优先于月报（与队医报告同一条链）。
+   返回 true = 弹了东西。 */
+function maybeShowBoard(){
+  const t=G&&(G.boardTalkPending||G.boardTalk);
+  if(!t||t.reported) return false;
+  t.reported=true;
+  if(G) G.boardTalkPending=null;
+  saveGame();
+  showBoardTalk(t);
+  return true;
+}
+/* 教练/袖标/挂牌的轻量提示（不弹层，一条 toast）。
+   模拟路径改走 simCineRow，见 runSimSeason。 */
+function flushCoachNews(){
+  const arr=takeCoachNews(G);
+  if(!arr.length) return false;
+  arr.forEach((n,i)=>{
+    const txt=n.kind==='sack'
+      ? `${n.old}下课，新帅${n.name}上任（${n.style}）${n.roleTo?`，把你调整为${ROLE_PLAN[n.roleTo].name}`:''}`
+      : n.kind==='captainOn'?'教练把队长袖标交给了你：话语权 +10，队友为你多跑一步'
+      : n.kind==='captainOff'?'定位变动，队长袖标交给了别人'
+      : n.kind==='goalMet'?`赛季末第 ${n.pos} 名，兑现了对管理层的承诺（声望 +${BOARD_REP_OK}）`
+      : n.kind==='goalFail'?`赛季末第 ${n.pos} 名，没达到承诺的第 ${n.target} 名 —— 你被放上转会名单`
+      : '';
+    if(txt) setTimeout(()=>toast(txt),260+i*2600);
+  });
+  return true;
 }
 /* 1205.0c 球员伤病块（现状面板底部）。
    只在「你本人」在伤时显示：伤情 + 还剩几周 + 康复进度条。
@@ -5250,6 +5466,38 @@ function renderSpectateFinal(m){
   </div>`);
 }
 
+/* 1205.2 · 播放顺序归位（第 7 问：替补登场时间与实际比赛时间不符）
+   ------------------------------------------------------------
+   引擎 beats 的**数组顺序**有两处与分钟不符，播放层按数组走就会时间倒流：
+
+   ① benchOn（替补登场）固定紧跟 kickoff，但它的 minute 可能是 62/66/68。
+      于是先播「第 66 分钟你上场了」，紧接着回到 12'、24' 的背景事件 ——
+      玩家读到的就是「说 62 分钟上场，比赛却还在 45 分钟之前」。
+   ② scene（过场）在 key 之前 push，但它的分钟 sm 可能**大于**那个 key 的分钟。
+      实测：key@48 的过场被 clamp 成 49（sm 的下界 startMin+1=49 高于上界 47），
+      数组里成了 [scene@49, key@48] —— 播完 49 分钟又回到 48 分钟。
+
+   为什么修在 UI 而不是引擎：引擎里 scene 要不要 push，取决于
+   `sm > beats[beats.length-1].minute`，push 时 pick(FILLER_TEXTS) 消耗一次 rnd()。
+   挪动数组位置会改变那个 prevMin，让「要不要播过场」翻转 → stable 档整条
+   随机流漂移，违反逐比特铁律。所以引擎数据一个字不动，只在呈现层按分钟排。
+
+   做法：**按分钟稳定排序**。同分钟保持引擎原顺序（key 仍在 bg 之前、
+   过场仍在它所铺垫的关键镜头之前），不同分钟一律按时间先后。
+   kickoff(0') 自然第一、fulltime(90') 自然最后，加时/点球(91~120') 自然在终场后。
+   纯函数、零 RNG、不改任何 beat 对象本身，也不改 matchState.m.beats。 */
+function orderBeatsForPlay(beats){
+  if(!Array.isArray(beats)||beats.length<3) return beats;
+  const minOf=b=>(b&&typeof b.minute==='number')?b.minute:0;
+  /* 已经单调不减 → 原样返回（首发场次的绝大多数，省一次分配） */
+  let ordered=true;
+  for(let k=1;k<beats.length;k++){ if(minOf(beats[k])<minOf(beats[k-1])){ ordered=false; break; } }
+  if(ordered) return beats;
+  return beats.map((b,k)=>({b,k}))
+    .sort((x,y)=>(minOf(x.b)-minOf(y.b))||(x.k-y.k))
+    .map(x=>x.b);
+}
+
 async function runMatchBeats(token){
   const m=matchState.m;
   /* 1205.0d：伤缺观战走球队级转播（有 beats），不再落进「未登场」文字层。
@@ -5266,7 +5514,9 @@ async function runMatchBeats(token){
     return;
   }
 
-  let beats=m.beats;
+  /* 1205.2：按分钟归位后再播（替补登场拍不再抢在 12'/24' 的事件前面）。
+     只改呈现顺序，matchState.m.beats 原数组不动 —— 引擎数据与随机流不受影响。 */
+  let beats=orderBeatsForPlay(m.beats);
   let i=0;
   /* 被镜头档位裁掉的节拍：HUD 必须同步到「裁掉这段时间里的最后一个状态」，
      否则跳过 20 分钟后比分牌还停在旧比分，玩家会觉得比赛是假的。
@@ -5313,7 +5563,10 @@ async function runMatchBeats(token){
          注意 continue 会跳过循环末尾的 i++，所以 i 直接指向目标节拍本身，
          不能 -1（否则会重放半场拍，弹第二次战术选择） */
       if(jumped==='switch-tempo'||jumped==='switch-cautious'){
-        beats=matchState.m.beats;
+        /* 1205.2：切战术后同样走归位排序（替补登场拍仍按分钟排）。
+           只有核心球员能选半场战术，核心恒首发、无 benchOn，
+           所以这里实际是恒等变换；写上是为了口径统一，不留第二条路径。 */
+        beats=orderBeatsForPlay(matchState.m.beats);
         i=beats.findIndex(x=>typeof x.minute==='number' && x.minute>45);
         if(i<0) i=beats.length;   /* 找不到下半场节拍（异常兜底）：直接进终场 */
         continue;
@@ -5412,17 +5665,17 @@ async function renderBeat(b,token,idx,beats){
     setHud(0,[0,0],matchState.m.spectate?null:(matchState.m.startRating||6.0));
     await wait(640);
   } else if(b.type==='benchOn'){
-    setHud(b.minute,[0,0],matchState.m.startRating||6.4);
+    /* 1205.2：这一拍现在真的落在第 62~68 分钟（不再抢在开球后），
+       所以**绝不能把记分牌推回 0-0**、也不能把评分重置成起步分 ——
+       你坐在替补席的这段时间里比分已经动过了。
+       只推分钟，比分/评分保持 HUD 现值（null = 跳过，见 setHud）。 */
+    setHud(b.minute,null,null);
     stage(`<div class="stage center">
       <div class="km-minute ev-minute">${b.minute}'</div>
       <div class="scene-text">${b.text}</div>
       <div class="waiting"><i></i><i></i><i></i></div>
     </div>`);
-    /* 进球要有「回神」的时间：比分变化先落地，再继续下一分钟 */
-    await wait(600);
-    if(token!==matchToken) return;
-    setHud(b.minute,b.score,(typeof b.rating==='number')?b.rating:null);
-    await wait(780);
+    await wait(1000);
   } else if(b.type==='scene'){
     /* 非关键时刻不报时间：文字逐字错峰波动，代替一块静止的文本。
        v1136：时长按字数给，不再按档位给。一屏 20 个字和 40 个字
@@ -5632,9 +5885,16 @@ async function renderBeat(b,token,idx,beats){
     /* 1204.8c：铺垫段不推评分 —— b.rating 已含本拍成败加减，
        先跳评分等于剧透结果。只推分钟，评分等结果落定再确认。 */
     setHud(b.minute,null,null);
+    /* 1205.2：还没登场时在分钟旁挂一枚「替补席」签。
+       第 7 问的另一半是「玩家不知道自己此刻在不在场上」——
+       文案换成替补席视角之后，再用一枚明确的身份签把状态钉死，
+       登场那一拍（benchOn）之后签自动消失。
+       已被换下（offPitch 且非 preOn）沿用原文案，不加签：
+       那种情况玩家刚刚亲眼看过换人牌，不需要再提示一次。 */
+    const benchTag=b.preOn?'<span class="bench-tag">替补席</span>':'';
     stage(`<div class="stage key-stage">
       <div class="key-moment" id="km">
-        <div class="km-minute">${b.minute}'</div>
+        <div class="km-minute">${b.minute}'${benchTag}</div>
         <div class="km-narr">${b.narrative}</div>
         <div class="km-waiting"><span class="waiting"><i></i><i></i><i></i></span><span>${waitText}</span></div>
         <div class="km-outcome-slot"></div>
@@ -6088,8 +6348,15 @@ async function playTrainingCinematic(days,opts){
       && G && !G.retired && weekTrained(G);
     if((dbl||shield) && cells[i].raw==='cup' && canMatch){
       layer.classList.remove('show');
-      playCupMatch(false);
-      return;
+      /* 1205.2：playCupMatch 返回 false = 没走转播层、已直接结算完
+         （伤缺/轮休/轮空/数据异常兜底）。旧版在这里无条件 return，
+         把「转播关闭后 closeMatchLayer 续播到联赛日」当成了唯一续接路径 ——
+         伤缺双赛周的杯赛没有转播，关层续播永远不会发生，
+         周六联赛被整周跳过（玩家实测「周中比赛结束后停住」）。
+         现在 false 时继续点亮后面的日子，走到联赛日照常开打；
+         true 时仍交给 closeMatchLayer 带 resumeFrom 回来续播。 */
+      if(playCupMatch(false)) return;
+      continue;
     }
     if(cells[i].raw==='league' && canMatch){
       layer.classList.remove('show');

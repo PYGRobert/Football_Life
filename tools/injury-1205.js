@@ -84,8 +84,10 @@ ok('applyWeekResult 在联赛结算之后推进球员伤病',
     const a=seg.indexOf('leaguePlayRound'), b=seg.indexOf('advancePlayerInjury');
     return a>=0&&b>a;
   })());
-ok('advanceSeason 重置伤病状态与预算（跨季满血开打）',
-  /G_\.playerInjury=null; G_\.injuryBudgetPlayer=PLAYER_INJURY_BUDGET/.test(eng));
+ok('advanceSeason 重置伤病状态与本季配额（跨季重新掷 0/1/2）',
+  /* 1205.2：跨季不再恢复常量预算 2，而是 resetInjuryQuota 重掷配额。 */
+  /G_\.playerInjury=null; resetInjuryQuota\(G_\);/.test(eng)
+  &&/function resetInjuryQuota\(g\)\{/.test(eng));
 ok('转会不清伤不重置预算（伤病跟着人走，预算按季不按队）',
   /伤病是「你这个人」的状态，跟着你走/.test(eng));
 ok('UI 入口齐全（队医报告层 + 现状块 + 过场行 + 康复行）',
@@ -272,8 +274,10 @@ console.log('\n-- B stable 铁律 --');
   const b=JSON.parse(run(`${SEASON}('stable',20260407,38,1,8)`));
   ok('stable 与不传参数整季逐比特一致（含训练+比赛+周结算）',
     JSON.stringify(a)===JSON.stringify(b), `rng ${a.rng} / ${b.rng}`);
-  ok('stable 整季球员伤病恒 null、预算不动',
-    a.inj===0&&a.budget===2, `inj ${a.inj} / budget ${a.budget}`);
+  ok('stable 整季球员伤病恒 null、配额与预算恒 0',
+    /* 1205.2：stable 走 resetInjuryQuota 的 !injuryEvents 分支 ——
+       quota=0 / budget=0，整季零掷骰。旧断言 budget===2 已不适用。 */
+    a.inj===0&&a.budget===0, `inj ${a.inj} / budget ${a.budget}`);
 }
 ok('stable 档 advancePlayerInjury 零 RNG 且返回空',
   run(`(function(){
@@ -498,15 +502,23 @@ console.log('\n-- D 频率与时长 --');
   const zero=cnts.filter(c=>c===0).length/n;
   const over=cnts.filter(c=>c>2).length;
   const mi=probe.reduce((a,x)=>a+x.minor,0), ma=probe.reduce((a,x)=>a+x.major,0);
-  ok('288 季平均伤病次数落在真实档 [1.1, 1.7]（约 1~2 次/季）',
-    avg('cnt')>=1.1&&avg('cnt')<=1.7, avg('cnt').toFixed(2));
+  /* 1205.2 重定标（第 2 问：drama 必须有健康赛季）。
+     旧口径「每季必伤 1~2 次」把零伤赛季压到 20%，用户实测「没有健康赛季」。
+     新实现季初掷配额 0/1/2（权重 22/40/38），落地约 0.85 次/季、
+     零伤赛季约 39%。以下阈值按 24 seed × 12 季真实路径实测反推，
+     不是拍脑袋 —— 改权重必须同步改这里，否则护栏失去意义。 */
+  ok('288 季平均伤病次数落在配额档 [0.65, 1.10]（约 0~2 次/季）',
+    avg('cnt')>=0.65&&avg('cnt')<=1.10, avg('cnt').toFixed(2));
   ok('硬上限：没有任何一季超过 2 次', over===0, `超预算 ${over} 季`);
-  ok('零伤赛季占比 [5%, 35%]（不是每季必伤，也不是罕见事件）',
-    zero>=0.05&&zero<=0.35, (zero*100).toFixed(1)+'%');
+  ok('零伤赛季占比 [28%, 52%]（健康赛季是常态之一，不是罕见事件）',
+    zero>=0.28&&zero<=0.52, (zero*100).toFixed(1)+'%');
+  ok('0/1/2 三档配额都真实出现（不是只掷 1 和 2）',
+    cnts.includes(0)&&cnts.includes(1)&&cnts.includes(2),
+    JSON.stringify([0,1,2].map(k=>k+':'+cnts.filter(c=>c===k).length)));
   ok('轻伤占比 [60%, 80%]（1~2 周为主）',
     mi/(mi+ma)>=0.60&&mi/(mi+ma)<=0.80, (mi/(mi+ma)*100).toFixed(1)+'%');
-  ok('平均伤缺周数 [2, 4]（不掐断成长曲线）',
-    avg('weeksLost')>=2&&avg('weeksLost')<=4, avg('weeksLost').toFixed(2));
+  ok('平均伤缺周数 [1.2, 2.6]（不掐断成长曲线）',
+    avg('weeksLost')>=1.2&&avg('weeksLost')<=2.6, avg('weeksLost').toFixed(2));
   ok('单季伤缺最多 8 周（2 次 × 4 周上限）',
     probe.every(x=>x.weeksLost<=8), String(Math.max(...probe.map(x=>x.weeksLost))));
   ok('末段（最后 6 周）伤病占比 ≤30%（不尾部爆发）',
@@ -563,18 +575,19 @@ ok('在伤不叠加（weeks>0 时只减周，不掷新伤）',
     const f=advancePlayerInjury(G,20);
     return f.fresh===null && G.playerInjury.weeks===2 && G.rngState===r0;
   })()`)===true);
-ok('预算守恒：新增次数 + 剩余预算 = 2（每季）',
+ok('预算守恒：新增次数 + 剩余预算 = 季初配额（每季，1205.2 配额制）',
   run(`(function(){
     let bad=0;
     for(let sd=0;sd<20;sd++){
       newGame('I','前锋','genius','tech','poacher','none',7000+sd*17,'drama');
+      const q0=G.injuryQuota;
       let used=0;
       for(let w=0;w<38;w++){
         const f=advancePlayerInjury(G,38-w);
         if(f.fresh) used++;
         if(f.recovered) G.playerInjury=null;
       }
-      if(used+G.injuryBudgetPlayer!==2) bad++;
+      if(used+G.injuryBudgetPlayer!==q0) bad++;
     }
     return bad;
   })()`)===0);
@@ -888,10 +901,16 @@ console.log('\n-- F UI 实调 --');
      · 关了 stopInjury：报告弹出 → 点掉 → 模拟继续跑满
    两种情况都必须在有限时间内 resolve（卡死会触发超时判 FAIL）。 */
 console.log('\n-- G 模拟关键事件端到端 --');
-{
+/* DOM 桩工厂：G 章（模拟）与 H 章（手动双赛周）各建一个**独立上下文**。
+   不能共用 —— G 章跑完两次 runSimSeason 后残留 simTestNoWait=true、
+   advancePlayerInjury 的强制伤情桩、被改写的 toast/wait，会让 H 章
+   「推进到目标周」的循环失控（实测一路冲到第 20 季）。
+   而同一上下文里重新加载引擎又会撞 const 重复声明。故抽成工厂。 */
+function makeDomCtx(){
   const gctx=vm.createContext({console,Math,JSON,Date,Array,Object,Number,String,Boolean,
     isFinite,isNaN,parseInt,parseFloat,Set,Map,Promise,setTimeout,clearTimeout,
     setInterval,clearInterval,requestAnimationFrame:f=>f()});
+  const gels={};
   function gEl(id){
     const el={id,tagName:'DIV',_text:'',_html:'',_cls:new Set(),dataset:{},_attr:{},
       style:{setProperty(){},removeProperty(){},getPropertyValue:()=>''},
@@ -922,7 +941,6 @@ console.log('\n-- G 模拟关键事件端到端 --');
       closest:()=>null,insertAdjacentHTML(){},scrollTop:0,scrollHeight:0,offsetHeight:0,getContext:()=>null};
     return el;
   }
-  const gels={};
   [...new Set((html.match(/id="([^"]+)"/g)||[]).map(s=>s.slice(4,-1)))].forEach(id=>{ gels[id]=gEl(id); });
   ['ht-desc','cd-list','btn-attr-legend','btn-newseason'].forEach(id=>{ if(!gels[id]) gels[id]=gEl(id); });
   const gstore={};
@@ -941,6 +959,10 @@ console.log('\n-- G 模拟关键事件端到端 --');
   const gtoasts=[];
   gctx.__toasts=gtoasts;
   grun(`(function(){ const _t=toast; toast=function(m){ __toasts.push(String(m)); return _t(m); }; })()`);
+  return {gctx,gels,grun,gtoasts};
+}
+{
+  const {gctx,gels,grun,gtoasts}=makeDomCtx();
 
   /* 造一个「本周必受伤」的局。
      不能简单桩 rnd 的第一次调用 —— 那一次属于 simMatch 的比分泊松，
@@ -980,12 +1002,17 @@ console.log('\n-- G 模拟关键事件端到端 --');
     grun('simTestNoWait=true;');
     gtoasts.length=0;
     const p=grun(`runSimSeason(normalizeSimPlan({stop:false,stopInjury:${stopInjury}}))`);
-    /* 轮询：报告层亮了就点掉；赛季报告亮了也点掉（模拟玩家一路确认） */
+    /* 轮询：报告层亮了就点掉；赛季报告亮了也点掉（模拟玩家一路确认）。
+       1205.1 P3：管理层约谈层（board-layer）与队医报告同纪律 ——
+       模拟里 await 玩家点掉才继续，不点就卡在第 19 轮。这里一并自动确认。 */
     let clicked=false, waited=0, tailConfirmed=false;
     while(waited<8000){
       if(gels['inj-layer']._cls.has('show')){
         const b=gels['inj-ok']; if(b&&b.onclick) b.onclick({target:b});
         clicked=true;
+      }
+      if(gels['board-layer']&&gels['board-layer']._cls.has('show')){
+        const b=gels['bd-ok']; if(b&&b.onclick) b.onclick({target:b});
       }
       if(gels['ov-report']&&gels['ov-report']._cls.has('show')){
         const b=gels['rp-ok']; if(b&&b.onclick){ b.onclick({target:b}); tailConfirmed=true; }
@@ -1030,7 +1057,15 @@ console.log('\n-- G 模拟关键事件端到端 --');
     ok('关闭「遭遇伤病停下」：报告仍弹一次（伤情必须让玩家知道）',
       off.clicked&&!off.timedOut, JSON.stringify({clicked:off.clicked,to:off.timedOut,vr:off.vr,shown:off.shown,tail:off.tailConfirmed}));
     ok('关闭后模拟继续跑满整季（开关真的生效）',
-      off.histApps>=30, `apps=${off.histApps} cup=${off.histCup} season=${off.season}`);
+      /* 1205.2 改口径。旧断言用 `histApps>=30` 当「跑满整季」的代理，
+         但出场数还受**定位**影响：本种子第 24 轮降为常规先发，
+         替补未登场的场次 played=false 不计 apps，实测 apps=27 ——
+         赛季其实完整跑完了（history=1 / season=2 / viewRound 归 0）。
+         直接锁「赛季真的结算了」而不是锁出场数：
+           hist>=1（已归档）+ season 推进 + vr 归 0 + flen 仍是整季 38。
+         对照组（开启停下）hist===0 且 vr<flen，两条互斥，判别力不变。 */
+      off.hist>=1&&off.season===2&&off.vr===0&&off.flen===38&&off.histApps>0,
+      JSON.stringify({apps:off.histApps,hist:off.hist,season:off.season,vr:off.vr,flen:off.flen}));
     ok('关闭后正常走赛季结算', off.hist>=1, `history=${off.hist}`);
     ok('关闭后不弹「模拟已暂停」（那是停下才有的话）',
       !off.toasts.some(t=>t.includes('模拟已暂停')));
@@ -1042,8 +1077,111 @@ console.log('\n-- G 模拟关键事件端到端 --');
       grun(`normalizeSimPlan({stopInjury:false}).stopInjury`)===false);
     ok('非法 stopInjury 值按 !==false 处理（只有 false 才关）',
       grun(`normalizeSimPlan({stopInjury:0}).stopInjury`)===true);
-
+    await runH();
     console.log(`\n==== injury-1205: ${pass} PASS / ${fail} FAIL ====`);
     process.exit(fail?1:0);
   })();
+}
+
+/* ---------- H 章 · 伤缺 + 双赛周手动路径（1205.2 第 1 问） ----------
+   用户实测：「伤病时如果有一周双赛，周中比赛结束后会停住，
+   无法继续到周末的联赛」。根因在 playTrainingCinematic 的杯赛分支：
+   伤缺时 playCupMatch 走的是「观战结算」路径，它**同步返回 false**
+   （没有比赛可播），旧代码却无条件 `return`，于是过场链在杯赛处断掉，
+   周末联赛的 playMatch 永远不会被调用 → viewRound 停在原地。
+   修法：杯赛分支改成 `if(playCupMatch(false)) return; continue;`
+   —— 真播了比赛才交给比赛层续播，观战结算则继续往下走联赛。
+   这里用真异步链 + 真 setTimeout 复现整周，卡死会触发超时判 FAIL。
+   **独立上下文**：G 章残留 simTestNoWait / 强制伤情桩会污染这里
+   （实测共用上下文时「推进到目标周」一路冲到第 20 季）。 */
+async function runH(){
+  console.log('\n-- H 伤缺双赛周 --');
+  const {gels,grun,gtoasts}=makeDomCtx();
+  grun(`wait=function(ms){ return new Promise(res=>setTimeout(res,1)); };`);
+  const dblSetup=`(function(seed){
+      newGame('双赛伤缺','前锋','genius','tech','poacher','none',seed,'drama');
+      G.clubTier=2; G.clubIdx=3; G.roleId='key'; G.attr.stamina=16;
+      G.league=createLeague(2,3,null,calcCA(G),false,G.clubName,G.clubCrestKey,0,G.squadShift);
+      fixtures=genFixture(G); viewRound=0;
+      G.fitness=fitMax(G);
+      G.trainPlan={line:'tech',nature:'basic',days:3,picks:[]}; G.planRound=0;
+      G.saveSlot=1;
+      G.playerInjury={weeks:3,total:3,minor:false,name:'腿筋撕裂',note:'x',week:1,reported:true};
+    })`;
+    /* 结构锁：杯赛分支必须 continue，不能无条件 return */
+    ok('训练过场杯赛分支：观战结算后继续走联赛（不中断过场链）',
+      /if\(playCupMatch\(false\)\) return;\s*\n\s*continue;/.test(ui),
+      (ui.match(/if\(playCupMatch\(false\)\) return;/g)||[]).length+' 处');
+
+    const dblWeeks=JSON.parse(grun(`(function(){
+      ${dblSetup}(20261204);
+      const out=[];
+      for(let w=1;w<=38;w++){ if(isDoubleWeek(w,G)) out.push(w); }
+      return JSON.stringify(out);
+    })()`));
+    ok('英冠档存在双赛周（场景可复现）', dblWeeks.length>0, JSON.stringify(dblWeeks));
+
+    async function driveDoubleWeek(target){
+      grun(`${dblSetup}(20261204);`);
+      /* 用引擎结算推进到目标周前（endSeason 同款时序），再注入 3 周伤 */
+      grun(`(function(){
+        while(viewRound<${target-1}){
+          const p=G.trainPlan;
+          if(!weekTrained(G)) doTraining(p.line,p.nature,p.days,p.picks||[]);
+          const shieldWk=shieldPending(G);
+          if(cupWeekPreview(G)) cupPlayWeek(cupAutoAppearance(G),G);
+          if(shieldWk) continue;
+          prepareMatchFitness();
+          const fx=fixtures[viewRound];
+          const m=simMatch(G,fx.opp,fx.home,'normal');
+          const days=weekTrained(G)?(G.trainDays||0):0;
+          viewRound++;
+          applyWeekResult(m,days);
+        }
+        G.playerInjury={weeks:3,total:3,minor:false,name:'腿筋撕裂',note:'x',week:1,reported:true};
+        G.trainPlan={line:'tech',nature:'basic',days:3,picks:[]}; G.planRound=viewRound;
+      })()`);
+      const pre=JSON.parse(grun(`JSON.stringify({vr:viewRound,dbl:isDoubleWeekNow(G),
+        cw:!!cupWeekPreview(G),trained:weekTrained(G)})`));
+      gtoasts.length=0;
+      grun('doWeek()');
+      const t0=Date.now();
+      let lastVr=pre.vr, lastChange=Date.now(), done=false;
+      while(Date.now()-t0<20000){
+        ['inj-ok','rp-ok','bd-ok','demote-ok','cd-ok'].forEach(id=>{
+          const lay={'inj-ok':'inj-layer','rp-ok':'report-layer','bd-ok':'board-layer',
+            'demote-ok':'demote-layer','cd-ok':'cup-draw-layer'}[id];
+          const L=gels[lay], b=gels[id];
+          if(L&&L._cls.has('show')&&b&&b.onclick) b.onclick({target:b});
+        });
+        /* 比赛层只在「继续」态点掉（播放中不点，模拟真实玩家等播完） */
+        const ml=gels['match-layer'], mc=gels['btn-match-close'];
+        if(ml&&ml._cls.has('show')&&mc&&mc.onclick&&mc.textContent==='继续') mc.onclick({target:mc});
+        const vr=grun('viewRound');
+        if(vr!==lastVr){ lastVr=vr; lastChange=Date.now(); }
+        if(vr>=target){ done=true; break; }
+        if(Date.now()-lastChange>6000) break;   /* 6 秒无推进 = 卡死 */
+        await new Promise(r=>setTimeout(r,40));
+      }
+      const st=JSON.parse(grun(`JSON.stringify({vr:viewRound,
+        injury:G.playerInjury?G.playerInjury.weeks:null,
+        pendingSettle:!!pendingSettle,pendingCup:!!pendingCupSettle,
+        trainCine:document.querySelector('#train-cine').classList.contains('show'),
+        cupPending:!!cupWeekPreview(G)})`));
+      return {pre,done,st,toasts:gtoasts.slice()};
+    }
+
+    if(dblWeeks.length){
+      const d=await driveDoubleWeek(dblWeeks[0]);
+      ok('伤缺双赛周：进入时确实是双赛 + 有杯赛 + 在伤',
+        d.pre.dbl===true&&d.pre.cw===true, JSON.stringify(d.pre));
+      ok('伤缺双赛周：周中杯赛结束后联赛照常推进（不再卡死）',
+        d.done&&d.st.vr>=dblWeeks[0], JSON.stringify(d.st));
+      ok('伤缺双赛周：杯赛已结算、不再挂着待办',
+        d.st.cupPending===false, JSON.stringify(d.st));
+      ok('伤缺双赛周：杯赛走伤缺观战（有播报、无个人数据）',
+        d.toasts.some(t=>t.includes('伤缺')), d.toasts.filter(t=>t.includes('伤缺')).join(' | '));
+      ok('伤缺双赛周：训练过场层已收起（链没断在中途）',
+        d.st.trainCine===false, JSON.stringify(d.st));
+    }
 }

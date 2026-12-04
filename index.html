@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=202612051900">
+<link rel="stylesheet" href="assets/style.css?v=202612052100">
 </head>
 <body>
 
@@ -318,6 +318,21 @@
       <div class="inj-note" id="inj-note">—</div>
       <div class="inj-plan" id="inj-plan"></div>
       <button id="inj-ok" class="btn primary" style="width:100%">知道了，先养伤</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== 管理层谈话层（1205.1 P3：半程成绩不达标时约谈） =====
+     z-index 必须高于 .sim-cine(56) —— 模拟过场里也会弹这一层，
+     盖住就等于 await 永不 resolve（1205.0d 队医报告踩过的同一个坑）。 -->
+<div class="overlay" role="dialog" aria-modal="true" id="board-layer">
+  <div class="panel board-panel">
+    <div class="panel-head"><span>管理层谈话</span></div>
+    <div class="panel-body">
+      <div class="bd-say" id="bd-say">—</div>
+      <div class="bd-goal" id="bd-goal"></div>
+      <div class="bd-note" id="bd-note">—</div>
+      <button id="bd-ok" class="btn primary" style="width:100%">我知道该怎么做</button>
     </div>
   </div>
 </div>
@@ -709,6 +724,23 @@
         <div class="st-inj-head"><span>我的伤病</span><b id="st-inj-count">—</b></div>
         <div class="st-inj-list" id="st-inj-list"></div>
       </div>
+      <!-- 1205.1 P3 教练卡：仅 drama/brutal 显示，stable 整块隐藏。
+           名字 + 风格 + 任期 + 信任度 —— 教练从文案角色变成实体。 -->
+      <div class="st-coach-card" id="st-coach-card" style="display:none">
+        <div class="st-cc-head"><b id="st-cc-name">—</b><span id="st-cc-style">—</span></div>
+        <div class="st-cc-desc" id="st-cc-desc">—</div>
+        <div class="st-cc-meta" id="st-cc-meta">—</div>
+      </div>
+      <!-- 1205.1 P3 队长袖标：戴上了才显示（年资 3 季 + 核心定位 + 近况达标） -->
+      <div class="st-captain" id="st-captain" style="display:none">
+        <div class="st-cap-head"><b>队长袖标</b><span id="st-cap-since">—</span></div>
+        <div class="st-cap-note" id="st-cap-note">—</div>
+      </div>
+      <!-- 1205.1 P3 管理层目标：半程约谈后显示，赛季末结算 -->
+      <div class="st-board" id="st-board" style="display:none">
+        <div class="st-bd-head"><b>管理层目标</b><span id="st-bd-target">—</span></div>
+        <div class="st-bd-note" id="st-bd-note">—</div>
+      </div>
     </div>
   </div>
 </div>
@@ -1050,11 +1082,11 @@
 
 
 <!-- 依赖顺序：配置数据 → 联赛内核 → 杯赛内核 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=202612051900"></script>
-<script src="js/data.js?v=202612051900"></script>
-<script src="js/league.js?v=202612051900"></script>
-<script src="js/cups.js?v=202612051900"></script>
-<script src="js/engine.js?v=202612051900"></script>
-<script src="js/ui.js?v=202612051900"></script>
+<script src="js/leagues.js?v=202612052100"></script>
+<script src="js/data.js?v=202612052100"></script>
+<script src="js/league.js?v=202612052100"></script>
+<script src="js/cups.js?v=202612052100"></script>
+<script src="js/engine.js?v=202612052100"></script>
+<script src="js/ui.js?v=202612052100"></script>
 </body>
 </html>

@@ -790,8 +790,12 @@ const talkMig=run(`(function(){
     cd:G.roleChangeCd, logCleared:G.lowStreakLog.length,
     eventLogged:G.eventsLog.some(e=>e.type==='coach'),
     keptRole:S.roleId, cd2:S.roleChangeCd, talk2:S.roleTalk,
-    gone:['cycleRatings','coach','coachCycle','coachRoleStale','roleDemoted']
-      .every(k=>!(k in S))});
+    /* 1205.1 P3：coach 字段语义已变 —— 旧周期谈判的 coach:{mood} 被清除，
+       但 P3 教练实体复用同名字段：stable 档置 null（键仍在），
+       drama/brutal 档重建为合法实体。这里旧档无 narrative → stable → coach===null。
+       其余四个旧周期字段必须物理删除。 */
+    gone:['cycleRatings','coachCycle','coachRoleStale','roleDemoted']
+      .every(k=>!(k in S)) && S.coach===null});
 })()`);
 const tm=JSON.parse(talkMig);
 ok('定位变动生成谈话事件并记入生涯日志',
