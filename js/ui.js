@@ -1519,6 +1519,22 @@ const REPORT_ROWS=[
   },
   s=>({k:'个人影响', v:(s.impact>0?'+':'')+(s.impact||0).toFixed(1)+
       `（攻 ${(s.impactAtk||0).toFixed(1)} / 策 ${(s.impactOrg||0).toFixed(1)} / 守 ${(s.impactDef||0).toFixed(1)}）`}),
+  /* 1205.0b：个人荣誉行。夺魁写奖项名 + 产量；没夺魁但差得不多（前三）
+     写「差几球」—— 让玩家知道门槛在哪，而不是只看到一片空白。
+     出场没达门槛就明说门槛，这是评选标准的一部分，不该藏着。 */
+  s=>{
+    const a=s.awards;
+    if(!a) return null;
+    const parts=[];
+    AWARD_DEFS.forEach(def=>{
+      const r=a[def.id];
+      if(!r) return;
+      if(r.won) parts.push(`${def.name}（${r.value} ${def.unit}）`);
+      else if(!r.eligible) parts.push(`${def.name}未达出场门槛（${r.apps}/${r.minApps} 场）`);
+      else if(r.rank<=3) parts.push(`${def.name}第 ${r.rank}（${r.value} ${def.unit}，距榜首 ${Math.max(0,r.leader-r.value)}）`);
+    });
+    return parts.length?{k:'个人荣誉', v:parts.join(' · ')}:null;
+  },
   s=>({k:'球队动向', v:s.promoted?'升级成功！':s.relegated?'不幸降级…':
         /* 顶级联赛无升级、最低级别无降级：边界赛季用真实表述 */
         s.standing===1?'卫冕联赛冠军！':
@@ -1680,18 +1696,21 @@ function showRetire(baseLines){
   ];
   $('#rt-stats').innerHTML=stats.map(c=>
     `<div class="rt-stat"><b>${c.n}</b><span>${c.l}</span></div>`).join('');
-  /* 冠军墙（无 emoji，与生涯面板同款 trophy-chip） */
+  /* 冠军墙（1205.0b：分组计数 + 奖杯小素材，无 emoji） */
   $('#rt-trophies').innerHTML=`<div class="rt-lab">冠军室 · ${G.trophies.length} 座</div>
-    <div class="rt-trophy-wall">${G.trophies.length
-      ?G.trophies.map(t=>`<span class="trophy-chip">${t.year} ${t.name}</span>`).join('')
-      :'<span class="muted">没有奖杯，但草皮记得每一个夜晚。</span>'}</div>`;
+    ${G.trophies.length?trophyWallHtml(G,true)
+      :'<span class="muted">没有奖杯，但草皮记得每一个夜晚。</span>'}
+    <div class="rt-lab rt-lab-2">个人荣誉 · ${(G.awards||[]).length} 项</div>
+    ${(G.awards||[]).length?honorWallHtml(G)
+      :'<span class="muted">没有个人奖项 —— 但每一次跑动都算数。</span>'}`;
   /* 最佳赛季：S 级赛季数 + 单季最高进球（玩家最想被记住的两件事） */
   const bestGoals=G.history.reduce((m,h)=>Math.max(m,h.goals||0),0);
   const bestSeason=G.history.find(h=>(h.goals||0)===bestGoals&&bestGoals>0);
   $('#rt-seasons').innerHTML=`<div class="rt-lab">生涯高光</div>
     <div class="rt-s-row"><span>S 级赛季</span><b>${lg.sSeasons||0} 个</b></div>
     <div class="rt-s-row"><span>单季最多进球</span><b>${bestGoals} 球${bestSeason?'（'+bestSeason.season+' 赛季 · '+bestSeason.club+'）':''}</b></div>
-    <div class="rt-s-row"><span>冠军总数</span><b>${G.trophies.length} 座</b></div>`;
+    <div class="rt-s-row"><span>冠军总数</span><b>${G.trophies.length} 座</b></div>
+    <div class="rt-s-row"><span>射手王 / 助攻王</span><b>${awardCount(G,'topScorer')} 次 / ${awardCount(G,'topAssist')} 次</b></div>`;
   $('#rt-epilogue').textContent='多年以后，仍会有老球迷指着荣誉墙上的球衣，讲起你在这片草皮上的夜晚。';
   layer.classList.add('show');
   /* 评级砸章 → 四卡逐张落下 → 结语浮现 */
@@ -3989,6 +4008,15 @@ function renderDataPanel(){
   }
   renderDataCompDetail();
 
+  /* 1205.0b：本赛季实时评选（射手王 / 助攻王）。
+     零 RNG，每次渲染重算 —— 玩家想知道「我现在算第几号人物」。
+     文案写「暂列」：赛季没踢完，这不是最终结果。 */
+  const lv=$('#data-awards');
+  if(lv) lv.innerHTML=liveAwardHtml(G);
+  /* 生涯累计荣誉（与生涯页同口径） */
+  const dh=$('#data-honors');
+  if(dh) dh.innerHTML=honorWallHtml(G);
+
   const log=$('#season-log');
   if(!log) return;
   const arr=(G.matchLog||[]).slice().reverse().slice(0,5);
@@ -4534,6 +4562,177 @@ function renderInjuryBlock(){
   }
 }
 
+/* ============================================================
+   1205.0b · 荣誉室（冠军按数量聚合 + 个人荣誉）
+   ------------------------------------------------------------
+   玩家原话：「冠军用数量计算，现在每条都用金色底直接写，联赛和杯赛
+   不好区分（最好能直接搞到真实奖杯的小素材），另外加入射手王和助攻王
+   逻辑…也加入到个人荣誉中。」
+
+   三处展示（生涯页 / 退役报告 / 数据面板）共用下面这一套函数，
+   保证「英超 ×3」在哪个面板里都是同一个数、同一张图。
+
+   素材：assets/trophies/*.svg —— 按真实奖杯的标志性轮廓手绘的美漫风
+   矢量图（粗墨描边与全站 --ink 一致）。为什么不用真实照片：
+     ① 真实奖杯照片有版权，本作是公开发布的作品；
+     ② 照片缩到 20~28px 只剩一团金属色，反而分不清；
+     ③ 照片的写实光影与全站的粗描边 + 硬投影语言冲突。
+   轮廓取的是各奖杯**真正可辨的特征**：英超宽口双耳带王冠、
+   足总杯带盖银罐、联赛杯细高球颈、社区盾是盾不是杯、
+   金靴是鞋、助攻王是传球弧线。20px 下就能分辨。
+   ============================================================ */
+
+/* 冠军分组：联赛按级别、杯赛按赛事、未知按名称。
+   返回 [{ key, kind, label, icon, count, years:[...] }]，按展示权重排序。
+   老档的 kind 已在 migrateSave 里回填；这里对缺 kind 的条目再兜一次，
+   保证任何来源的存档都不会把奖杯漏掉。 */
+const TROPHY_CUP_ORDER=['fa','lc','shield'];
+function trophyGroups(g){
+  const gg=g||G;
+  const list=(gg&&Array.isArray(gg.trophies))?gg.trophies:[];
+  const map={};
+  list.forEach(t=>{
+    if(!t) return;
+    let key,kind,label,icon;
+    if(t.kind==='cup'||(!t.kind&&t.cup&&CUP_DEFS[t.cup])){
+      const id=t.cup;
+      key='cup-'+id; kind='cup';
+      label=CUP_DEFS[id]?CUP_DEFS[id].name:String(t.name||'杯赛');
+      icon=id;
+    }else if(t.kind==='league'||(!t.kind&&typeof t.tier==='number')){
+      const tier=t.tier||1;
+      key='lg-'+tier; kind='league';
+      label=tierName(tier)+'冠军'; icon='league';
+    }else{
+      /* 兜底：按 name 反查（migrateSave 已处理绝大多数情形） */
+      const nm=String(t.name||'');
+      const hit=CLUB_TIERS.find(c=>nm===c.name+'冠军');
+      const cupHit=CUP_ORDER.find(id=>nm===CUP_DEFS[id].name+'冠军');
+      if(hit){ key='lg-'+hit.tier; kind='league'; label=nm; icon='league'; }
+      else if(cupHit){ key='cup-'+cupHit; kind='cup'; label=CUP_DEFS[cupHit].name; icon=cupHit; }
+      else { key='other-'+nm; kind='other'; label=nm||'其他冠军'; icon='other'; }
+    }
+    if(!map[key]) map[key]={key,kind,label,icon,count:0,years:[],tier:t.tier||0};
+    map[key].count++;
+    if(typeof t.year==='number') map[key].years.push(t.year);
+  });
+  /* 排序：联赛（级别从高到低）→ 足总杯 → 联赛杯 → 社区盾 → 其他。
+     这是现实里球迷心中的分量顺序，也是玩家最想先看到的那一座。 */
+  const weight=r=>{
+    if(r.kind==='league') return r.tier||9;
+    if(r.kind==='cup') return 10+TROPHY_CUP_ORDER.indexOf(r.key.slice(4));
+    return 20;
+  };
+  return Object.values(map).sort((a,b)=>weight(a)-weight(b)||a.label.localeCompare(b.label));
+}
+/* 奖杯图（img + 文字兜底，与 crestHtml 同范式：图挂不上也不塌版） */
+function trophyIconHtml(icon,size){
+  const s=size||28;
+  return `<img class="tp-ico" src="assets/trophies/${icon}.svg" width="${s}" height="${s}" alt="">`;
+}
+/* 年份列表压成紧凑串：2026、2028~2030、2033 —— 十几座奖杯也不刷屏 */
+function trophyYearsText(years){
+  const ys=(years||[]).slice().sort((a,b)=>a-b);
+  if(!ys.length) return '';
+  const out=[]; let i=0;
+  while(i<ys.length){
+    let j=i;
+    while(j+1<ys.length&&ys[j+1]===ys[j]+1) j++;
+    out.push(j>i?`${ys[i]}~${ys[j]}`:String(ys[i]));
+    i=j+1;
+  }
+  return out.join('、');
+}
+/* 冠军室 HTML（分组计数卡）。compact=true 用于退役报告的深色墙。 */
+function trophyWallHtml(g,compact){
+  const rows=trophyGroups(g);
+  if(!rows.length) return '';
+  return `<div class="tp-wall${compact?' compact':''}">`+rows.map(r=>
+    `<div class="tp-card k-${r.kind}">
+      ${trophyIconHtml(r.icon,compact?26:32)}
+      <div class="tp-txt">
+        <div class="tp-name">${r.label}</div>
+        <div class="tp-years">${trophyYearsText(r.years)||'—'}</div>
+      </div>
+      <b class="tp-count">×${r.count}</b>
+    </div>`).join('')+`</div>`;
+}
+
+/* 个人荣誉：射手王 / 助攻王按奖项聚合计数 + 逐季明细。
+   与团队冠军**分开陈列** —— 一个是球队赢的，一个是你自己赢的。 */
+function honorGroups(g){
+  const gg=g||G;
+  const list=(gg&&Array.isArray(gg.awards))?gg.awards:[];
+  return AWARD_DEFS.map(def=>{
+    const mine=list.filter(a=>a.id===def.id&&a.won)
+      .slice().sort((a,b)=>a.season-b.season);
+    return { id:def.id, name:def.name, icon:def.icon, unit:def.unit, rule:def.rule,
+      count:mine.length, items:mine };
+  });
+}
+function honorWallHtml(g){
+  const rows=honorGroups(g);
+  const any=rows.some(r=>r.count>0);
+  if(!any){
+    return `<div class="hn-empty">还没有个人奖项。射手王与助攻王按<b>联赛</b>数据评选（杯赛不计），
+      且出场需达到联赛轮次的 60%。</div>`;
+  }
+  return `<div class="hn-wall">`+rows.filter(r=>r.count>0).map(r=>
+    `<div class="hn-card">
+      ${trophyIconHtml(r.icon,32)}
+      <div class="hn-txt">
+        <div class="hn-name">${r.name}<b class="hn-count">×${r.count}</b></div>
+        <div class="hn-list">${r.items.map(a=>
+          `<span class="hn-item">${a.year} ${tierName(a.tier)} ${a.value}${r.unit}</span>`).join('')}</div>
+      </div>
+    </div>`).join('')+`</div>`;
+}
+/* 评选标准说明（生涯页与数据面板共用；玩家明确要求「思考怎么生成一个评选标准」，
+   标准必须能被玩家看到，不能是黑箱）。 */
+function awardRuleHtml(){
+  return `<div class="hn-rule">
+    <div class="hn-rule-t">评选标准</div>
+    <div class="hn-rule-row"><b>口径</b><span>只算联赛进球 / 助攻，杯赛不计</span></div>
+    <div class="hn-rule-row"><b>门槛</b><span>出场 ≥ 联赛轮次的 60%（38 轮 → 23 场）</span></div>
+    <div class="hn-rule-row"><b>对手</b><span>全联赛 20 队各一名头号射手 / 助攻手，按球队真实进球、
+      队内份额、球队风格与球员能力推算</span></div>
+    <div class="hn-rule-row"><b>并列</b><span>产量相同先比场均效率，再比球队排名</span></div>
+  </div>`;
+}
+
+/* 本赛季实时评选（数据面板用）：零 RNG，可每次渲染重算。
+   还没踢完的赛季给的是「当下排名」，不是最终结果 —— 文案写清「暂列」。 */
+function liveAwardHtml(g){
+  const gg=g||G;
+  if(!gg||!gg.league) return '';
+  const S=gg.seasonStats||{};
+  const board=leagueAwardBoard(gg.league,{
+    name:gg.name, clubIdx:gg.clubIdx,
+    goals:S.lgGoals||0, assists:S.lgAssists||0, apps:S.lgApps||0
+  });
+  const cards=AWARD_DEFS.map(def=>{
+    const mine=awardMyRow(board,def.kind);
+    if(!mine) return '';
+    const top=board[def.kind][0];
+    const gap=Math.max(0,Math.round(top.value)-Math.round(mine.value));
+    const lead=mine.eligible&&mine.rank===1;
+    const state=lead?'暂列第一':`暂列第 ${mine.rank}`;
+    const note=!mine.eligible
+      ? `出场 ${mine.apps}/${board.minApps} 场，未达评选门槛`
+      : (lead?`领先第二名 ${Math.max(0,Math.round(mine.value)-Math.round((board[def.kind][1]||{value:0}).value))} ${def.unit}`
+             :`距榜首 ${gap} ${def.unit}（${top.club}）`);
+    return `<div class="lv-card${lead?' lead':''}">
+      ${trophyIconHtml(def.icon,28)}
+      <div class="lv-txt">
+        <div class="lv-name">${def.name}<b>${Math.round(mine.value)} ${def.unit}</b></div>
+        <div class="lv-state">${state}</div>
+        <div class="lv-note">${note}</div>
+      </div>
+    </div>`;
+  }).join('');
+  return `<div class="lv-wall">${cards}</div>`;
+}
+
 /* ---------- 生涯页（每场同步更新） ---------- */
 function renderCareer(){
   const valEl=$('#career-value');
@@ -4547,6 +4746,7 @@ function renderCareer(){
       <div class="stat-card"><div class="num">${G.careerStats.goals}</div><div class="lab">进球</div></div>
       <div class="stat-card"><div class="num">${G.careerStats.assists}</div><div class="lab">助攻</div></div>
       <div class="stat-card"><div class="num">${G.trophies.length}</div><div class="lab">冠军</div></div>
+      <div class="stat-card"><div class="num">${(G.awards||[]).length}</div><div class="lab">个人荣誉</div></div>
       <div class="stat-card"><div class="num">${avg}</div><div class="lab">生涯评分</div></div>
     </div>`;
   const hist=$('#career-history'); hist.innerHTML='';
@@ -4566,9 +4766,14 @@ function renderCareer(){
     hist.appendChild(tbl);
   }
   const tp=$('#trophies-list');
-  tp.innerHTML=G.trophies.length?
-    G.trophies.map(t=>`<span class="trophy-chip">${t.year} ${t.name}</span>`).join(''):
-    '<span class="muted">暂无冠军奖杯。</span>';
+  if(tp){
+    /* 1205.0b：冠军室改分组计数（赛事名 + ×N + 年份），不再每座一条金底 chip */
+    tp.innerHTML=G.trophies.length?trophyWallHtml(G):
+      '<span class="muted">暂无冠军奖杯。</span>';
+  }
+  /* 1205.0b：个人荣誉区（射手王 / 助攻王），与团队冠军分开陈列 */
+  const hn=$('#honors-list');
+  if(hn) hn.innerHTML=honorWallHtml(G)+awardRuleHtml();
 }
 
 /* ---------- 成就页 ---------- */

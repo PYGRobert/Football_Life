@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- 社区盾：盾形奖盘（真实社区盾就是一面盾，不是杯） -->
+  <g stroke="#1b1b2f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+    <!-- 盾体外框 -->
+    <path d="M9 6 H39 V25 C39 34 32 40 24 44 C16 40 9 34 9 25 Z" fill="#ffd23f"/>
+    <!-- 内盘 -->
+    <path d="M14 11 H34 V24 C34 30.5 29.5 35 24 38.5 C18.5 35 14 30.5 14 24 Z" fill="#fffdf5"/>
+    <!-- 盾内三分横带（社区盾的纹章分区） -->
+    <path d="M14 11 H34 V17 H14 Z" fill="#ff4757"/>
+    <path d="M14.4 23 H33.6 V24 C33.6 25.6 33.4 27 33 28.4 H15 C14.6 27 14.4 25.6 14.4 24 Z" fill="#1fa75c"/>
+  </g>
+  <!-- 中央足球（盾徽主体） -->
+  <g stroke="#1b1b2f" stroke-width="1.8" stroke-linejoin="round">
+    <circle cx="24" cy="20" r="4.2" fill="#fffdf5"/>
+    <path d="M24 17.4 L26.2 19 L25.4 21.6 H22.6 L21.8 19 Z" fill="#1b1b2f" stroke="none"/>
+  </g>
+</svg>

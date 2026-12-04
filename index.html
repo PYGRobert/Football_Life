@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=202612051000">
+<link rel="stylesheet" href="assets/style.css?v=202612051400">
 </head>
 <body>
 
@@ -445,6 +445,12 @@
       <h3>分赛事统计</h3>
       <div class="data-comp-btns" id="data-comp-btns"></div>
       <div id="data-comp-detail"></div>
+      <!-- 1205.0b：本赛季实时评选 + 生涯累计个人荣誉。
+           玩家原话：「加入射手王和助攻王逻辑…也加入到个人荣誉中」。 -->
+      <h3>本赛季评选<span class="h3-sub">联赛口径 · 暂列</span></h3>
+      <div id="data-awards"></div>
+      <h3>生涯个人荣誉</h3>
+      <div id="data-honors"></div>
       <h3>最近比赛</h3>
       <div id="season-log"></div>
     </div>
@@ -640,6 +646,8 @@
       <div id="career-summary"></div>
       <h3>冠军室</h3>
       <div id="trophies-list"></div>
+      <h3>个人荣誉<span class="h3-sub">射手王 · 助攻王</span></h3>
+      <div id="honors-list"></div>
       <h3>赛季履历</h3>
       <div id="career-history"></div>
     </div>
@@ -1019,11 +1027,11 @@
 
 
 <!-- 依赖顺序：配置数据 → 联赛内核 → 杯赛内核 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=202612051000"></script>
-<script src="js/data.js?v=202612051000"></script>
-<script src="js/league.js?v=202612051000"></script>
-<script src="js/cups.js?v=202612051000"></script>
-<script src="js/engine.js?v=202612051000"></script>
-<script src="js/ui.js?v=202612051000"></script>
+<script src="js/leagues.js?v=202612051400"></script>
+<script src="js/data.js?v=202612051400"></script>
+<script src="js/league.js?v=202612051400"></script>
+<script src="js/cups.js?v=202612051400"></script>
+<script src="js/engine.js?v=202612051400"></script>
+<script src="js/ui.js?v=202612051400"></script>
 </body>
 </html>

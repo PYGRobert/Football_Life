@@ -1170,6 +1170,92 @@ body{
   border-radius:9px;font-size:12px;margin:3px 4px 3px 0;border:2px solid var(--ink);font-weight:800;
   box-shadow:2px 2px 0 var(--ink)}
 
+/* ============================================================
+   1205.0b · 荣誉室（冠军分组计数 + 个人荣誉 + 实时评选）
+   ------------------------------------------------------------
+   玩家原话：「冠军用数量计算，现在每条都用金色底直接写，联赛和杯赛
+   不好区分」。旧 .trophy-chip 保留（其他模块仍在用），但冠军室
+   不再用它 —— 改成「奖杯图 + 赛事名 + ×N + 年份」的分组卡。
+
+   区分联赛与杯赛靠**两条线索同时给**，不只靠颜色：
+     ① 奖杯图形本身不同（联赛宽口双耳带冠 / 足总杯带盖银罐 /
+        联赛杯细高球颈 / 社区盾是盾）；
+     ② 卡片左侧色条 + 底色分组：联赛走金（--sun 系），
+        杯赛走青（--cyan 系），个人荣誉走橙（--pop 系）。
+   色盲玩家靠图形与文字也能分清，颜色只是加速识别。
+   ============================================================ */
+.tp-wall{display:flex;flex-direction:column;gap:8px}
+.tp-card{display:flex;align-items:center;gap:10px;background:#fff;
+  border:2.5px solid var(--ink);border-radius:13px;padding:9px 11px;
+  box-shadow:var(--hard-sh-sm);border-left-width:7px}
+.tp-card.k-league{border-left-color:var(--sun);background:var(--pop-bg)}
+.tp-card.k-cup{border-left-color:var(--cyan-d);background:var(--cyan-bg)}
+.tp-card.k-other{border-left-color:var(--muted);background:#fff}
+.tp-ico{display:block;flex:0 0 auto}
+.tp-txt{flex:1;min-width:0}
+.tp-name{font-size:12.5px;font-weight:900;color:var(--ink);line-height:1.3}
+.tp-years{font-size:10.5px;font-weight:700;color:var(--ink-2);margin-top:2px;
+  overflow-wrap:anywhere}
+.tp-count{flex:0 0 auto;font-size:17px;font-weight:900;color:var(--ink);
+  letter-spacing:-.5px}
+/* 退役报告深色墙：卡片压小、底色改深，金/青描边保留分组语义 */
+.tp-wall.compact{gap:6px}
+.tp-wall.compact .tp-card{padding:7px 9px;border-radius:11px;border-width:2px;
+  border-left-width:6px;background:var(--ink-panel);box-shadow:none}
+.tp-wall.compact .tp-name{color:var(--paper);font-size:11.5px}
+.tp-wall.compact .tp-years{color:#b9c0cc;font-size:9.5px}
+.tp-wall.compact .tp-count{color:var(--sun);font-size:15px}
+
+/* ---- 个人荣誉（射手王 / 助攻王） ---- */
+.hn-wall{display:flex;flex-direction:column;gap:8px}
+.hn-card{display:flex;align-items:flex-start;gap:10px;background:var(--pop-bg);
+  border:2.5px solid var(--ink);border-left:7px solid var(--pop-d);
+  border-radius:13px;padding:9px 11px;box-shadow:var(--hard-sh-sm)}
+.hn-txt{flex:1;min-width:0}
+.hn-name{font-size:12.5px;font-weight:900;color:var(--ink);
+  display:flex;align-items:center;gap:7px}
+.hn-count{font-size:15px;font-weight:900;color:var(--ink)}
+.hn-list{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.hn-item{font-size:10.5px;font-weight:800;color:var(--ink);background:#fff;
+  border:1.5px solid var(--ink);border-radius:7px;padding:2px 6px}
+.hn-empty{font-size:11.5px;font-weight:700;line-height:1.7;color:var(--ink-2);
+  background:#fff;border:2px dashed rgba(27,27,47,.28);border-radius:11px;padding:10px 11px}
+/* 评选标准说明：玩家要求「思考怎么生成一个评选标准」——
+   标准必须可见，不做黑箱。用定义列表式的两列行，扫一眼能读完。 */
+.hn-rule{margin-top:9px;background:#fff;border:2px solid rgba(27,27,47,.22);
+  border-radius:11px;padding:9px 11px}
+.hn-rule-t{font-size:10.5px;font-weight:900;letter-spacing:1.5px;
+  color:var(--muted);margin-bottom:6px}
+.hn-rule-row{display:flex;gap:8px;font-size:11px;line-height:1.6;
+  padding:3px 0;border-top:1.5px dashed rgba(27,27,47,.14)}
+.hn-rule-row:first-of-type{border-top:none}
+.hn-rule-row b{flex:0 0 34px;font-weight:900;color:var(--ink)}
+.hn-rule-row span{flex:1;color:var(--ink-2);font-weight:600}
+/* 退役报告里的个人荣誉：深底适配 */
+.rt-trophies .hn-card{background:var(--ink-panel);border-color:var(--ink-deep);
+  border-left-color:var(--pop);box-shadow:none}
+.rt-trophies .hn-name{color:var(--paper)}
+.rt-trophies .hn-count{color:var(--sun)}
+.rt-trophies .hn-item{background:var(--ink-deep);color:var(--paper);border-color:#3a3a55}
+.rt-lab-2{margin-top:11px}
+
+/* ---- 本赛季实时评选（数据面板） ---- */
+.lv-wall{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.lv-card{display:flex;align-items:flex-start;gap:8px;background:#fff;
+  border:2.5px solid var(--ink);border-radius:13px;padding:9px 10px;
+  box-shadow:var(--hard-sh-sm)}
+.lv-card.lead{background:var(--pop-bg);border-left:6px solid var(--pop-d)}
+.lv-txt{flex:1;min-width:0}
+.lv-name{font-size:11.5px;font-weight:900;color:var(--ink);
+  display:flex;flex-direction:column;gap:1px}
+.lv-name b{font-size:15px;font-weight:900;color:var(--ink)}
+.lv-state{font-size:11px;font-weight:900;color:var(--ink);margin-top:3px}
+.lv-card:not(.lead) .lv-state{color:var(--ink-2)}
+.lv-note{font-size:10px;font-weight:700;color:var(--ink-2);margin-top:2px;line-height:1.5}
+@media (max-width:360px){
+  .lv-wall{grid-template-columns:1fr}
+}
+
 /* ---- 成就 ---- */
 #achv-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
 #achv-count{font-size:13px;color:var(--pop-d);font-weight:900}

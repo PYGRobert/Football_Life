@@ -298,8 +298,13 @@ const rtStats=els['rt-stats']?els['rt-stats'].innerHTML:'';
 ok('生涯总账四卡（出场/进球/助攻/评分）',
   (rtStats.match(/rt-stat/g)||[]).length>=4&&rtStats.includes('420')&&rtStats.includes('260'));
 const rtTroph=els['rt-trophies']?els['rt-trophies'].innerHTML:'';
-ok('冠军墙用 trophy-chip（无 emoji）',
-  rtTroph.includes('trophy-chip')&&rtTroph.includes('英超冠军')&&!/\p{Emoji_Presentation}/u.test(rtTroph));
+/* 1205.0b：冠军墙从「每座一条金底 trophy-chip」改为分组计数卡
+   （奖杯图 + 赛事名 + ×N + 年份）。原意图（有冠军墙、能读出赛事名、
+   全游戏零 emoji）完整保留，只把载体断言跟进到新范式。 */
+ok('冠军墙用分组计数卡 + 奖杯素材（无 emoji）',
+  rtTroph.includes('tp-card')&&rtTroph.includes('assets/trophies/')
+  &&rtTroph.includes('英超冠军')&&rtTroph.includes('×1')
+  &&!/\p{Emoji_Presentation}/u.test(rtTroph));
 const rtSeasons=els['rt-seasons']?els['rt-seasons'].innerHTML:'';
 ok('生涯高光（S 级赛季数 + 单季最多进球）',
   rtSeasons.includes('6 个')&&rtSeasons.includes('31 球'));

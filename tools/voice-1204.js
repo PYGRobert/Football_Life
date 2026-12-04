@@ -241,8 +241,8 @@ ok('老档 duty 快照按 origin id 刷新（改名不丢档）',
   /if\(S\.origin\)\{[\s\S]{0,160}S\.duty=og\.name;/.test(eng));
 ok('开档新闻自述按实际定位取（不再硬编码 starter）',
   /pick\(ROLE_SELF\[gg\.roleId\]\|\|ROLE_SELF\.starter\)/.test(eng));
-ok('版本号已 bump 到 202612051000（7 处）',
-  (html.match(/202612051000/g)||[]).length===7&&!html.includes('202612041400'));
+ok('版本号已 bump 到 202612051400（7 处）',
+  (html.match(/202612051400/g)||[]).length===7&&!html.includes('202612051000'));
 
 /* ---------- 引擎上下文 ---------- */
 const ctx=vm.createContext({console,Math,JSON,Date,Array,Object,Number,String,Boolean,isFinite,isNaN,parseInt,parseFloat,Set,Map});

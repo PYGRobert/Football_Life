@@ -270,3 +270,173 @@ function leagueBandOf(tierId, clubIdx){
   const p=plan[clubIdx];
   return (p && GROUP_TO_BAND[p.group]) || 'safe';
 }
+
+/* ============================================================
+   1205.0b · 联赛个人奖项评选（射手王 / 助攻王）
+   ------------------------------------------------------------
+   问题：本作此前只有团队奖杯，个人数据再漂亮也只是数字 ——
+   一季 34 球和 34 球没有任何区别，玩家不知道自己在这个联赛里
+   到底算第几号人物。
+
+   做法：赛季末给全联赛 20 队各推算一名「头号射手 / 头号助攻手」，
+   把玩家的真实联赛数据放进同一张榜单排名。
+
+   ★ 铁律：**全程零 rnd()**。
+     候选产量完全由已经确定的赛果（teams[].gf）+ 静态属性
+     （ca / style / group）推导，是纯函数。
+     这样 stable 档的整季 RNG 序列逐比特不变，
+     而且生涯页/数据面板可以反复调用做实时预览而不污染随机流。
+
+   ------------------------------------------------------------
+   评选标准（四条，全部可在 UI 里向玩家讲清）
+   ------------------------------------------------------------
+   ① **口径 = 联赛**。只算 lgGoals / lgAssists，杯赛不计。
+      现实里金靴就是联赛奖项，杯赛进球再多也不参与。
+   ② **门槛 = 出场 ≥ 联赛轮次的 60%**（20 队 38 轮 → 23 场）。
+      现实里各类最佳评选都有最低出场要求，避免「踢 5 场进 6 球」
+      这种样本不足的数据夺魁。达不到门槛只能进「候选」不能夺魁。
+   ③ **候选产量 = 球队真实进球 × 队内头号份额 × 风格集中度 × 能力系数**。
+      · 队内头号份额 0.265（进球）/ 0.145（助攻）——
+        真实足坛一支球队的头号射手约占全队进球 25%~32%，
+        头号助攻手约占 13%~18%（助攻比进球分散，这是事实）。
+      · 风格集中度：直传冲吊队的头号中锋吃掉更多球（×1.16），
+        控球队的进攻更分散（×0.90）但组织核心助攻更集中（×1.18）。
+        这条让「风格」这个既有维度第一次影响个人荣誉，不是装饰。
+      · 能力系数：CA 205 为锚点，每点 ±0.4%，钳在 0.78~1.18。
+        豪门有真正的世界级前锋，保级队的头号射手就是普通水平。
+   ④ **并列按「效率高者胜」**：产量相同先比场均（产量/出场），
+      再比球队排名，最后按队名。与现实颁奖的 tie-break 一致。
+
+   ------------------------------------------------------------
+   为什么这个门槛是「可达但不白送」（实测，见 tools/honors-1205.js）
+   ------------------------------------------------------------
+   24 种子纯 AI 联赛实测榜首中位：英超 26.7 / 英冠 25.5 / 英甲 22.8 /
+   英乙 18.0 / 全国 18.6 球。
+   玩家在本级别 4.5★+ 的赛季产量 p75 / p90：
+     英超 29 / 37，英冠 25 / 28，英甲 23 / 28，英乙 17 / 21，全国 12 / 15。
+   → 英超/英甲约三成好赛季能夺魁，低级别必须真的是该级别的顶级球星。
+     中场前腰走的是助攻王那条路（p75=20 助攻 vs 榜首中位 17.8），
+     后卫两条路都拿不到 —— 位置差异是真实的，不做人为补偿。
+   ============================================================ */
+
+/* 队内头号份额基准（占全队进球的比例） */
+const AWARD_LEAD_GOAL_SHARE  = 0.265;
+const AWARD_LEAD_ASSIST_SHARE= 0.145;
+/* 份额随队内球星质量的微调（CA 200 为锚，斜率极小，只做队间区分） */
+const AWARD_SHARE_CA_ANCHOR  = 200;
+const AWARD_SHARE_GOAL_SLOPE = 0.00035;
+const AWARD_SHARE_ASSIST_SLOPE=0.00030;
+const AWARD_SHARE_GOAL_BAND  = 0.035;
+const AWARD_SHARE_ASSIST_BAND= 0.030;
+/* 能力系数：CA 205 锚点，每点 0.4%，钳 0.78~1.18 */
+const AWARD_CA_ANCHOR = 205;
+const AWARD_CA_SLOPE  = 0.0040;
+const AWARD_CA_MIN    = 0.78;
+const AWARD_CA_MAX    = 1.18;
+/* 出场门槛：联赛轮次 × 0.6（38 轮 → 23 场） */
+const AWARD_MIN_APPS_RATE = 0.60;
+
+/* 风格 → 头号射手集中度（队内份额倍率）。
+   direct（直传冲吊）最依赖单一中锋抢点；control（控球渗透）最分散。 */
+const AWARD_STYLE_GOAL={
+  balanced:1.00, control:0.90, direct:1.16, lowblock:1.06, press:1.04
+};
+/* 风格 → 头号助攻手集中度。control 的组织核心是唯一的出球点。 */
+const AWARD_STYLE_ASSIST={
+  balanced:1.00, control:1.18, direct:0.88, lowblock:0.92, press:1.04
+};
+
+/* 能力系数（纯函数） */
+function awardCaMul(ca){
+  return clamp(1+((ca||0)-AWARD_CA_ANCHOR)*AWARD_CA_SLOPE, AWARD_CA_MIN, AWARD_CA_MAX);
+}
+/* 出场门槛：轮次数 × 0.6，向上取整（38 → 23） */
+function awardMinApps(rounds){
+  return Math.max(1, Math.ceil((rounds||38)*AWARD_MIN_APPS_RATE));
+}
+
+/* 推算某队本季头号射手 / 头号助攻手的产量。
+   只读已确定的赛果 gf 与静态属性，零 RNG。
+   返回 { goals, assists }（浮点，排名用；展示时四舍五入）。 */
+function awardTeamLeader(team){
+  const gf=Math.max(0, (team&&team.gf)||0);
+  const ca=(team&&team.ca)||150;
+  const style=(team&&team.style)||'balanced';
+  const sg=clamp(AWARD_LEAD_GOAL_SHARE+(ca-AWARD_SHARE_CA_ANCHOR)*AWARD_SHARE_GOAL_SLOPE,
+    AWARD_LEAD_GOAL_SHARE-AWARD_SHARE_GOAL_BAND, AWARD_LEAD_GOAL_SHARE+AWARD_SHARE_GOAL_BAND);
+  const sa=clamp(AWARD_LEAD_ASSIST_SHARE+(ca-AWARD_SHARE_CA_ANCHOR)*AWARD_SHARE_ASSIST_SLOPE,
+    AWARD_LEAD_ASSIST_SHARE-AWARD_SHARE_ASSIST_BAND, AWARD_LEAD_ASSIST_SHARE+AWARD_SHARE_ASSIST_BAND);
+  const m=awardCaMul(ca);
+  return {
+    goals  : gf*sg*(AWARD_STYLE_GOAL[style]||1)*m,
+    assists: gf*sa*(AWARD_STYLE_ASSIST[style]||1)*m
+  };
+}
+
+/* 生成整个联赛的射手榜 / 助攻榜（含玩家）。
+   L        = 运行时联赛（已踢完）
+   player   = { name, goals, assists, apps, clubIdx } 或 null（无玩家的纯 AI 联赛）
+   返回 { goals:[...], assists:[...], minApps, rounds }
+   每项 = { name, clubIdx, club, value, apps, per, rank, isPlayer, eligible }
+   排序：产量降 → 场均降 → 球队排名升 → 队名。
+   零 RNG：可任意次调用，结果恒定。 */
+function leagueAwardBoard(L, player){
+  if(!L||!Array.isArray(L.teams)) return {goals:[],assists:[],minApps:23,rounds:38};
+  const rounds=(L.schedule&&L.schedule.length)||38;
+  const minApps=awardMinApps(rounds);
+  const order=leagueSort(L.teams).map(t=>t.idx);
+  const rankOf=idx=>{ const k=order.indexOf(idx); return k<0?99:k; };
+  const mk=(kind)=>{
+    const rows=[];
+    L.teams.forEach(t=>{
+      if(player && t.idx===player.clubIdx){
+        /* 玩家队：AI 头号射手仍在阵中，但玩家自己单独占一行。
+           现实里一支队可以同时有金靴和第三射手 —— 不互相抹除。
+           这里给 AI 那位留一个「让位」折减：玩家的产量已经计入 gf，
+           剩下的球才归队内其他射手，否则会重复计数。 */
+        const lead=awardTeamLeader(t);
+        const mine=Math.max(0, kind==='goals'?(player.goals||0):(player.assists||0));
+        const rest=Math.max(0, t.gf-mine);
+        const share=t.gf>0?rest/t.gf:0;
+        rows.push({
+          name:t.name+' 头号'+(kind==='goals'?'射手':'助攻手'),
+          clubIdx:t.idx, club:t.name,
+          value:lead[kind]*share, apps:rounds, isPlayer:false
+        });
+        rows.push({
+          name:player.name||'你', clubIdx:t.idx, club:t.name,
+          value:mine, apps:Math.max(0,player.apps||0), isPlayer:true
+        });
+      }else{
+        const lead=awardTeamLeader(t);
+        rows.push({
+          name:t.name+' 头号'+(kind==='goals'?'射手':'助攻手'),
+          clubIdx:t.idx, club:t.name,
+          value:lead[kind], apps:rounds, isPlayer:false
+        });
+      }
+    });
+    rows.forEach(r=>{
+      r.value=Math.max(0, Math.round(r.value*10)/10);
+      r.apps=r.apps||0;
+      r.per=r.apps>0?Math.round(r.value/r.apps*100)/100:0;
+      /* 资格：出场达门槛。AI 一律按满勤（他们没有被玩家挤掉的机制）。 */
+      r.eligible=r.apps>=minApps;
+    });
+    rows.sort((a,b)=>
+      (b.eligible-a.eligible)
+      || (b.value-a.value)
+      || (b.per-a.per)
+      || (rankOf(a.clubIdx)-rankOf(b.clubIdx))
+      || String(a.name).localeCompare(String(b.name)));
+    rows.forEach((r,i)=>{ r.rank=i+1; });
+    return rows;
+  };
+  return { goals:mk('goals'), assists:mk('assists'), minApps, rounds };
+}
+
+/* 从榜单里取玩家那一行（含未达门槛的情形）。找不到返回 null。 */
+function awardMyRow(board, kind){
+  const arr=(board&&board[kind])||[];
+  return arr.find(r=>r.isPlayer)||null;
+}

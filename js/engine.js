@@ -940,6 +940,8 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed, narr
     /* 1203.13：休赛期「上赛季回顾」的逐场累计（赛季结算时快照进 history） */
     seasonCleanSheets:0, seasonBest:null,
     trophies:[],
+    /* 1205.0b：个人荣誉档案（射手王 / 助攻王逐季记录，只记夺魁的） */
+    awards:[],
     /* 1203 Phase C：杯赛（initCups 在联赛建立后填充） */
     cups:null, cupLog:[], cupHistory:{}, cupDoublePending:false,
     achievements:{},
@@ -3593,6 +3595,86 @@ function marketSalary(g){
   return Math.round(clamp((gg.marketValue||0)*0.08,0.8,payCap)*10)/10;
 }
 
+/* ---------- 1205.0b 个人奖项结算（射手王 / 助攻王） ----------
+   评选标准全部在 league.js 的 leagueAwardBoard（纯函数、零 RNG）。
+   本函数只做三件事：取数 → 排名 → 归档进 G.awards 与生涯奖杯墙。
+
+   为什么不给「金靴」发声望：声望已经由联赛排名与杯赛冠军驱动，
+   个人奖项再加一份会让同一季的表现被计两次（与 seasonGrade 里
+   「荣誉不参与打分」的既有口径一致）。奖项的价值是**被记住**，
+   不是又一个数值杠杆 —— 所以只进荣誉墙、生涯页与退役报告。 */
+const AWARD_DEFS=[
+  { id:'topScorer', kind:'goals',   name:'射手王', short:'金靴',
+    unit:'球', icon:'boot',
+    rule:'联赛进球全联赛第一（杯赛不计），且出场达到联赛轮次的 60%' },
+  { id:'topAssist', kind:'assists', name:'助攻王', short:'助攻王',
+    unit:'次', icon:'assist',
+    rule:'联赛助攻全联赛第一（杯赛不计），且出场达到联赛轮次的 60%' }
+];
+const AWARD_BY_ID={};
+AWARD_DEFS.forEach(a=>{ AWARD_BY_ID[a.id]=a; });
+
+/* 本季评选：返回 { topScorer:{...}|null, topAssist:{...}|null, board:{...} }
+   夺魁项写进 G.awards（生涯荣誉档案），未夺魁只留榜单供 UI 展示「差多少」。
+   零 RNG：可以在任何预览路径反复调用。 */
+function settleSeasonAwards(g){
+  const gg=g||G;
+  if(!gg||!gg.league) return null;
+  const S=gg.seasonStats||{};
+  const board=leagueAwardBoard(gg.league,{
+    name:gg.name, clubIdx:gg.clubIdx,
+    goals:S.lgGoals||0, assists:S.lgAssists||0, apps:S.lgApps||0
+  });
+  const out={ board:{
+    minApps:board.minApps, rounds:board.rounds,
+    /* 榜单只留前 5 + 玩家那一行：存档不该背 42 行字符串 */
+    goals:trimAwardBoard(board.goals), assists:trimAwardBoard(board.assists)
+  } };
+  AWARD_DEFS.forEach(def=>{
+    const mine=awardMyRow(board,def.kind);
+    const won=!!(mine&&mine.eligible&&mine.rank===1);
+    const rec={
+      id:def.id, season:gg.season, year:2026+gg.season-1,
+      tier:gg.clubTier, club:myClubName(gg),
+      value:mine?Math.round(mine.value):0,
+      apps:mine?mine.apps:0,
+      rank:mine?mine.rank:0,
+      eligible:!!(mine&&mine.eligible),
+      minApps:board.minApps,
+      won,
+      /* 榜首产量：没夺魁时 UI 要能说清「差几球」 */
+      leader:board[def.kind].length?Math.round(board[def.kind][0].value):0,
+      leaderClub:board[def.kind].length?board[def.kind][0].club:''
+    };
+    out[def.id]=rec;
+    if(won){
+      if(!Array.isArray(gg.awards)) gg.awards=[];
+      /* 幂等：同一赛季同一奖项只记一次（读档重算不会重复入账） */
+      if(!gg.awards.some(a=>a.season===rec.season&&a.id===rec.id)){
+        gg.awards.push(rec);
+      }
+    }
+  });
+  return out;
+}
+/* 榜单瘦身：前 5 名 + 玩家那一行（若不在前 5）。 */
+function trimAwardBoard(rows){
+  const head=(rows||[]).slice(0,5);
+  const mine=(rows||[]).find(r=>r.isPlayer);
+  if(mine&&!head.some(r=>r.isPlayer)) head.push(mine);
+  return head.map(r=>({
+    name:r.name, club:r.club, clubIdx:r.clubIdx,
+    value:Math.round(r.value), apps:r.apps, rank:r.rank,
+    isPlayer:!!r.isPlayer, eligible:!!r.eligible
+  }));
+}
+/* 生涯荣誉计数（供生涯页/退役报告/数据面板共用单一口径） */
+function awardCount(g,id){
+  const gg=g||G;
+  if(!gg||!Array.isArray(gg.awards)) return 0;
+  return gg.awards.filter(a=>a.id===id&&a.won).length;
+}
+
 /* ---------- 赛季推进 ----------
    1202.7：周期教练谈判已移除（coachNeeded/openCoachTalk/chooseRole 删除）。
    定位纯表现驱动，见 checkRoleChange；变动事件由 G.roleTalk 承载。 */
@@ -3697,8 +3779,16 @@ function advanceSeason(){
   standing=clamp(standing,1,20);
   /* 你所属档位的球队不降级则 17/18 名由力争保级档随机一家承担 */
   seasonSummary.standing=standing;
+  /* 1205.0b：个人奖项评选（射手王 / 助攻王）。
+     必须在 standing 之后、升降级与联赛重建之前 —— 此刻 league.teams[].gf
+     还是本季踢完的真实赛果，晚一步就读到下季的空表了。
+     leagueAwardBoard 是纯函数（零 rnd），stable 档 RNG 序列逐比特不变。 */
+  seasonSummary.awards=settleSeasonAwards(G_);
   if(standing===1){
-    const trophy={year:2026+G_.season-1, name:tierName(G_.clubTier)+'冠军'};
+    /* 1205.0b：联赛奖杯补分组键 kind/tier —— 冠军室要按赛事聚合计数，
+       只有 name 字符串无法可靠分组（级别名是英文，且老档可能手改）。 */
+    const trophy={year:2026+G_.season-1, name:tierName(G_.clubTier)+'冠军',
+      kind:'league', tier:G_.clubTier};
     G_.trophies.push(trophy);
     G_.rep=clamp(G_.rep+8+ri(0,6),0,100);
     /* 1203 Phase C：双冠王 —— 同季联赛冠军 + 任一国内杯赛冠军。
@@ -5375,6 +5465,36 @@ function migrateSave(S){
      不会报错，也不会伪造一场不存在的比赛。 */
   if(typeof S.seasonCleanSheets!=='number') S.seasonCleanSheets=0;
   if(!('seasonBest' in S)) S.seasonBest=null;
+
+  /* 1205.0b：奖杯分组键回填 + 个人荣誉档案兜底。
+     老档的联赛奖杯只有 {year,name}（name 形如 'Premier League冠军'），
+     杯赛奖杯有 cup 字段。冠军室要按赛事聚合计数，必须有可靠的分组键：
+       · 有 cup → kind:'cup'
+       · 否则按 name 反查级别英文名 → kind:'league' + tier
+       · 反查不到（更老的中文级别名 / 手改档）→ kind:'other'，
+         单独归一组按 name 计数，绝不猜测、绝不丢奖杯。
+     幂等：已有 kind 的条目原样保留，反复读档不会改写字段。 */
+  if(!Array.isArray(S.trophies)) S.trophies=[];
+  S.trophies.forEach(t=>{
+    if(!t||typeof t!=='object') return;
+    if(t.kind) return;
+    if(t.cup && CUP_DEFS[t.cup]){ t.kind='cup'; return; }
+    const nm=String(t.name||'');
+    const hit=CLUB_TIERS.find(c=>nm===c.name+'冠军');
+    if(hit){ t.kind='league'; t.tier=hit.tier; return; }
+    /* 更老的中文级别名（3 级世界遗留）：按中文名映射，仍归联赛组 */
+    const cn={'英超':1,'英冠':2,'英甲':3,'英乙':4,'全国联赛':5};
+    for(const k in cn){
+      if(nm===k+'冠军'){ t.kind='league'; t.tier=cn[k]; return; }
+    }
+    const cupHit=CUP_ORDER.find(id=>nm===CUP_DEFS[id].name+'冠军');
+    if(cupHit){ t.kind='cup'; t.cup=cupHit; return; }
+    t.kind='other';
+  });
+  /* 个人荣誉档案：老档没有这个字段。不追溯补发 ——
+     过去的赛季没有评选过，凭空发奖等于伪造历史。 */
+  if(!Array.isArray(S.awards)) S.awards=[];
+  S.awards=S.awards.filter(a=>a&&typeof a==='object'&&AWARD_BY_ID[a.id]);
 
   /* 移除已废弃字段：伤病 / 士气 / 状态 / 训练强度 */
   ['morale','trainInt','form','injuredWeeks','injuryWeeks','injuryName','injuryLevel','injuryRisk','matchInjury']

@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" width="48" height="48">
+  <!-- 金靴（射手王）：金色球鞋侧影 + 鞋钉 + 速度线 -->
+  <g stroke="#1b1b2f" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round">
+    <!-- 鞋帮 + 鞋身（侧视，鞋头朝右） -->
+    <path d="M8 16 H16 L19 22 H30 C37 22 42 26 42 31 V33 H8 Z" fill="#ffd23f"/>
+    <!-- 鞋底 -->
+    <path d="M6 33 H44 V37 H6 Z" fill="#f0b429"/>
+    <!-- 鞋钉 -->
+    <path d="M11 37 V41 M19 37 V41 M28 37 V41 M37 37 V41" fill="none" stroke-width="2.8"/>
+    <!-- 鞋带区 -->
+    <path d="M13 19 L17 24 M17 18 L21 23" fill="none" stroke-width="1.8"/>
+  </g>
+  <!-- 速度线（美漫语言：这只鞋跑得比谁都快） -->
+  <path d="M3 12 H12 M1 20 H6" stroke="#1b1b2f" stroke-width="2.2" stroke-linecap="round" fill="none"/>
+  <!-- 斜切高光 -->
+  <path d="M24 24 H29 L27 31 H22 Z" fill="#fffdf5" opacity=".7"/>
+</svg>

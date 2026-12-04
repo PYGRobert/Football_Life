@@ -867,7 +867,9 @@ function settleCupMatch(m,cupId,appearance,g){
   const isFinal=(pend&&pend.roundIdx===def.rounds.length-1);
   if(isFinal){
     if(win){
-      gg.trophies.push({year:2026+gg.season-1,name:def.name+'冠军',cup:cupId});
+      /* 1205.0b：kind:'cup' 是冠军室的分组键（联赛为 kind:'league'）。
+         cup 字段本来就有，这里只补 kind，让两类奖杯走同一套聚合口径。 */
+      gg.trophies.push({year:2026+gg.season-1,name:def.name+'冠军',kind:'cup',cup:cupId});
       gg.rep=clamp(gg.rep+def.repWin,0,100);
       /* 双冠：同季联赛也夺冠（联赛冠军在 advanceSeason 才判定，
          这里先记标记，季末统一补成就） */
