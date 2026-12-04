@@ -55,6 +55,14 @@ ok('migrateSave 兜底：老档与未实装档位都回落 stable',
 ok('向导新增第 6 步（定位球之后、确认页之前）',
   /const WIZ_PAGES=\['wp-origin','wp-pos','wp-role','wp-trait','wp-setpiece','wp-narrative','wp-confirm'\];/.test(ui)
   &&/'定位球任务','叙事风格','确认生成'\];/.test(ui));
+/* 属性讲解（了解属性弹窗）时机：特点步弹出，不是定位球步。
+   玩家反馈「在定位球前弹出不对，应该在上一步的特点前弹出」——
+   三个特点就是三条线的起点加成，讲解必须跟着特点走。 */
+ok('属性讲解触发在特点步（step 3），定位球步不再弹',
+  /if\(wiz\.step===3\)\{\s*\n\s*renderTraitList\(\);[\s\S]{0,260}if\(!wiz\.linesSeen\)\{ wiz\.linesSeen=true; setTimeout\(\(\)=>showLineGuide\(\),160\); \}/.test(ui)
+  &&/if\(wiz\.step===4\) renderSpList\(\);/.test(ui));
+ok('重新走向导时讲解标记重置（linesSeen=false）',
+  /wiz\.preview=null; wiz\.linesSeen=false;/.test(ui));
 ok('HTML 有 wp-narrative 页与列表/说明容器',
   /id="wp-narrative"/.test(html)&&/id="narr-list"/.test(html)&&/id="narr-desc"/.test(html));
 ok('HTML 中叙事页排在定位球与确认页之间',
@@ -184,6 +192,70 @@ console.log('\n-- C UI 实调 --');
     vm.runInContext('!!(NARRATIVE["brutal"]&&NARRATIVE["brutal"].enabled)',uctx)===false
     &&vm.runInContext('!!(NARRATIVE["stable"]&&NARRATIVE["stable"].enabled)',uctx)===true
     &&vm.runInContext('!!(NARRATIVE["drama"]&&NARRATIVE["drama"].enabled)',uctx)===true);
+}
+
+/* ---------- D 章 · 属性讲解弹窗时机（DOM 实调） ----------
+   玩家反馈：讲解弹在定位球步不对，应在特点步弹出。
+   这里把 renderWizard 整段搬进沙箱实调：特点步弹一次、
+   定位球步不弹、回退再进不重弹。 */
+console.log('\n-- D 属性讲解时机 --');
+{
+  const mkEl=id=>{
+    const el={id,innerHTML:'',textContent:'',value:'',disabled:false,dataset:{},children:[],
+      _cls:new Set(),style:{},
+      classList:{add:c=>el._cls.add(c),remove:c=>el._cls.delete(c),contains:c=>el._cls.has(c),
+        toggle:(c,f)=>{const on=f===undefined?!el._cls.has(c):!!f;on?el._cls.add(c):el._cls.delete(c);return on;}},
+      addEventListener(){},querySelectorAll:()=>[],querySelector:()=>null,appendChild(){},click(){}};
+    return el;
+  };
+  const ids=['wiz-step','wiz-next','wiz-back','wp-origin','wp-pos','wp-role','wp-trait','wp-setpiece',
+    'wp-narrative','wp-confirm','origin-list','origin-desc','role-list','role-desc','trait-list','trait-desc',
+    'sp-list','sp-desc','narr-list','narr-desc','confirm-card','ov-lines','line-list','line-desc','btn-lines-ok'];
+  const els={}; ids.forEach(id=>els[id]=mkEl(id));
+  const uctx=vm.createContext({console,Math,JSON,Date,Array,Object,Number,String,Boolean,Set,Map,
+    setTimeout:fn=>{fn();return 0;},clearTimeout:()=>{},
+    document:{getElementById:id=>els[id]||null,
+      querySelector:s=>(s&&s[0]==='#')?(els[s.slice(1)]||null):null,
+      querySelectorAll:()=>[],createElement:()=>mkEl('x'),addEventListener(){}}});
+  uctx.window=uctx;
+  for(const f of ['leagues','data','league','cups','engine'])
+    vm.runInContext(read('js/'+f+'.js'),uctx);
+  /* 只搬向导相关片段（wiz 状态 → renderSpList 结束），避免整份 ui.js 的 DOM 依赖 */
+  const wStart=ui.indexOf('const wiz={');
+  const wEnd=ui.indexOf('\n}',ui.indexOf("$('#sp-desc').innerHTML",wStart))+2;
+  vm.runInContext(ui.slice(wStart,wEnd),uctx);
+  vm.runInContext(`const $=s=>document.querySelector(s);
+    function renderConfirm(){} function wizNextEnabled(){return true;}
+    function readName(){return '';} function keyAttrsOf(){return {key:[],strong:[]};}
+    function crestHtml(){return '';} function clubName(){return '';} function tierName(){return '';}
+    function starsText(){return '';} function caStars(){return 0;} function pctText(){return '';}
+    function bindAttrLegend(){} function spName(){return null;}`,uctx);
+  const urun=s=>vm.runInContext(s,uctx);
+  const shown=()=>els['ov-lines']._cls.has('show');
+
+  /* 特点步：首次进入弹出讲解 */
+  urun('wiz.step=3; renderWizard();');
+  ok('特点步首次进入：了解属性弹窗弹出', shown()===true);
+  ok('进入特点步即置 linesSeen（防重弹标记）', urun('wiz.linesSeen')===true);
+  ok('弹窗内容：三条线按钮 + 说明',
+    (els['line-list'].innerHTML.match(/opt-box/g)||[]).length===3
+    &&els['line-desc'].innerHTML.length>0);
+  urun("document.getElementById('btn-lines-ok').onclick();");
+  ok('点「明白了」关弹窗', shown()===false);
+
+  /* 定位球步：不再弹（linesSeen 保持首次进入时的 true，真实流程口径） */
+  urun('wiz.step=4; renderWizard();');
+  ok('定位球步不弹讲解', shown()===false);
+  /* 结构锁已保证 step 4 分支只调 renderSpList；这里再验标记未被定位球步污染 */
+  ok('定位球步不改动 linesSeen 标记', urun('wiz.linesSeen')===true);
+
+  /* 回退再进特点步：不重弹（linesSeen 已在首次进入时置位） */
+  urun('wiz.step=2; renderWizard(); wiz.step=3; renderWizard();');
+  ok('回退再进特点步不重弹（每次向导只讲一次）', shown()===false);
+
+  /* 重新走向导（bindCreate 重置口径）：标记清零后再次弹出 */
+  urun('wiz.linesSeen=false; wiz.step=3; renderWizard();');
+  ok('新一轮向导特点步重新弹出', shown()===true);
 }
 
 console.log(`\n==== narrative-1204: ${pass} PASS / ${fail} FAIL ====`);

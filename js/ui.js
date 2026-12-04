@@ -295,7 +295,7 @@ function closePanel(id){
 
 /* ============================================================
    角色创建向导（1203.9 重排）：封面（姓名）→ 出身 → 位置 → 场上角色
-   → 特点 → 定位球任务（独立场景，属性讲解在这一步）→ 确认生成
+   → 特点（属性讲解在这一步弹出）→ 定位球任务 → 叙事风格 → 确认生成
    先定出身：起点级别决定你是谁；再定位置与角色：你在场上干什么；
    最后定特点与定位球：你靠什么吃饭。
    ============================================================ */
@@ -303,7 +303,7 @@ const wiz={step:0,pos:null,fieldRole:null,origin:null,trait:null,spTask:'taker',
 const WIZ_PAGES=['wp-origin','wp-pos','wp-role','wp-trait','wp-setpiece','wp-narrative','wp-confirm'];
 const STEP_LABELS=['选择出身','选择位置','选择角色','选择特点','定位球任务','叙事风格','确认生成'];
 
-/* 三条线的教学文案：说清「这条线在场上管什么」（1203.9 对齐定位球新职责） */
+/* 三条线的教学文案：说清「这条线在场上管什么」（1203.9 建；弹窗时机在特点步） */
 const LINE_GUIDE=[
   {id:'tech', name:'技术', lead:'拿球之后能做什么',
    desc:'传球到不到位、机会能不能把握、定位球开给队友的那一脚有没有威胁——都取决于这一行。想当主罚手刷助攻，这一行就是你的本钱。'},
@@ -326,7 +326,7 @@ function bindCreate(){
   };
   $('#btn-start').onclick=()=>{
     /* 不要清空名字：玩家在封面上输入的名字要一路带到开档 */
-    wiz.step=0; wiz.pos=null; wiz.fieldRole=null; wiz.origin=null; wiz.trait=null; wiz.spTask='taker'; wiz.narrative=NARRATIVE_DEFAULT; wiz.preview=null;
+    wiz.step=0; wiz.pos=null; wiz.fieldRole=null; wiz.origin=null; wiz.trait=null; wiz.spTask='taker'; wiz.narrative=NARRATIVE_DEFAULT; wiz.preview=null; wiz.linesSeen=false;
     switchScreen('create-wizard');
     renderWizard();
   };
@@ -434,13 +434,14 @@ function renderWizard(){
 
   if(wiz.step===0) renderOriginList();
   if(wiz.step===2) renderRoleList();
-  if(wiz.step===3) renderTraitList();
-  if(wiz.step===4){
-    renderSpList();
-    /* 属性讲解归到定位球这一步：主罚手看技术与精神、得分手看身体，
-       先讲清三条线管什么，玩家才知道自己该选哪个 */
+  if(wiz.step===3){
+    renderTraitList();
+    /* 属性讲解归到特点这一步（玩家反馈：原来弹在定位球前，时机不对）——
+       三个特点就是三条线的起点加成，先讲清每条线在场上管什么，
+       玩家才知道自己该选哪个。每次向导只弹一次，回退再进不重弹。 */
     if(!wiz.linesSeen){ wiz.linesSeen=true; setTimeout(()=>showLineGuide(),160); }
   }
+  if(wiz.step===4) renderSpList();
   if(wiz.step===5) renderNarrList();
   if(wiz.step===6) renderConfirm();
 }
