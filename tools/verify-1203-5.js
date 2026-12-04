@@ -83,13 +83,19 @@ const TAC=`(function(tac){
     `${R.tempo.pc.toFixed(2)}/${R.normal.pc.toFixed(2)}/${R.cautious.pc.toFixed(2)}`);
 }
 
-/* ---- 3. 低级别天才：远高于联赛就该大杀四方 ---- */
+/* ---- 3. 低级别天才：替补起步 → 靠表现升档 → 统治低级别 ----
+   1204.8b/8c 口径更新：天才少年 CA92~96（第 5 级别 2★），起始定位是
+   **有用一员**（45' 替补登场），不再是常规先发。所以「首季就 11+ 球」
+   这个 1203 时代的断言已经不成立 —— 首季 2~3 球是设计意图，不是回归。
+   现在守护的是曲线形状：首季替补有贡献但不统治 → 靠评分升出替补席 →
+   六季内出现统治级赛季（≥18 球）。 */
 console.log('\n== 3. 低级别天才个人数据（12 seed × 6 季）==');
 const CAREER=`(function(seed,nSeason){
   newGame('生涯','前锋','genius','tech','poacher','taker',seed);
   const rows=[]; const lines=['tech','mind','body'];
   for(let season=1;season<=nSeason&&!G.retired;season++){
-    let myG=0,myA=0,gf=0,rS=0,n=0;
+    let myG=0,myA=0,gf=0,rS=0,n=0,mins=0;
+    const role0=G.roleId;
     fixtures=genFixture(G); viewRound=0;
     for(let r=0;r<38;r++){
       if(cupWeekPreview(G)) cupPlayWeek(cupAutoAppearance(G),G);
@@ -98,6 +104,7 @@ const CAREER=`(function(seed,nSeason){
       const fx=fixtures[viewRound];
       const m=simMatch(G,fx.opp,fx.home,'normal');
       myG+=m.goals||0; myA+=m.assists||0; gf+=m.score[0]; rS+=m.rating; n++;
+      mins+=m.minutes||0;
       viewRound++; applyWeekResult(m,3);
       if(G.pendingReport)G.pendingReport=null;
       G.fitness=Math.max(G.fitness,fitMax(G)*0.5);
@@ -105,6 +112,7 @@ const CAREER=`(function(seed,nSeason){
     const sorted=leagueSort(G.league.teams);
     rows.push({tier:G.clubTier,stars:caStars(calcCA(G),G.clubTier),
       standing:sorted.findIndex(t=>t.idx===G.league.clubIdx)+1,
+      role0,role1:G.roleId,mpg:mins/n,
       myG,myA,rating:rS/n,gf});
     const res=advanceSeason();
     if(res.retired)break;
@@ -120,23 +128,26 @@ const CAREER=`(function(seed,nSeason){
     .map(s=>JSON.parse(run(`${CAREER}(${s},6)`)));
   for(let s=0;s<6;s++){
     const R=all.map(a=>a[s]).filter(Boolean);
-    console.log(`  S${s+1} L${av(R.map(r=>r.tier)).toFixed(1)} ${av(R.map(r=>r.stars)).toFixed(1)}★: ${av(R.map(r=>r.myG)).toFixed(1)}球 ${av(R.map(r=>r.myA)).toFixed(1)}助 ${av(R.map(r=>r.rating)).toFixed(2)}分 第${av(R.map(r=>r.standing)).toFixed(1)}`);
+    console.log(`  S${s+1} L${av(R.map(r=>r.tier)).toFixed(1)} ${av(R.map(r=>r.stars)).toFixed(1)}★: ${av(R.map(r=>r.myG)).toFixed(1)}球 ${av(R.map(r=>r.myA)).toFixed(1)}助 ${av(R.map(r=>r.rating)).toFixed(2)}分 第${av(R.map(r=>r.standing)).toFixed(1)} ${av(R.map(r=>r.mpg)).toFixed(0)}分钟`);
   }
   const s1=all.map(a=>a[0]), s2=all.map(a=>a[1]);
-  /* 1203.10：体能改按日计算后，双赛周真实扣除杯赛消耗（旧版 lump-sum
-     把整周恢复一次性加满，杯赛消耗被掩盖），杯赛周开场体能略低 →
-     疲劳惩罚略增 → 首季进球从 ~12.5 微降到 ~11.8。这是更真实的代价，
-     不是回归。本断言守护的是「不再被压成 2 球」，阈值 11 仍远高于此。 */
-  ok('首季（低级别 5★）进球 ≥11（不再被压成 2 球）', av(s1.map(r=>r.myG))>=11,
+  /* 首季：替补身份，场均 30 多分钟。守护「有贡献、不被压成 0」，
+     同时守护「不是一上来就统治」—— 否则起始定位下调等于没生效。 */
+  ok('首季替补起步有贡献（进球 ≥1，不被压成 0）', av(s1.map(r=>r.myG))>=1,
     `${av(s1.map(r=>r.myG)).toFixed(1)} 球`);
-  /* 1203.6：首季实际是 4★ 起步（CA120，全国联赛均值 112），
-     不是满级 5★ —— 6.65~6.75 分是这个能力的合理区间。
-     原阈值 6.70 卡在噪声边缘（实测 6.69），改为 6.65：
-     要守护的是「不再 6.5 垫底」，而不是精确到 0.01 分。 */
-  ok('首季评分 ≥6.65（不再 6.5 垫底）', av(s1.map(r=>r.rating))>=6.65,
+  ok('首季场均分钟 <60（有用一员的替补计划生效）', av(s1.map(r=>r.mpg))<60,
+    `${av(s1.map(r=>r.mpg)).toFixed(0)} 分钟`);
+  ok('首季评分 ≥6.0（替补评分不吃亏到垫底）', av(s1.map(r=>r.rating))>=6.0,
     av(s1.map(r=>r.rating)).toFixed(2));
-  ok('第二季进球 ≥18（5★ 统治低级别）', av(s2.map(r=>r.myG))>=18,
-    `${av(s2.map(r=>r.myG)).toFixed(1)} 球`);
+  /* 升档通道：1204.8c 把升常规先发的门槛降到 6.5（升核心仍 7.0），
+     解掉「替补→低分→升不了→继续替补」的死循环。两季内必须升出替补席。 */
+  ok('两季内升出替补席（≥10/12 seed 第二季已是先发或核心）',
+    all.filter(a=>a[1] && a[1].role1!=='squad').length>=10,
+    `${all.filter(a=>a[1] && a[1].role1!=='squad').length}/12`);
+  /* 统治级赛季仍然存在，只是挪到升档之后（实测 S4~S6 20~25 球）。 */
+  ok('六季内出现统治级赛季（≥18 球，5★ 统治低级别）',
+    av(all.map(a=>Math.max(...a.map(r=>r.myG))))>=18,
+    `峰值均值 ${av(all.map(a=>Math.max(...a.map(r=>r.myG)))).toFixed(1)} 球`);
   ok('助攻未被压成 0（六季均值 ≥0.6）',
     av(all.map(a=>av(a.map(r=>r.myA))))>=0.6,
     av(all.map(a=>av(a.map(r=>r.myA)))).toFixed(2));

@@ -34,9 +34,11 @@ ok('voiceScore 确定性话语权函数存在', /function voiceScore\(g\)\{/.tes
 ok('clubTopPay 俱乐部顶薪函数存在', /function clubTopPay\(g,tier,clubIdx\)\{/.test(eng));
 ok('makeDemand 要求入口存在', /function makeDemand\(g,kind\)\{/.test(eng));
 ok('demandChance 成功率函数存在', /function demandChance\(voice,kind\)\{/.test(eng));
-ok('三分量满分：薪资 50 / 年资 30 / 表现 S=20',
+/* 1204.8c：表现分加权 S=35/A=25/B=14/C=5（用户：表现占比太低，
+   爆炸发挥几季也加不了薪）。满分结构 50+30+35=115，total 仍 clamp 100。 */
+ok('三分量满分：薪资 50 / 年资 30 / 表现 S=35（1204.8c 表现加权）',
   /const VOICE_PAY_MAX=50;/.test(eng)&&/const VOICE_TENURE_MAX=30;/.test(eng)
-  &&/const VOICE_FORM=\{S:20,A:14,B:8,C:3\};/.test(eng));
+  &&/const VOICE_FORM=\{S:35,A:25,B:14,C:5\};/.test(eng));
 ok('年资每季 +6（5 季封顶 30）', /const VOICE_TENURE_PER_SEASON=6;/.test(eng));
 ok('四档门槛 40/40/55/55（1204.7 新增加薪 + 设施降门槛）',
   /const VOICE_REQ_MIN=\{reinforce:40, payrise:40, tactics:55, facility:55\};/.test(eng));
@@ -75,11 +77,20 @@ ok('随队升级小幅跟涨 ×1.12（工资帽大涨、合同小涨）',
   /const PROMOTE_PAY_MUL=1\.12;/.test(eng)
   &&/if\(seasonSummary\.promoted\)\{/.test(eng)
   &&/clamp\(\(G_\.salary\|\|0\)\*PROMOTE_PAY_MUL,0\.8,cap\)/.test(eng));
-ok('合同保底 35% + 每季步长 1.25（解死锁又不抹平升级落差）',
+/* 1204.8c：保底改「按上季评级分档」——S 托向市场价 70%/×1.75，
+   平庸赛季仍是旧口径 35%/×1.25（升级落差保留）。 */
+ok('合同保底按评级分档（S 70%/1.75 … C 35%/1.25，解加薪死循环）',
   /const PAY_FLOOR_RATIO=0\.35;/.test(eng)&&/const PAY_FLOOR_STEP=1\.25;/.test(eng)
-  &&/const floor=Math\.round\(clamp\(\(G_\.marketSalary\|\|0\)\*PAY_FLOOR_RATIO,0\.8,cap\)\*10\)\/10;/.test(eng)
-  &&/const step=Math\.round\(\(G_\.salary\|\|0\)\*PAY_FLOOR_STEP\*10\)\/10;/.test(eng)
+  &&/const PAY_FLOOR_BY_GRADE=\{S:\{ratio:0\.70,step:1\.75\},A:\{ratio:0\.60,step:1\.55\}/.test(eng)
+  &&/function payFloorOfGrade\(summary\)\{/.test(eng)
+  &&/const pf=payFloorOfGrade\(seasonSummary\);/.test(eng)
+  &&/const floor=Math\.round\(clamp\(\(G_\.marketSalary\|\|0\)\*pf\.ratio,0\.8,cap\)\*10\)\/10;/.test(eng)
+  &&/const step=Math\.round\(\(G_\.salary\|\|0\)\*pf\.step\*10\)\/10;/.test(eng)
   &&/if\(\(G_\.salary\|\|0\)<floor\) G_\.salary=Math\.min\(floor,step\);/.test(eng));
+/* 1204.8c：全局硬顶 250 → 400，与英超争冠档财力对齐。
+   旧值让英超上游/争冠档的薪资地位分永久卡在 41.7 / 31.3（用户实测 42/50）。 */
+ok('全局薪资硬顶 400（与英超争冠档财力同尺，顶薪可拿满 50/50）',
+  /const SALARY_CEIL=400;/.test(eng));
 ok('续约报价参考市场价（不再是纯倍率）',
   /Math\.max\(\(G_\.marketSalary\|\|marketSalary\(G_\)\)\*0\.9,G_\.salary\*1\.18\)/.test(eng));
 ok('续约加薪常量与封顶判定（1204.8 去倍率）',
@@ -226,8 +237,8 @@ ok('老档 duty 快照按 origin id 刷新（改名不丢档）',
   /if\(S\.origin\)\{[\s\S]{0,160}S\.duty=og\.name;/.test(eng));
 ok('开档新闻自述按实际定位取（不再硬编码 starter）',
   /pick\(ROLE_SELF\[gg\.roleId\]\|\|ROLE_SELF\.starter\)/.test(eng));
-ok('版本号已 bump 到 202612041200（7 处）',
-  (html.match(/202612041200/g)||[]).length===7&&!html.includes('202612041100'));
+ok('版本号已 bump 到 202612041300（7 处）',
+  (html.match(/202612041300/g)||[]).length===7&&!html.includes('202612041200'));
 
 /* ---------- 引擎上下文 ---------- */
 const ctx=vm.createContext({console,Math,JSON,Date,Array,Object,Number,String,Boolean,isFinite,isNaN,parseInt,parseFloat,Set,Map});
@@ -290,8 +301,8 @@ console.log('\n-- B 公式验证（确定性，零 RNG）--');
   ok('总分 = 三分量之和且 ≤100',
     Math.abs(v.total-(v.pay+v.tenure+v.form))<1e-9&&v.total<=100,
     `${v.pay.toFixed(1)}+${v.tenure}+${v.form}=${v.total.toFixed(1)}`);
-  ok('薪资地位 ≤50 / 年资 ≤30 / 表现 ≤20',
-    v.pay<=50&&v.tenure<=30&&v.form<=20);
+  ok('薪资地位 ≤50 / 年资 ≤30 / 表现 ≤35（1204.8c 表现加权）',
+    v.pay<=50&&v.tenure<=30&&v.form<=35);
   /* 顶薪随级别与档位单调。
      注意：clubTopPay 读的是**运行时集团**（leagueBandOf），而 MK 建联赛后
      玩家队会因自身 CA 被抬进更强集团，所以不能拿固定 idx 当档位标签 ——
@@ -328,9 +339,9 @@ console.log('\n-- B 公式验证（确定性，零 RNG）--');
   const high=JSON.parse(run('JSON.stringify(voiceScore(G))'));
   ok('小球队保级队薪资地位分 > 英超争冠队（宁为鸡头的取舍）',
     low.pay>high.pay, `全国联赛保级 ${low.pay.toFixed(1)} vs 英超争冠 ${high.pay.toFixed(1)}`);
-  /* 表现分按评级 */
-  ok('表现分：S=20 / A=14 / B=8 / C=3 / D=0',
-    run('voiceFormScore({apps:38,impact:999,avgRating:9.5,stars:5,role:"poacher"})')===20
+  /* 表现分按评级（1204.8c 加权：S=35 / A=25 / B=14 / C=5 / D=0） */
+  ok('表现分：S=35 / A=25 / B=14 / C=5 / D=0',
+    run('voiceFormScore({apps:38,impact:999,avgRating:9.5,stars:5,role:"poacher"})')===35
     &&run('voiceFormScore(null)')===0);
   /* 成功率单调 + 门槛以下恒 0 */
   ok('门槛以下成功率为 0',
@@ -460,22 +471,27 @@ console.log('\n-- C2 升级落差 --');
     if(!r.promoted){allCapped=false;detail.push(`t${tier} 未升级`);continue;}
     const payMul=r.after.sal/r.before.sal;
     const pctBefore=r.before.sal/r.before.cap, pctAfter=r.after.sal/r.after.cap;
-    /* 判据一：合同单季涨幅有硬上限（保底步长 1.25 × 升级跟涨 1.12） */
-    if(payMul>1.45) allCapped=false;
-    /* 判据二：升级后合同仍远低于帽子（加薪诉求始终存在） */
-    if(pctAfter>0.40) allCapped=false;
+    /* 判据一：合同单季涨幅有硬上限。
+       1204.8c：保底步长改按上季评级分档（夺冠赛季通常是 S → ×1.75），
+       叠加升级跟涨 ×1.12 后单季最高约 ×1.96。旧阈值 1.45 是
+       「固定步长 1.25」时代的口径，已不适用。 */
+    if(payMul>2.0) allCapped=false;
+    /* 判据二：升级后合同仍明显低于帽子（加薪诉求始终存在）。
+       S 赛季托向市场价 70%，而市场价本身受帽子钳制，
+       所以占比上限从 40% 放宽到 75% —— 仍留得下加薪空间。 */
+    if(pctAfter>0.75) allCapped=false;
     if(pctAfter<pctBefore) drops++;
     detail.push(`t${tier}→${r.after.tier} 合同×${payMul.toFixed(2)} 薪/帽${(pctBefore*100).toFixed(0)}%→${(pctAfter*100).toFixed(0)}%`);
   }
-  /* 允许个别边界情形占比持平：升级同时掉档位（英甲 upper → 英冠 safe）
-     时帽子的级别增益被档位损失抵掉，而合同已被保底托到 35% 附近。
-     只要「多数升级占比下降 + 全部远低于帽子」，加薪诉求就成立。 */
-  ok('升级后合同涨幅受限且远低于帽子（加薪诉求成立）',
-    allCapped&&drops>=3, `${drops}/4 占比下降 | `+detail.join(' | '));
-  /* 升级后合同占帽比必须掉下来（才有加薪诉求） */
+  /* 1204.8c 判据修订：表现加权后，**夺冠（S）赛季的合同会大幅跟涨**，
+     「薪/帽占比下降」不再是必然 —— 那正是用户要的「爆炸发挥能兑现成钱」。
+     现在守护的是两件事：涨幅有硬上限、升级后仍未顶薪（诉求还在）。 */
+  ok('升级后合同涨幅受限且未顶薪（加薪诉求仍成立）',
+    allCapped, `${drops}/4 占比下降 | `+detail.join(' | '));
+  /* 升级后仍有加薪空间：合同没顶到帽子 */
   const one=JSON.parse(run(`${PROM}(3,4.5,22,777001,8)`));
-  ok('升级后「薪/帽」显著下降（催生加薪诉求）',
-    one.after.sal/one.after.cap < one.before.sal/one.before.cap,
+  ok('升级后合同仍低于帽子（不是自动追平）',
+    one.after.sal<one.after.cap*0.9,
     `${(one.before.sal/one.before.cap*100).toFixed(0)}% → ${(one.after.sal/one.after.cap*100).toFixed(0)}%`);
   ok('升级后仍有加薪空间（未顶薪）', one.after.sal<one.after.cap-0.5,
     `${one.after.sal} / ${one.after.cap}`);
@@ -598,8 +614,9 @@ console.log('\n-- D2 预算制 --');
     G.facilityTier=1; G.medicalTier=0; G.tacticsTilt=false; G.clubBoost=0;
     G.tenureSeasons=tenure;
     /* MK 踢完一季后可能已随队升级（天才成长快），级别会漂到英超。
-       这里显式锁回英冠 + 争冠档：帽 150 < 硬顶 250，薪资分才能到满分 50。
-       （英超争冠帽 400 > 250，薪资分上限只有 31.25，测不到预算边界。） */
+       这里显式锁回英冠 + 争冠档（帽 150），画像稳定、便于精确构造总分。
+       1204.8c 起硬顶已提到 400，英超争冠也能拿满薪资分，
+       但用英冠画像可以让「薪资 45 + 年资 30 + C 5 = 80」这类边界算得准。 */
     G.clubTier=2;
     if(G.league&&+G.league.tier!==2){
       G.league=createLeague(2,G.clubIdx,null,calcCA(G));
@@ -611,14 +628,14 @@ console.log('\n-- D2 预算制 --');
       stars:5,apps:38,impact:99999,avgRating:grade==='S'?8.0:6.0}]:[];
     return voiceScore(G).total;
   })`;
-  /* 用英冠争冠画像（帽 150 < 硬顶 250）：薪资分才能真的到满分 50。
-     英超争冠帽 400 > 硬顶 250，薪资分上限只有 31.25 —— 那是「豪门凤尾」
-     的既有设计，不适合用来测预算边界。 */
+  /* 用英冠争冠画像（帽 150）：画像稳定，总分边界算得准。
+     1204.8c 硬顶提到 400 后英超争冠也能拿满薪资分（另有专门断言）。 */
   run(`${MK}(2,4,26,424242,8)`);
   /* pay=48 而非 50：合同略低于帽子，payrise 才有空间（否则天然 maxed） */
   run(`${SETV}(48,5,'S')`);
   const vv=JSON.parse(run('JSON.stringify(voiceScore(G))'));
-  ok('高话语权画像（薪资 48 + 年资 30 + S 20 = 98）', vv.total>=97, JSON.stringify(vv));
+  /* 1204.8c：S 表现 20 → 35，三分量之和 113 被 clamp 到 100 */
+  ok('高话语权画像（薪资 48 + 年资 30 + S 35 = 113 → clamp 100）', vv.total>=99, JSON.stringify(vv));
   /* 40+40 = 80：两个低门槛可以同季谈成 */
   const c40=JSON.parse(run('JSON.stringify(canDemand(G,"reinforce"))'));
   ok('高话语权下第一个 40 档放行', c40.ok);
@@ -637,10 +654,11 @@ console.log('\n-- D2 预算制 --');
     !c55b.ok&&c55b.reason==='noBudget', JSON.stringify(c55b));
   ok('noBudget 携带诊断字段（spent/left/need）',
     c55b.spent===55&&c55b.need===55&&c55b.left===45);
-  /* 话语权 80 时：40+40 刚好用满，55 档挤不进 */
-  run(`${SETV}(47,5,'C')`);
+  /* 话语权 80 时：40+40 刚好用满，55 档挤不进。
+     1204.8c：C 表现 3 → 5，所以薪资分取 45（45+30+5=80）。 */
+  run(`${SETV}(45,5,'C')`);
   const v80=run('voiceScore(G).total');
-  ok('中等画像总分 80（薪资 47 + 年资 30 + C 3）', v80>=79&&v80<=81, String(v80));
+  ok('中等画像总分 80（薪资 45 + 年资 30 + C 5）', v80>=79&&v80<=81, String(v80));
   run(`G.demandLog=[{kind:'reinforce',season:G.season,granted:true}]`);
   const mid=JSON.parse(run('JSON.stringify(canDemand(G,"tactics"))'));
   ok('总分 80 时 40+55=95 超额被拦', !mid.ok&&mid.reason==='noBudget', JSON.stringify(mid));
@@ -659,7 +677,161 @@ console.log('\n-- D2 预算制 --');
   ok('被拒的要求不占额度', run('demandSpent(G)')===0&&run('demandGrantedCount(G)')===0);
 }
 
-/* ---------- E 章 · 效果护栏 ---------- */
+/* ---------- D3 章 · 窗口互斥（1204.8c 用户反馈） ----------
+   用户：「更衣室提条件就封死了这赛季转会的路线，应该不再允许示好其他球队；
+   同时，转会之后应该刷新更衣室话语权，同时当前窗口不能操作才对。」
+   两条互斥都读当季记录（demandLog / transferHistory），零新增字段。 */
+console.log('\n-- D3 窗口互斥 --');
+{
+  /* SETV 与 D2 同款画像工厂（D2 的是块级作用域，这里重建一份） */
+  const SETV=`(function(pay,tenure,grade){
+    G.demandLog=[]; G.demandTried=[]; G.demandLeft=2;
+    G.facilityTier=1; G.medicalTier=0; G.tacticsTilt=false; G.clubBoost=0;
+    G.tenureSeasons=tenure;
+    G.clubTier=2;
+    if(G.league&&+G.league.tier!==2){
+      G.league=createLeague(2,G.clubIdx,null,calcCA(G));
+    }
+    if(G.league&&G.league.teams&&G.league.teams[G.clubIdx]) G.league.teams[G.clubIdx].group='title';
+    G.salary=Math.round(payCapOf(G)*(pay/50)*10)/10;
+    G.history=grade?[{season:G.season,position:G.position,role:G.fieldRoleId,
+      stars:5,apps:38,impact:99999,avgRating:grade==='S'?8.0:6.0}]:[];
+    return voiceScore(G).total;
+  })`;
+  run(`${MK}(2,4,26,424242,8)`);
+  run(`${SETV}(48,5,'S')`);
+  /* ① 提条件（无论成败）→ 示好封死 */
+  run(`G.demandLog=[{kind:'reinforce',season:G.season,granted:false}]`);
+  ok('提过条件（被拒也算）→ demandMadeThisWindow=true',
+    run('demandMadeThisWindow(G)')===true);
+  const ap1=JSON.parse(run('JSON.stringify(approachClub(G,1,3))'));
+  ok('提条件后示好被拦（demandMade，掷骰前拦截）',
+    !ap1.ok&&ap1.reason==='demandMade', JSON.stringify(ap1));
+  ok('示好被拦不消耗机会（approachesLeft 不变）', run('G.approachesLeft')===3);
+  /* 谈成的同样封死 */
+  run(`G.demandLog=[{kind:'reinforce',season:G.season,granted:true}]`);
+  const ap2=JSON.parse(run('JSON.stringify(approachClub(G,1,3))'));
+  ok('谈成条件后示好同样被拦', !ap2.ok&&ap2.reason==='demandMade');
+  /* 上一季提的不封本季（按 season 过滤） */
+  run(`G.demandLog=[{kind:'reinforce',season:G.season-1,granted:true}]`);
+  ok('上一季的条件不封本季窗口', run('demandMadeThisWindow(G)')===false);
+  /* ② 转会 → 话语权刷新 + 本窗口不能提条件 */
+  run(`${MK}(2,4,26,424242,8)`);
+  run(`${SETV}(48,5,'S')`);
+  run(`G.demandLog=[{kind:'reinforce',season:G.season,granted:true}];
+       G.demandTried=['reinforce']; G.clubBoost=8; G.facilityTier=2; G.tacticsTilt=true;`);
+  const vBefore=run('voiceScore(G).total');
+  run(`G.offers=[{kind:'approach',club:'测试城',tier:2,clubIdx:5,
+    band:'safe',role:ROLE_PLAN.starter.name,salary:60,years:3}]`);
+  run('acceptOffer(0)');
+  const after=JSON.parse(run(`JSON.stringify({
+    tenure:G.tenureSeasons, boost:G.clubBoost, fac:G.facilityTier,
+    tilt:G.tacticsTilt, tried:G.demandTried.length, log:G.demandLog.length,
+    moved:transferredThisWindow(G), voice:voiceScore(G).total,
+    form:voiceScore(G).form
+  })`));
+  ok('转会清零年资/补强/设施/倾斜（更衣室从零开始）',
+    after.tenure===0&&after.boost===0&&after.fac===0&&after.tilt===false, JSON.stringify(after));
+  ok('转会清空交涉记录（旧东家的谈判不带进新更衣室）',
+    after.tried===0&&after.log===0);
+  ok('转会后话语权刷新（年资 30 分归零，总分下降）',
+    after.voice<vBefore&&after.voice<=vBefore-30+1, `${vBefore} → ${after.voice}`);
+  ok('transferredThisWindow=true（读 transferHistory 当季记录）', after.moved===true);
+  const cd=JSON.parse(run('JSON.stringify(canDemand(G,"reinforce"))'));
+  ok('转会后本窗口提条件被拦（moved，优先于其他判定）',
+    !cd.ok&&cd.reason==='moved', JSON.stringify(cd));
+  const cd2=JSON.parse(run('JSON.stringify(canDemand(G,"payrise"))'));
+  ok('四种要求全部被 moved 拦（不只补强）', !cd2.ok&&cd2.reason==='moved');
+  /* ③ 反向：先示好（未提条件）不影响提条件 —— 互斥是单向触发 */
+  run(`${MK}(2,4,26,424242,8)`);
+  run(`${SETV}(48,5,'S')`);
+  run(`G.approachLog=[{key:'1:3',tier:1,clubIdx:3,club:'测试城',interest:70,offer:true,season:G.season}]`);
+  const cd3=JSON.parse(run('JSON.stringify(canDemand(G,"reinforce"))'));
+  ok('只示好未提条件 → 仍可提条件（接受报价才封死）', cd3.ok, JSON.stringify(cd3));
+  /* ④ 跨季后互斥解除：advanceSeason 后新窗口两条路都重开 */
+  run(`${MK}(2,4,26,424242,8)`);
+  run(`${SETV}(48,5,'S')`);
+  run(`G.transferHistory=[{season:G.season,from:'旧队',to:'新队',kind:'approach'}]`);
+  ok('当季转会记录封死窗口', run('transferredThisWindow(G)')===true);
+  run(`G.season++; G.transferHistory=G.transferHistory; `);
+  ok('赛季推进后旧转会记录不再封新窗口', run('transferredThisWindow(G)')===false);
+}
+
+/* ---------- D4 · 1204.8c 薪资死循环解锁（用户三条反馈） ----------
+   ① 「上赛季表现占比太低，初始薪资低，爆炸发挥几季也加不了薪，
+       只能转会涨薪」→ 表现分加权 + 保底按评级分档。
+   ② 「薪资到英超顶薪也只有 42/50」→ 全局硬顶 250 → 400。
+   守护点：爆发赛季当季就能提加薪；平庸赛季仍谈不动；
+           英超各档位拿满俱乐部顶薪时地位分都能到 50。 */
+console.log('\n-- D4 薪资死循环解锁 --');
+{
+  /* ① 表现分加权：一个 S 赛季 + 一季年资就能过 40 门槛 */
+  const SETV2=`(function(pay,tenure,grade){
+    G.demandLog=[]; G.demandTried=[]; G.demandLeft=2;
+    G.facilityTier=1; G.medicalTier=0; G.tacticsTilt=false; G.clubBoost=0;
+    G.tenureSeasons=tenure; G.clubTier=2;
+    if(G.league&&+G.league.tier!==2) G.league=createLeague(2,G.clubIdx,null,calcCA(G));
+    if(G.league&&G.league.teams&&G.league.teams[G.clubIdx]) G.league.teams[G.clubIdx].group='title';
+    G.salary=Math.round(payCapOf(G)*(pay/50)*10)/10;
+    G.history=grade?[{season:G.season,position:G.position,role:G.fieldRoleId,
+      stars:5,apps:38,impact:99999,avgRating:grade==='S'?8.0:grade==='A'?7.0:6.0}]:[];
+    return voiceScore(G).total;
+  })`;
+  run(`${MK}(2,4,26,424242,8)`);
+  /* 低薪（地位分 10）+ 一季年资（6）+ S 表现（35）= 51 → 过 40 */
+  run(`${SETV2}(10,1,'S')`);
+  const sV=run('voiceScore(G).total');
+  const sGate=JSON.parse(run('JSON.stringify(canDemand(G,"payrise"))'));
+  ok('低薪 + 一季年资 + S 赛季 → 当季就能提加薪（死循环解锁）',
+    sGate.ok&&sV>=40, `总分 ${sV} · ${JSON.stringify(sGate.reason||'ok')}`);
+  /* 同样低薪但表现平庸（C=5）→ 10+6+5=21，仍谈不动 */
+  run(`${SETV2}(10,1,'C')`);
+  const cGate=JSON.parse(run('JSON.stringify(canDemand(G,"payrise"))'));
+  ok('低薪 + 平庸赛季仍谈不动（表现不够就该攒，不是白送）',
+    !cGate.ok&&cGate.reason==='lowVoice', JSON.stringify(cGate));
+  /* A 赛季（25）+ 两季年资（12）+ 低薪 10 = 47 → 也能谈 */
+  run(`${SETV2}(10,2,'A')`);
+  ok('低薪 + 两季年资 + A 赛季 → 也能提加薪',
+    JSON.parse(run('JSON.stringify(canDemand(G,"payrise"))')).ok);
+
+  /* ② 保底按评级分档：S 的 ratio/step 明显高于 C */
+  const pf=JSON.parse(run(`JSON.stringify({
+    S:payFloorOfGrade({apps:38,impact:99999,avgRating:8.0,stars:5,role:'poacher'}),
+    C:payFloorOfGrade({apps:38,impact:99999,avgRating:6.0,stars:5,role:'poacher'}),
+    none:payFloorOfGrade(null)})`));
+  ok('S 赛季保底 70% / 步长 1.75', pf.S.ratio===0.70&&pf.S.step===1.75, JSON.stringify(pf.S));
+  ok('平庸赛季保底仍是旧口径 35% / 1.25（升级落差不被抹平）',
+    pf.none.ratio===0.35&&pf.none.step===1.25, JSON.stringify(pf.none));
+  ok('S 保底比例与步长都高于 C（表现真的兑现成合同）',
+    pf.S.ratio>pf.C.ratio&&pf.S.step>pf.C.step);
+
+  /* ③ 英超四档：拿满俱乐部顶薪 → 薪资地位分都能到 50（旧硬顶 250 时只有 31/42） */
+  const tops=JSON.parse(run(`(function(){
+    newGame('顶薪','前锋','hometown','none','poacher','none',4242);
+    G.clubTier=1;
+    const out=[];
+    ['title','upper','safe','releg'].forEach(b=>{
+      let idx=0; for(let i=0;i<20;i++){ if(bandOf(1,i)===b){idx=i;break;} }
+      G.clubIdx=idx; G.league=createLeague(1,idx,null,calcCA(G),false,G.clubName,G.clubCrestKey,0);
+      G.league.teams[idx].group=b;
+      const cap=payCapOf(G); G.salary=cap;
+      out.push({band:b,top:clubTopPay(G),cap,pay:+voiceScore(G).pay.toFixed(1)});
+    });
+    return JSON.stringify(out);
+  })()`));
+  ok('英超四档拿满顶薪 → 薪资地位分全部 50/50（硬顶与财力同尺）',
+    tops.every(t=>t.pay>=49.9), tops.map(t=>`${t.band} ${t.cap}→${t.pay}`).join(' | '));
+  ok('硬顶不再钳制英超争冠/上游档（cap == 俱乐部顶薪）',
+    tops.every(t=>Math.abs(t.cap-t.top)<1e-9), tops.map(t=>`${t.cap}/${t.top}`).join(' '));
+  /* 小球队仍受自己财力钳制（「给不起高薪」的设计不动） */
+  const lowCap=JSON.parse(run(`(function(){
+    G.clubTier=5; G.clubIdx=18;
+    G.league=createLeague(5,18,null,calcCA(G),false,G.clubName,G.clubCrestKey,0);
+    return JSON.stringify({cap:payCapOf(G),top:clubTopPay(G)});
+  })()`));
+  ok('全国联赛帽子仍远低于全局硬顶（小球队给不起高薪不变）',
+    lowCap.cap<=10, JSON.stringify(lowCap));
+}
 console.log('\n-- E 效果护栏 --');
 {
   /* 补强：上限 24、每季流失 3、只抬玩家队（1204.6 校准） */
@@ -1035,16 +1207,16 @@ console.log('\n-- E2 出身平衡与低级别产量 --');
   })()`));
   ok('天才发展期被拉长（25 岁 CA <205，旧基线 217）',
     g8.ca<205, `${g8.age}岁 CA${g8.ca.toFixed(0)}`);
-  /* 1204.8b：天才 squad 起步不是永远坐板凳 —— 纯表现驱动，
-     低级别刷出连续高分 1~3 季内自动升到 key（实测 3 seed：S2/S3/S4）。
-     同时首季场均时间必须明显少于 90（替补语义真实生效）。 */
+  /* 1204.8b/c：天才 squad 起步不是永远坐板凳 —— 纯表现驱动，
+     升先发门槛 6.5（1204.8c 用户定案）后 1~2 季内升档、2~3 季到核心。
+     首季以替补为主（可能季中升先发），场均必须明显少于 90。 */
   const climb=JSON.parse(run(`(function(){
     const out=[];
     for(const seed of [20261203,777,424242]){
       newGame('升档','前锋','genius','tech','poacher','taker',seed);
       G.attr.stamina=Math.max(G.attr.stamina,10); G.fitness=fitMax(G);
       const role0=G.roleId;
-      let firstKeySeason=-1,minSum=0,apps=0,s=0;
+      let firstKeySeason=-1,firstUpSeason=-1,minSum=0,apps=0,s=0;
       for(s=1;s<=6&&!G.retired;s++){
         fixtures=genFixture(G); viewRound=0;
         const lines=['tech','mind','body'];
@@ -1058,19 +1230,23 @@ console.log('\n-- E2 出身平衡与低级别产量 --');
           if(s===1){minSum+=m.minutes||0;apps++;}
           G.fitness=Math.max(G.fitness,fitMax(G)*0.5);
         }
+        if(firstUpSeason<0&&G.roleId!=='squad') firstUpSeason=s;
         if(firstKeySeason<0&&G.roleId==='key') firstKeySeason=s;
         const rr=advanceSeason(); if(rr.retired) break;
         G.offers=[]; G.fitness=fitMax(G);
         if(firstKeySeason>0) break;
       }
-      out.push({role0,firstKeySeason,minAvg:Math.round(minSum/Math.max(1,apps))});
+      out.push({role0,firstUpSeason,firstKeySeason,minAvg:Math.round(minSum/Math.max(1,apps))});
     }
     return JSON.stringify(out);
   })()`));
   ok('天才替补起步（三 seed 开档都是 squad）',
     climb.every(c=>c.role0==='squad'), JSON.stringify(climb.map(c=>c.role0)));
-  ok('天才首季场均 <45 分钟（替补语义真实生效）',
-    climb.every(c=>c.minAvg<45), climb.map(c=>c.minAvg+'分钟').join(' / '));
+  ok('天才首季以替补为主（场均 <60 分钟，季中升先发也合理）',
+    climb.every(c=>c.minAvg<60), climb.map(c=>c.minAvg+'分钟').join(' / '));
+  ok('天才 2 季内升出替补席（6.5 门槛不再卡死 6.8 均分）',
+    climb.every(c=>c.firstUpSeason>0&&c.firstUpSeason<=2),
+    climb.map(c=>'S'+c.firstUpSeason).join(' / '));
   ok('天才靠表现 4 季内升核心（不是永远坐板凳）',
     climb.every(c=>c.firstKeySeason>0&&c.firstKeySeason<=4),
     climb.map(c=>'S'+c.firstKeySeason).join(' / '));
@@ -1436,6 +1612,82 @@ console.log('\n-- G UI 实调 --');
   cf.children=realKids;
   cf._kids=null;
   cf.querySelectorAll=realQSA;
+
+  /* ---- 1204.8c 确认层按钮文案不残留（用户：「退役的时候按钮显示报价」）----
+     确认层全局复用，旧实现只在 opts.yes/no 传值时才写文案 ——
+     示好成功那次写的是「查看报价」，接着点退役就挂着「查看报价」。
+     现在缺省回落「确定/取消」，且退役显式传专用文案。 */
+  urun('openConfirm("对你很感兴趣",function(){},{yes:"查看报价",no:"稍后再看"})');
+  ok('示好弹窗按钮文案生效',
+    els['confirm-yes'].textContent==='查看报价'&&els['confirm-no'].textContent==='稍后再看');
+  urun('openConfirm("无关弹窗",function(){},{})');
+  ok('未传文案时回落确定/取消（不残留上一次的「查看报价」）',
+    els['confirm-yes'].textContent==='确定'&&els['confirm-no'].textContent==='取消',
+    `${els['confirm-yes'].textContent}/${els['confirm-no'].textContent}`);
+  /* 退役入口：走真实绑定，检查确认层文案 */
+  urun('bindOffseason()');
+  const retireTile=els['os-retire'];
+  if(retireTile&&retireTile.onclick){
+    retireTile.onclick();
+    ok('退役确认框标题正确', els['confirm-text'].textContent.includes('结束职业生涯'));
+    ok('退役确认按钮不再是「查看报价」（用户实测 bug）',
+      els['confirm-yes'].textContent!=='查看报价'
+      &&els['confirm-yes'].textContent==='结束生涯',
+      els['confirm-yes'].textContent);
+    ok('退役取消按钮文案贴合语义', els['confirm-no'].textContent==='再踢一阵',
+      els['confirm-no'].textContent);
+    /* 关掉弹窗，别把确认层留在 show 态影响后续 */
+    if(els['confirm-no'].onclick) els['confirm-no'].onclick();
+  }else{
+    ok('退役方格已绑定点击（构造失败）', false);
+  }
+}
+
+/* ---------- H · 1204.8c 社区盾跨级别队徽 ----------
+   用户：「社区盾杯现在在面对非同一级别球队时，球徽会出错」。
+   根因：邀请赛分支建池时没写 crestKey，且 idx 用了 CA 排序/数组下标，
+   UI 的 crestKeyOf 缺权威键就退化成现拼索引 → 徽与队名错位。 */
+console.log('\n-- H 社区盾队徽 --');
+{
+  ok('邀请赛分支显式写 crestKey（玩家=身份键，AI=1-真实下标）',
+    /crestKey:isMe\?\(g\.clubCrestKey\|\|\(g\.clubTier\+'-'\+g\.clubIdx\)\):\('1-'\+idx\)/.test(read('js/cups.js')));
+  ok('idx 按队名在英超名册的真实下标取（不再用数组序号）',
+    /const idxOfName=nm=>\{/.test(read('js/cups.js'))
+    &&/const idx=idxOfName\(nm\);/.test(read('js/cups.js')));
+  const shield=JSON.parse(run(`(function(){
+    newGame('徽','前锋','genius','none','poacher','none',4242);
+    G.clubTier=1; G.clubIdx=3; G.clubName='韦尔德斯通';
+    G.league=createLeague(1,3,null,calcCA(G),true,G.clubName,G.clubCrestKey,0);
+    G.history=[{season:1,tier:1,standing:1,club:'利物浦'}];
+    G.cupHistory={fa:{champion:'韦尔德斯通'}};
+    initCups(G);
+    const st=G.cups.shield;
+    const cw=cupWeekSummary(G);
+    return JSON.stringify({pool:st.pool.map(t=>({n:t.name,idx:t.idx,key:t.crestKey,me:!!t.isPlayer})),
+      oppKey:cw.oppCrestKey,opp:cw.opp,myKey:G.clubCrestKey});
+  })()`));
+  ok('社区盾两队都带权威 crestKey（不再为 null）',
+    shield.pool.every(t=>!!t.key), JSON.stringify(shield.pool));
+  /* 对手是利物浦（英超名册第 0 位）→ 键必须是 1-0 */
+  ok('AI 对手队徽键 = 英超名册真实下标（利物浦 1-0）',
+    shield.opp==='利物浦'&&shield.oppKey==='1-0', `${shield.opp} ${shield.oppKey}`);
+  ok('跨级别玩家仍用出身身份键（升级后徽不换）',
+    shield.pool.some(t=>t.me&&t.key===shield.myKey), shield.myKey);
+  /* 名册里每一支队的键都必须与队名一一对应（抽查 5 支） */
+  const mapOk=JSON.parse(run(`(function(){
+    const pl=LEAGUE_TIERS.find(t=>t.id===1);
+    const bad=[];
+    [0,1,5,11,19].forEach(i=>{
+      const nm=pl.clubs[i].name;
+      G.history=[{season:1,tier:1,standing:1,club:nm}];
+      G.cupHistory={fa:{champion:'韦尔德斯通'}};
+      initCups(G);
+      const t=G.cups.shield.pool.find(x=>x.name===nm);
+      if(!t||t.crestKey!=='1-'+i) bad.push(nm+':'+(t?t.crestKey:'null'));
+    });
+    return JSON.stringify(bad);
+  })()`));
+  ok('抽查 5 支英超队：队徽键与队名严格对应', mapOk.length===0, JSON.stringify(mapOk));
 }
 
 console.log(`\n==== voice-1204: ${pass} PASS / ${fail} FAIL ====`);

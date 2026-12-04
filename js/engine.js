@@ -354,7 +354,7 @@ function bandOf(tier, idx){ return leagueBandOf(tier, idx); }
    定位（三档，纯表现驱动，1202.7）
    ------------------------------------------------------------
    周期教练谈判已移除：定位不再靠「申请」，完全由场上表现决定：
-   · 连续 3 场评分 ≥7.0 → 升一档（有用一员→常规先发→核心球员）
+   · 连续 3 场评分达标 → 升一档（升先发 ≥6.5 / 升核心 ≥7.0，1204.8c）
    · 连续 5 场评分 <6.0 → 降一档
    · 每次变动后 3 轮冷却，防止反复横跳
    · 变动时生成「主教练谈话」事件（G.roleTalk），UI 弹出并记入生涯日志
@@ -363,7 +363,13 @@ function bandOf(tier, idx){ return leagueBandOf(tier, idx); }
    留队/续约/跨赛季=保留现有定位（你没换队，地位不重置）。
    首季同样参与自动升降（低级别刷出高分本来就该有奖励）。
    ============================================================ */
-const ROLE_UP_STREAK=3, ROLE_UP_MIN=7.0;      /* 升级：连续 3 场 ≥7.0 */
+const ROLE_UP_STREAK=3;                       /* 升级：连续 3 场达标 */
+/* 1204.8c 升级门槛按目标档位分化（用户定案）：
+   升常规先发 6.5 / 升核心 7.0。旧版统一 7.0 —— 有用一员场均只踢
+   30 多分钟，评分天然吃亏，均分 6.8 的 5★ 球员整季凑不出三连 7.0，
+   卡死在「替补→低分→升不了→继续替补」的死循环。
+   主力位置看稳定贡献（6.5），核心位置才看统治级表现（7.0）。 */
+const ROLE_UP_MIN={starter:6.5, key:7.0};
 const ROLE_DOWN_STREAK=5, ROLE_DOWN_MAX=6.0;  /* 降级：连续 5 场 <6.0 */
 const ROLE_CHANGE_COOLDOWN=3;                 /* 变动后 3 轮内不再变动 */
 
@@ -394,8 +400,10 @@ function checkRoleChange(g){
   const i=ROLE_ORDER.indexOf(g.roleId);
   if(i<0) return null;
   let to=null, dir=null;
+  /* 1204.8c：门槛按目标档位取（升先发 6.5 / 升核心 7.0） */
+  const upMin=ROLE_UP_MIN[ROLE_ORDER[i+1]]||7.0;
   if(i<ROLE_ORDER.length-1 && log.length>=ROLE_UP_STREAK
-     && log.slice(-ROLE_UP_STREAK).every(r=>r>=ROLE_UP_MIN)){
+     && log.slice(-ROLE_UP_STREAK).every(r=>r>=upMin)){
     to=ROLE_ORDER[i+1]; dir='up';
   }else if(i>0 && log.length>=ROLE_DOWN_STREAK
      && log.slice(-ROLE_DOWN_STREAK).every(r=>r<ROLE_DOWN_MAX)){
@@ -779,7 +787,7 @@ function newGame(name, pos, originId, traitId, fieldRoleId, spTaskId, seed, narr
   G.potential=clamp(capBase*15,Math.round(ca/15)*15+30,CA_CEIL);
   /* 1204.8b 开档定位与起始 CA 匹配（不再三身份统一常规先发）：
      · 天才 CA92~96 ≈ 本级 2★ —— 少年还没长开，从「有用一员」替补打起，
-       连续 3 场 ≥7.0 自动升先发（首季就参与升降，低级别高分该有奖励）。
+       连续 3 场 ≥6.5 自动升先发（首季就参与升降，低级别高分该有奖励）。
      · 中流砥柱 英冠 3.5★ 即战核心 —— 球队围绕他建队，直接「核心球员」。
      · 豪门弃子 英甲 3.5★ —— 维持「常规先发」，重新证明自己。 */
   G.roleId=origin.id==='genius'?'squad':origin.id==='hometown'?'key':'starter';
@@ -2884,7 +2892,7 @@ function applyWeekResult(m, daysTrained){
     G.perfAvg=(G.perfAvg>0)?perfAvgOf(G)*0.55+m.rating*0.45:m.rating;
     G.idleWeeks=0;
     /* 近 5 场评分窗：纯表现驱动定位的唯一依据（1202.7）。
-       连续 3 场 ≥7.0 升一档 / 连续 5 场 <6.0 降一档，变动后 3 轮冷却。 */
+       连续 3 场达标升一档（先发 6.5 / 核心 7.0）/ 连续 5 场 <6.0 降一档，变动后 3 轮冷却。 */
     if(!Array.isArray(G.lowStreakLog)) G.lowStreakLog=[];
     G.lowStreakLog.push(m.rating);
     if(G.lowStreakLog.length>ROLE_DOWN_STREAK) G.lowStreakLog.shift();
@@ -3561,15 +3569,18 @@ function advanceSeason(){
     const cap=Math.min(SALARY_CEIL,clubTopPay(G_));
     G_.salary=Math.round(clamp((G_.salary||0)*PROMOTE_PAY_MUL,0.8,cap)*10)/10;
   }
-  /* 1204.8 合同保底：先按新级别重估身价与市场价，再把合同托向市场价 35%，
-     但每季最多涨 25%（PAY_FLOOR_STEP）—— 否则升级当季会一步跳满，
-     把「帽大涨、合同小涨」的落差抹平。只上托不下调（降级由 updateValue
-     的帽子兜底负责），避免「低薪→低话语权→提不了加薪」的死锁。 */
+  /* 1204.8 合同保底：先按新级别重估身价与市场价，再把合同托向市场价，
+     比例与单季步长**按上季评级分档**（1204.8c，见 PAY_FLOOR_BY_GRADE）：
+     S 赛季托向 70%（单季最多 ×1.75），平庸赛季仍是 35% / ×1.25。
+     这样「爆炸发挥」当季就兑现成合同数字，薪资地位分随之跳升，
+     不再出现「低薪→低话语权→提不了加薪→永远低薪」的死循环。
+     只上托不下调（降级由 updateValue 的帽子兜底负责）。 */
   updateValue(G_);
   {
     const cap=Math.min(SALARY_CEIL,clubTopPay(G_));
-    const floor=Math.round(clamp((G_.marketSalary||0)*PAY_FLOOR_RATIO,0.8,cap)*10)/10;
-    const step=Math.round((G_.salary||0)*PAY_FLOOR_STEP*10)/10;
+    const pf=payFloorOfGrade(seasonSummary);
+    const floor=Math.round(clamp((G_.marketSalary||0)*pf.ratio,0.8,cap)*10)/10;
+    const step=Math.round((G_.salary||0)*pf.step*10)/10;
     if((G_.salary||0)<floor) G_.salary=Math.min(floor,step);
   }
   /* 1203 Phase C：新赛季重建杯赛签表。
@@ -3842,6 +3853,9 @@ function interestRole(interest){
    否则只记录「对方婉拒」，不产生报价。 */
 function approachClub(g,tier,clubIdx){
   const gg=g||G;
+  /* 1204.8c：本窗口已向母队提过条件（无论成败）→ 选择了留队谈判，
+     转会路线封死。拦截在掷骰之前：不消耗机会、不消耗 RNG。 */
+  if(demandMadeThisWindow(gg)) return {ok:false,reason:'demandMade'};
   if(gg.approachesLeft<=0) return {ok:false,reason:'noChance'};
   const key=tier+':'+clubIdx;
   if(tier===gg.clubTier && clubIdx===gg.clubIdx) return {ok:false,reason:'ownClub'};
@@ -3914,7 +3928,22 @@ function approachClub(g,tier,clubIdx){
 const VOICE_TENURE_PER_SEASON=6;      /* 连续留队每季 +6 */
 const VOICE_TENURE_MAX=30;            /* 年资分封顶（5 季） */
 const VOICE_PAY_MAX=50;               /* 薪资地位分封顶 */
-const VOICE_FORM={S:20,A:14,B:8,C:3}; /* 上季表现分 */
+/* 1204.8c 表现分加权（用户：「上赛季表现占比太低，初始薪资低，
+   即使有爆炸发挥也很难在几个赛季里通过发挥成功加薪，只能转会涨薪」）。
+   ------------------------------------------------------------
+   旧表 S=20 / A=14 / B=8 / C=3，满分只占 20%。探针实测（10 季）：
+   天才出身前 4 季话语权 12/21/28/36，**一次都摸不到加薪门槛 40**；
+   而同期薪资地位分只有 8~12（低级别合同 1.2~2 千欧），
+   年资要 5 季才攒满 30 —— 于是「踢得好 → 想加薪 → 分量不够 → 只能转会」。
+   表现是唯一能**立刻**兑现的分量，权重必须压过起薪带来的先天差距。
+   新表 S=35 / A=25 / B=14 / C=5：
+     · 一个 S 赛季（35）+ 一季年资（6）= 41 → 当季就能提加薪；
+     · A 赛季（25）+ 两季年资（12）= 37，第三季 43 → 稳定发挥两三年也能谈；
+     · B/C 仍谈不动（表现不够就该攒），不是白送。
+   满分结构变为 薪资 50 + 年资 30 + 表现 35 = 115，total 仍 clamp 到 100 ——
+   顶级球员满分更容易达成，但预算制（门槛之和 ≤ 话语权、最多 2 个）
+   保证一季最多办两件事，总量没有变多。 */
+const VOICE_FORM={S:35,A:25,B:14,C:5}; /* 上季表现分 */
 const VOICE_REQ_MIN={reinforce:40, payrise:40, tactics:55, facility:55};
 /* 1204.8：改为预算制（见 canDemand）。旧的「每休赛期 1 个」硬限制废除，
    保留常量仅为存档兼容读取；实际约束是「门槛之和 ≤ 话语权」+ 最多 2 个。 */
@@ -3972,6 +4001,28 @@ const PAY_FLOOR_RATIO=0.35;
    扫描 1.15/1.20/1.25/1.35 定标取 1.25 —— 既保住升级落差，
    又让话语权 8 季内爬到 70+（1.15 时合同长期只占帽 14%~24%，太憋）。 */
 const PAY_FLOOR_STEP=1.25;
+/* 1204.8c 表现驱动的合同保底（用户：「爆炸发挥也很难在几个赛季里
+   通过发挥成功加薪，导致薪资地位一直不涨，成为死循环」）。
+   ------------------------------------------------------------
+   旧保底是**一个固定比例 35% + 固定步长 1.25**，与踢得好不好完全无关。
+   探针实测（天才出身 10 季）：合同 1.2 → 1.6 → 2 → 2.8 → 3.5 → 4.9 →
+   6.1 → 7.6 → 10.6，而同期俱乐部帽子从 5 涨到 220 ——
+   薪资地位分一路从 12 掉到 2.4。每升一级，帽子 ×2.5~3.4，
+   合同只 ×1.25，**差距越拉越大**，「表现好」在合同上完全看不见。
+   现实里爆发赛季就是续约谈判的筹码：金靴赛季俱乐部会主动加价留人。
+   所以保底比例与步长都按**上季评级**分档：
+     S → 托向市场价 70%，单季最多 ×1.75
+     A → 60%，×1.55   B → 45%，×1.35   C/其余 → 35%，×1.25（旧口径）
+   保级/平庸赛季仍走旧曲线（升级落差保留），
+   爆发赛季一季就能把合同追到市场价的七成 —— 薪资地位分随之跳升，
+   话语权不再被起薪锁死。仍然只上托不下调，且受俱乐部财力钳制。 */
+const PAY_FLOOR_BY_GRADE={S:{ratio:0.70,step:1.75},A:{ratio:0.60,step:1.55},
+  B:{ratio:0.45,step:1.35},C:{ratio:0.35,step:1.25}};
+function payFloorOfGrade(summary){
+  const x=summary?seasonGradeScore(summary):0;
+  const grade=x>=0.82?'S':x>=0.64?'A':x>=0.45?'B':x>=0.26?'C':'D';
+  return PAY_FLOOR_BY_GRADE[grade]||{ratio:PAY_FLOOR_RATIO,step:PAY_FLOOR_STEP};
+}
 /* 俱乐部顶薪水平（千欧/周）：按级别 × 档位。
    ------------------------------------------------------------
    这同时是**薪资天花板**（1204.4）—— 一家俱乐部给不起超出财力的薪水。
@@ -3991,7 +4042,17 @@ const CLUB_TOP_PAY={
   4:{title:25,  upper:18,  safe:13,  releg:10},
   5:{title:10,  upper:7,   safe:5,   releg:4}
 };
-const SALARY_CEIL=250;                /* 全局硬上限（千欧/周），与旧版一致 */
+/* 1204.8c 全局硬上限（千欧/周）：250 → 400。
+   ------------------------------------------------------------
+   用户实测：「薪资到英超顶薪也只有 42/50」。根因是**两把尺子不一致**：
+   英超上游档俱乐部顶薪 300、争冠档 400，而全局硬顶卡在 250 ——
+   球员永远拿不到俱乐部真正给得起的数，薪资地位分（salary/clubTopPay×50）
+   于是被永久钳在 41.7 / 31.3，「拿满队内顶薪」在顶级俱乐部数学上不可达。
+   现实里英超顶薪球员周薪确实在 300~400 千欧量级，250 是旧版留下的过时帽子。
+   现在硬顶与最高档俱乐部财力对齐（400），地位分的分母与分子同尺，
+   争冠队核心真的能拿满 50/50；小球队仍受自己的 clubTopPay 钳制，
+   「小球队给不起高薪、所以留不住人」这条设计完全不动。 */
+const SALARY_CEIL=400;                /* 全局硬上限（千欧/周），与英超争冠档财力对齐 */
 const REINFORCE_CAP=24;               /* 补强累计上限（班底点数；1204.6：10→24，约 3~4 个窗口满额） */
 const REINFORCE_DECAY=3;              /* 每季自然流失（人会老、会被卖；1204.6：2→3，维持满额需持续投入） */
 const REINFORCE_GAIN_MIN=4;           /* 单次引援下限（1204.6：2→4，一次窗口至少买到主力级补强） */
@@ -4105,11 +4166,31 @@ function demandGrantedCount(g){
   const season=gg?gg.season:0;
   return log.filter(r=>r.season===season&&r.granted).length;
 }
+/* 1204.8c 窗口互斥（用户定案）：更衣室与转会市场，一个窗口只能走一条路。
+   · 向母队提过条件（无论成败）= 选择了留队谈判 → 本窗口禁止示好其他球队。
+     开口向俱乐部要东西，转头又去接触下家，更衣室里说不过去。
+   · 接受转会 = 新人身份 → 本窗口禁止再向新东家提条件（年资/地位从零挣，
+     表现分也不该带着上家的成绩单来谈判）。
+   两个判定都读**当季记录**（demandLog / transferHistory），零新增字段，
+   旧档天然兼容；转会时再物理清空记录，双保险。 */
+function demandMadeThisWindow(g){
+  const gg=g||G;
+  const season=gg?gg.season:0;
+  return ((gg&&gg.demandLog)||[]).some(r=>r.season===season);
+}
+function transferredThisWindow(g){
+  const gg=g||G;
+  const season=gg?gg.season:0;
+  return ((gg&&gg.transferHistory)||[]).some(t=>t.season===season);
+}
 /* 还能不能提这个要求（确定性预览，UI 与引擎共用同一判定）。
    返回 {ok,reason,...}；reason 与 makeDemand 的拒收口径一致。 */
 function canDemand(g,kind){
   const gg=g||G;
   if(!VOICE_REQ_INFO[kind]) return {ok:false,reason:'badKind'};
+  /* 1204.8c：本窗口已转会 → 新人身份，休赛期不能再向新东家提条件。
+     放在最前：转会后哪怕旧记录没清干净，也一律拦下。 */
+  if(transferredThisWindow(gg)) return {ok:false,reason:'moved'};
   if(kind==='facility'&&(gg.facilityTier||0)>=FACILITY_CAP&&(gg.medicalTier||0)>=1)
     return {ok:false,reason:'maxed'};
   if(kind==='payrise'&&payRiseMaxed(gg)) return {ok:false,reason:'maxed'};
@@ -4440,6 +4521,12 @@ function acceptOffer(idx){
   G.tacticsTilt=false;
   G.facilityTier=0;
   G.medicalTier=0;
+  /* 1204.8c：更衣室交涉记录也留在旧东家 —— 新窗口不能操作。
+     canDemand 的 transferredThisWindow 判定读 transferHistory（上面刚 push），
+     这里物理清空是双保险：旧东家谈成的补强/加薪/倾斜不该带进新更衣室。 */
+  G.demandTried=[];
+  G.demandLog=[];
+  G.demandLeft=VOICE_BUDGET_MAX_REQ;
   /* 1204.8：新东家给的是 o.salary（上面已写入），合同薪资就此换掉。 */
   delete G.salaryBonus;   /* 1204.7 遗留字段，合同化后不再使用 */
   /* 换队后必须重建联赛：积分榜、赛程、球迷态度、排名都指向新球队；

@@ -252,7 +252,7 @@ ok('模拟期间月报全部跳过不弹(9 份)', p1.arch===9, 'arch='+p1.arch);
 ok('赛季训练汇总仍在成绩单之前弹出', p1.tailSeen===1, 'tailSeen='+p1.tailSeen);
 
 /* ---- 8d. 定位纯表现驱动（1202.7：替代旧意愿制断言） ----
-   连续 3 场 ≥7.0 升一档；连续 5 场 <6.0 降一档；变动后 3 轮冷却。 */
+   连续 3 场达标升一档（1204.8c：升先发 6.5 / 升核心 7.0）；连续 5 场 <6.0 降一档；变动后 3 轮冷却。 */
 const roleDrive=run(`(function(){
   newGame('回归','前锋','hometown','none','poacher','none',4242);
   fixtures=genFixture(G); viewRound=0;
@@ -284,6 +284,38 @@ ok('冷却期内不再变动', rd.duringCd===false, roleDrive);
 ok('冷却后再 3 场高分升核心（starter→key）', rd.up2&&rd.afterUp2==='key', roleDrive);
 ok('核心连续 5 场 <6.0 降回先发', rd.down1&&rd.afterDown==='starter', roleDrive);
 ok('4 场低分不触发降级（窗口不足）', rd.noDown===false, roleDrive);
+
+/* ---- 8d2. 1204.8c 升级门槛按目标档位分化（用户定案）----
+   升常规先发 6.5 / 升核心 7.0。旧版统一 7.0 把均分 6.8 的 5★
+   替补卡死在有用一员（替补时间短评分吃亏，凑不出三连 7.0）。 */
+const roleGate=run(`(function(){
+  newGame('回归','前锋','hometown','none','poacher','none',4243);
+  fixtures=genFixture(G); viewRound=0;
+  /* squad 连续 3 场 6.5 → 升 starter（新门槛） */
+  G.roleId='squad'; G.lowStreakLog=[6.5,6.6,6.5]; G.roleChangeCd=0;
+  const up65=!!checkRoleChange(G); const after65=G.roleId;
+  /* starter 连续 3 场 6.5 → 不升核心（核心仍要 7.0） */
+  G.roleChangeCd=0; G.lowStreakLog=[6.5,6.6,6.5];
+  const no65=!!checkRoleChange(G); const afterNo65=G.roleId;
+  /* starter 连续 3 场 7.0 → 升核心 */
+  G.roleChangeCd=0; G.lowStreakLog=[7.0,7.1,7.0];
+  const up70=!!checkRoleChange(G); const after70=G.roleId;
+  /* squad 连续 3 场 6.4 → 不升（差 0.1 也不行，门槛是硬的） */
+  G.roleId='squad'; G.roleChangeCd=0; G.lowStreakLog=[6.4,6.4,6.4];
+  const no64=!!checkRoleChange(G);
+  /* 中间夹一场低分 → 三连断掉不升 */
+  G.roleChangeCd=0; G.lowStreakLog=[6.8,6.2,6.9];
+  const broken=!!checkRoleChange(G);
+  return JSON.stringify({up65,after65,no65,afterNo65,up70,after70,no64,broken,
+    minTable:ROLE_UP_MIN});
+})()`);
+const rg=JSON.parse(roleGate);
+ok('squad 连续 3 场 ≥6.5 升常规先发（1204.8c 新门槛）', rg.up65&&rg.after65==='starter', roleGate);
+ok('starter 连续 3 场 6.5 不升核心（核心门槛仍 7.0）', rg.no65===false&&rg.afterNo65==='starter', roleGate);
+ok('starter 连续 3 场 ≥7.0 升核心', rg.up70&&rg.after70==='key', roleGate);
+ok('squad 连续 3 场 6.4 不升（门槛是硬的）', rg.no64===false, roleGate);
+ok('三连中间夹低分不升（连续性语义不变）', rg.broken===false, roleGate);
+ok('ROLE_UP_MIN 表：starter 6.5 / key 7.0', rg.minTable.starter===6.5&&rg.minTable.key===7.0, roleGate);
 
 /* ---- 8e. 体能分配（1203.21：模拟入口关闭选项，一律专注比赛） ----
    引擎内部保留三档算法（手动玩法/探针仍可用），但 normalizeSimPlan

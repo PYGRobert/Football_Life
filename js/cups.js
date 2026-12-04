@@ -146,13 +146,29 @@ function initCups(G_){
       const myName=g.clubName||clubName(g.clubTier,g.clubIdx);
       if(!names||names.indexOf(myName)<0){ cups[id]=null; return; }
       const st=cupNewState(def,g);
-      /* 只留这两支队 */
       const strength=cupTierStrength(1);
+      /* 只留这两支队。
+         1204.8c 修队徽错位（用户：「社区盾面对非同一级别球队时球徽会出错」）：
+         旧实现 idx 取的是 base.idx，而 base 来自 cupTierStrength(1) 的
+         **CA 排序无关的池位**；找不到同名时又回落成数组下标 i（0/1），
+         于是「阿森纳」被拼成 1-1、冠军被拼成 1-0 —— 徽与队名对不上。
+         更关键的是**根本没写 crestKey**：UI 的 crestKeyOf 优先级是
+         crestKey > tier+idx > 队名反查，缺了权威键就退化成现拼索引，
+         跨级别（玩家身份键仍是低级别出身键）时错位最明显。
+         现在：idx 一律按**队名在英超名册里的真实下标**取，
+         crestKey 显式锁定（玩家=身份键，AI=1-真实下标）。 */
+      const pl=LEAGUE_TIERS.find(t=>t.id===1);
+      const idxOfName=nm=>{
+        const i=pl?pl.clubs.findIndex(c=>c.name===nm):-1;
+        return i>=0?i:0;
+      };
       st.pool=names.map((nm,i)=>{
         const base=strength.find(t=>t.name===nm)||strength[i];
         const isMe=(nm===myName);
         const me=g.league&&g.league.teams?g.league.teams[g.clubIdx]:null;
-        return {name:nm,tier:1,idx:base?base.idx:i,
+        const idx=idxOfName(nm);
+        return {name:nm,tier:1,idx,
+          crestKey:isMe?(g.clubCrestKey||(g.clubTier+'-'+g.clubIdx)):('1-'+idx),
           atk:isMe&&me?me.atk:(base?base.atk:1),
           def:isMe&&me?me.def:(base?base.def:1),
           style:isMe&&me?me.style:(base?base.style:'balanced'),

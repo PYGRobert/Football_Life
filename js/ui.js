@@ -1147,8 +1147,13 @@ function openConfirm(text,onYes,opts){
     }
   }
   const yes=$('#confirm-yes'), no=$('#confirm-no');
-  if(opts.yes!=null) yes.textContent=opts.yes;
-  if(opts.no!=null) no.textContent=opts.no;
+  /* 1204.8c：确认层是全局复用的，按钮文案必须**每次重置**。
+     旧实现只在 opts.yes/no 传了值时才写 —— 于是上一次弹窗的文案
+     会残留到下一次：示好成功那次写的是「查看报价」，接着点退役，
+     确认框上就挂着「查看报价 / 稍后再看」（用户实测）。
+     现在缺省回落到「确定 / 取消」，调用方要专用文案自己传。 */
+  yes.textContent=opts.yes!=null?opts.yes:'确定';
+  no.textContent=opts.no!=null?opts.no:'取消';
   const warn=$('#confirm-warn');
   if(opts.warn){
     warn.style.display='flex';
@@ -1219,7 +1224,7 @@ function doWeek(){
 /* 待结算的比赛上下文：播放模式在比赛层关闭时才入账（半场可能切换版本） */
 let pendingSettle=null;
 /* ---------- 主教练谈话（1202.7：定位纯表现驱动，变动时弹出） ----------
-   升级 = 表彰（连续 3 场 ≥7.0）；降级 = 训话（连续 5 场 <6.0）。
+   升级 = 表彰（连续 3 场达标：升先发 6.5 / 升核心 7.0）；降级 = 训话（连续 5 场 <6.0）。
    文案按「从哪档到哪档」选池，note 统一写实际变动。 */
 const ROLE_TALKS={
   up:{
@@ -1749,9 +1754,12 @@ function renderOffseason(){
   $('#os-approach-count').textContent=left;
   const log=G.approachLog||[];
   const got=log.filter(a=>a.offer).length;
-  $('#os-approach-sub').textContent=log.length
-    ?`已示好 ${log.length} 家 · ${got} 家递报价`
-    :'向心仪球队抛出橄榄枝';
+  /* 1204.8c：已向母队提条件 → 封面直接说明转会路线关闭 */
+  $('#os-approach-sub').textContent=demandMadeThisWindow(G)
+    ?'已向母队提条件 · 本窗口关闭'
+    :log.length
+      ?`已示好 ${log.length} 家 · ${got} 家递报价`
+      :'向心仪球队抛出橄榄枝';
 
   /* 1204.4 话语权封面：分值 + 一句「能提什么」。
      不点开也要能扫到结论 —— 玩家进休赛期最关心的是
@@ -1760,6 +1768,10 @@ function renderOffseason(){
   const $vs=$('#os-voice-score'); if($vs) $vs.textContent=Math.round(vo.total);
   const $vb=$('#os-voice-sub');
   if($vb){
+    /* 1204.8c：本窗口已转会 → 封面直接说明新人身份（canDemand 全拦） */
+    if(transferredThisWindow(G)){
+      $vb.textContent='新东家 · 本窗口不能提条件';
+    }else{
     /* 1204.8 预算制：可提清单直接问 canDemand（含预算与个数约束） */
     const okKinds=Object.keys(VOICE_REQ_MIN).filter(k=>canDemand(G,k).ok);
     const tried=(G.demandTried||[]).length;
@@ -1771,6 +1783,7 @@ function renderOffseason(){
         :tried
           ?'本季提过的都被拒了 · 攒够分量再来'
           :`分量还不够（补强需 ${VOICE_REQ_MIN.reinforce}）`;
+    }
   }
 }
 
@@ -1789,7 +1802,11 @@ function renderApproach(){
 }
 function renderApproachBody(){
   const left=(typeof G.approachesLeft==='number')?G.approachesLeft:0;
-  $('#ap-chance').textContent=`剩余机会 ${left}`;
+  /* 1204.8c：本窗口已向母队提过条件 → 转会路线封死（与 approachClub 同口径） */
+  const demandLocked=demandMadeThisWindow(G);
+  $('#ap-chance').textContent=demandLocked
+    ?'本窗口已向母队提条件 · 转会路线关闭'
+    :`剩余机会 ${left}`;
   /* 联赛 tab */
   const tabs=$('#ap-tabs'); tabs.innerHTML='';
   for(let t=1;t<=5;t++){
@@ -1822,6 +1839,7 @@ function renderApproachBody(){
     btn.className='ap-btn';
     if(isOwn){ btn.textContent='母队'; btn.disabled=true; }
     else if(done){ btn.textContent=done.offer?'已递报价':'已婉拒'; btn.disabled=true; btn.classList.add('done'); }
+    else if(demandLocked){ btn.textContent='已提条件'; btn.disabled=true; }
     else if(left<=0){ btn.textContent='无机会'; btn.disabled=true; }
     else{
       btn.textContent='示好';
@@ -1840,7 +1858,8 @@ function renderApproachBody(){
 function doApproach(tier,idx,name){
   const res=approachClub(G,tier,idx);
   if(!res.ok){
-    toast(res.reason==='noChance'?'本休赛期的示好机会用完了':res.reason==='ownClub'?'不能向母队示好':'已经向这家球队示好过了');
+    toast(res.reason==='demandMade'?'本窗口已向母队提过条件，不能再示好其他球队（下季窗口重开）'
+      :res.reason==='noChance'?'本休赛期的示好机会用完了':res.reason==='ownClub'?'不能向母队示好':'已经向这家球队示好过了');
     return;
   }
   saveGame();
@@ -2170,13 +2189,17 @@ function renderVoice(){
   const spent=demandSpent(G), grantedN=demandGrantedCount(G);
   const budgetLeft=Math.max(0,Math.round(v.total)-spent);
   const reqLeft=Math.max(0,VOICE_BUDGET_MAX_REQ-grantedN);
+  /* 1204.8c：本窗口已转会 → 新人身份，更衣室不能操作（与 canDemand 同口径） */
+  const movedLocked=transferredThisWindow(G);
   $('#vo-total').textContent=Math.round(v.total);
-  $('#vo-chance').textContent=reqLeft<=0
-    ?'本休赛期的要求已谈完'
-    :spent>0
-      ?`已用 ${spent} 分量 · 还剩 ${budgetLeft} 分量可谈（最多再提 ${reqLeft} 个）`
-      :`本休赛期可用分量 ${budgetLeft} · 最多谈 ${reqLeft} 个要求`;
-  /* 三分量条：宽度按各自满分归一（薪资 50 / 年资 30 / 表现 20），
+  $('#vo-chance').textContent=movedLocked
+    ?'刚转会到新东家 · 本窗口不能提条件（先踢出表现，下季再谈）'
+    :reqLeft<=0
+      ?'本休赛期的要求已谈完'
+      :spent>0
+        ?`已用 ${spent} 分量 · 还剩 ${budgetLeft} 分量可谈（最多再提 ${reqLeft} 个）`
+        :`本休赛期可用分量 ${budgetLeft} · 最多谈 ${reqLeft} 个要求`;
+  /* 三分量条：宽度按各自满分归一（薪资 50 / 年资 30 / 表现 35），
      这样条长直接反映「这一项拿满了没有」，而不是被总分稀释。 */
   const seg=[
     {cls:'pay',   val:v.pay,    max:VOICE_PAY_MAX,      label:'薪资地位'},
@@ -2259,7 +2282,9 @@ function renderVoice(){
       </div>`;
     const btn=document.createElement('button');
     btn.className='vo-btn';
-    if(maxed){
+    if(movedLocked){
+      btn.textContent='新东家 · 下季再谈'; btn.disabled=true;
+    }else if(maxed){
       btn.textContent=kind==='payrise'?'已封顶':'设施已完善'; btn.disabled=true; btn.classList.add('yes');
     }else if(done){
       btn.textContent=rec&&rec.granted?'已答应':'已拒绝';
@@ -2296,7 +2321,8 @@ function doDemand(kind){
   openConfirm(`向${info.who}提出「${reqName}」？`,()=>{
     const res=makeDemand(G,kind);
     if(!res.ok){
-      toast(res.reason==='noChance'?'本休赛期最多谈成 2 个要求，已经谈完了'
+      toast(res.reason==='moved'?'刚转会到新东家，本窗口不能提条件——先踢出表现，下季再谈'
+        :res.reason==='noChance'?'本休赛期最多谈成 2 个要求，已经谈完了'
         :res.reason==='noBudget'?`分量不够：还剩 ${Math.round(res.left)}，这个要求要 ${res.need}`
         :res.reason==='tried'?'这个要求本休赛期已经提过了'
         :res.reason==='maxed'?(kind==='payrise'
@@ -2363,9 +2389,12 @@ function bindOffseason(){
   const c=$('#os-contract'); if(c) c.onclick=()=>{ renderContract(); openPanel('ov-contract'); };
   const r=$('#os-retire');
   if(r) r.onclick=()=>{
+    /* 1204.8c：显式给按钮文案。确认层全局复用，不传就会挂着上一次
+       弹窗的「查看报价 / 稍后再看」（用户实测）。 */
     openConfirm('确定要结束职业生涯吗？',()=>{ closePanel('ov-contract'); retireFlow(); },{
       sub:`${G.name} · ${G.age} 岁 · 出场 ${G.careerStats.apps} 场`,
-      warn:'退役后本存档的生涯将结束，只能回看荣誉墙。'
+      warn:'退役后本存档的生涯将结束，只能回看荣誉墙。',
+      yes:'结束生涯', no:'再踢一阵'
     });
   };
   /* 1204.2 主动示好 */
@@ -4273,6 +4302,27 @@ function renderStatusPanel(){
   if(!G) return;
   const plan=appearancePlan(G);
   $('#st-role').textContent=plan.role;
+  /* 1204.8c：升档进度可见 —— 玩家该知道「还差几场达标」，
+     而不是对着均分 6.8 疑惑为什么还是替补。门槛按目标档位：
+     升先发 6.5 / 升核心 7.0（ROLE_UP_MIN）。冷却期单独提示。 */
+  const upEl=$('#st-up');
+  if(upEl){
+    const i=ROLE_ORDER.indexOf(G.roleId);
+    if(i<0||i>=ROLE_ORDER.length-1){
+      upEl.textContent='已是队内核心，保持状态';
+    }else if((G.roleChangeCd||0)>0){
+      upEl.textContent=`刚调整过定位，${G.roleChangeCd} 轮内不再变动`;
+    }else{
+      const to=ROLE_ORDER[i+1], min=ROLE_UP_MIN[to]||7.0;
+      const log=Array.isArray(G.lowStreakLog)?G.lowStreakLog:[];
+      let streak=0;
+      for(let k=log.length-1;k>=0;k--){ if(log[k]>=min) streak++; else break; }
+      const need=Math.max(0,ROLE_UP_STREAK-streak);
+      upEl.textContent=need>0
+        ?`升${ROLE_PLAN[to].name}：连续 ${ROLE_UP_STREAK} 场 ≥${min.toFixed(1)}，当前连续 ${streak} 场达标`
+        :`已连续 ${streak} 场 ≥${min.toFixed(1)}，下一场结算升${ROLE_PLAN[to].name}`;
+    }
+  }
   $('#st-expect').textContent=plan.expectMinutes+' 分钟';
   /* 近5场评分 */
   const recent=G.seasonStats.ratings.slice(-5);
@@ -4516,6 +4566,24 @@ function hudScoreAfter(score,ms){
   },ms);
 }
 
+/* 1204.8c 延迟推评分（用户：「评分会先于事件结果刷新，看一眼评分
+   就知道成功还是失败了」）。
+   ------------------------------------------------------------
+   引擎在 push 节拍前就把 rating 算完了（成功 +0.x / 失败 −0.x），
+   旧实现在**铺垫段**就 setHud(b.rating) —— 结果框还没弹，HUD 评分
+   已经跳了：涨=成功、跌=失败，提前剧透。
+   现在评分与比分同一条纪律：铺垫段只推分钟，评分等结果徽章落定
+   （1100ms，与 hudScoreAfter 同拍）再确认。
+   token 校验同理：迟到回调不得把上一场的评分写进新一场。 */
+function hudRatingAfter(rating,ms){
+  if(typeof rating!=='number'||!isFinite(rating)) return;
+  const t=matchToken;
+  setTimeout(()=>{
+    if(t!==matchToken) return;
+    setHud(null,null,rating);
+  },ms);
+}
+
 /* v1138：体能数值的三色提示。
    玩家要求体能回到「显示数值」，但纯黑数字读不出危险 ——
    63% 和 28% 在小字号下是一个感觉。所以数值为主、颜色为辅：
@@ -4610,7 +4678,11 @@ async function runMatchBeats(token){
        这里不推比分不会丢状态。 */
     if(b.type==='key' && lastMin && !b.__hudCaught){
       b.__hudCaught=true;
-      setHud(b.minute,null,(typeof b.rating==='number')?b.rating:lastRating);
+      /* 1204.8c：评分与比分同一条纪律。这里只补**被跳过时段**的
+         历史评分 lastRating，绝不推 b.rating —— 那是本拍已算完的
+         成败加减值，提前跳等于剧透结果（涨=成功、跌=失败）。
+         本拍评分交给 renderBeat 内的 hudRatingAfter(1100) 等徽章落定再确认。 */
+      setHud(b.minute,null,lastRating);
     }
     try{
       const jumped=await renderBeat(b,token,i,beats);
@@ -4920,7 +4992,9 @@ async function renderBeat(b,token,idx,beats){
        版式完全一致，也顺带把这一拍的高度又降下来 ——
        之前「行数多就出滚动条」的根源正是它多占的那一行。 */
     const waitText=b.side===1?'危险…':'机会来了…';
-    setHud(b.minute,null,(typeof b.rating==='number')?b.rating:null);
+    /* 1204.8c：铺垫段不推评分 —— b.rating 已含本拍成败加减，
+       先跳评分等于剧透结果。只推分钟，评分等结果落定再确认。 */
+    setHud(b.minute,null,null);
     stage(`<div class="stage key-stage">
       <div class="key-moment" id="km">
         <div class="km-minute">${b.minute}'</div>
@@ -4981,8 +5055,13 @@ async function renderBeat(b,token,idx,beats){
        问题原样复现。
        1100ms 留出 ~420ms 容错：动画哪怕晚起跑半帧到一帧也追不上；
        同时仍短于结果框最短停留 1500ms，比分在结果框还在屏上时就跳完，
-       读起来还是「徽章落定 → 记分牌确认」同一拍，不会拖到下一个镜头。 */
-    setHud(b.minute,null,(typeof b.rating==='number')?b.rating:null);
+       读起来还是「徽章落定 → 记分牌确认」同一拍，不会拖到下一个镜头。
+
+       1204.8c：评分也加入同一条延迟纪律（用户：「看一眼评分就知道
+       成功还是失败」）。b.rating 含本拍成败加减，即时推=剧透；
+       现在与比分同拍（1100ms）确认，分钟仍即时。 */
+    setHud(b.minute,null,null);
+    hudRatingAfter(b.rating,1100);
     if(isGoal) hudScoreAfter(b.score,1100);
     await wait(resultMs);
   } else if(b.type==='key'){
@@ -5063,13 +5142,17 @@ async function renderBeat(b,token,idx,beats){
        没有徽章的分支（射失/扑救/失误）不存在"谁先谁后"，即时更新即可。
        v1201.17：700 → 1100，理由同 bg 分支 —— 700 只比徽章标称 680ms
        多 20ms，动画起跑晚几十毫秒就会被回调反超，玩家实测仍能撞见
-       「记分牌先跳」。1100 留足容错，且仍 < tGoal 最短 1500ms。 */
+       「记分牌先跳」。1100 留足容错，且仍 < tGoal 最短 1500ms。
+       1204.8c：评分一律延迟到结果落定（hudRatingAfter）——
+       b.rating 含本拍成败加减，即时推等于用评分剧透结果。
+       射失/失误分支比分没变，即时推比分无害，评分仍走延迟。 */
     if(scoreUp){
-      setHud(b.minute,null,b.rating);
+      setHud(b.minute,null,null);
       hudScoreAfter(b.score,1100);
     }else{
-      setHud(b.minute,b.score,b.rating);
+      setHud(b.minute,b.score,null);
     }
+    hudRatingAfter(b.rating,1100);
     /* 结果停留时间已由 tGoal 统一给出（进球/助攻 1900ms，其余 1500ms），
        与档位无关。 */
     await wait(tGoal);
