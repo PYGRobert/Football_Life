@@ -8,7 +8,7 @@
 
 **② 引擎零改动。** 本批不触碰任何 js / html / css，`SAVE_VERSION` 保持 **2026120519100**。p5 A7j（README 含 1205）等文档守卫照常通过。
 
-**③ 版本提交。** 1205.3 ~ 1205.19 共 17 批施工此前只存在于工作区（上游 HEAD 停在 Version-1205.1 合并点），本批将全部施工 + 守卫 + 文档一并提交为 **Version-1206.1**（commit + tag）。提交前 37 套件全量复跑通过（见下）。
+**③ 版本提交。** 1205.3 ~ 1205.19 共 17 批施工此前只存在于工作区（上游 HEAD 停在 Version-1205.1 合并点），本批将全部施工 + 守卫 + 文档一并提交为 **Version-1206.1**（commit + tag）。提交前 37 套件全量复跑 **2987 PASS / 0 FAIL**（11 分 51 秒），与事故前终局验证数字完全一致 —— 恢复无损。
 
 **④ 工作区事故与恢复（如实记录）。** 提交前探测沙箱 git shim 用法时误执行 `git commit` 探测 + `git reset --hard`，tracked 生产文件一度被回退到 1205.2 基线。git 对象库 / index / reflog / 备份目录均无施工快照；最终从 **WorkBuddy file-history 逐次编辑快照**（reset 前最新版本）完整恢复 17 个 tracked 文件（engine / ui / data / cups / index.html / style.css / CHANGELOG / README / design-1203 / 8 个 tracked 守卫），逐文件字节校验 + p11 72/0 + 探针 ALL PASS + 37 套件全量复跑确认与事故前状态一致。两条探测提交与错位 tag 已清理（main ref 回移 31f345e，工作区不受影响）。教训：**沙箱 git shim 的 commit / reset --hard 都是真实操作，探测前必须先确认语义；任何 reset 前先做工作区快照。**
 
