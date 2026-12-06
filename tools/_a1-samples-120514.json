@@ -1,0 +1,3802 @@
+{
+ "samples": [
+  {
+   "origin": "genius",
+   "seed": 20261203,
+   "ca": 182,
+   "peakCA": 234,
+   "goals": 413,
+   "apps": 891,
+   "assists": 181,
+   "rep": 73,
+   "trophies": [
+    {
+     "kind": "league",
+     "tier": 4,
+     "cup": null
+    },
+    {
+     "kind": "league",
+     "tier": 3,
+     "cup": null
+    }
+   ],
+   "sSeasons": 10,
+   "awards": 12,
+   "seasons": 21,
+   "hist": [
+    {
+     "apps": 39,
+     "goals": 3,
+     "standing": 15,
+     "tier": 5,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 2,
+     "standing": 3,
+     "tier": 5,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 40,
+     "goals": 6,
+     "standing": 17,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 18,
+     "standing": 5,
+     "tier": 4,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 26,
+     "standing": 4,
+     "tier": 4,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 31,
+     "standing": 1,
+     "tier": 4,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 30,
+     "standing": 4,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 46,
+     "goals": 28,
+     "standing": 1,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 26,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 31,
+     "standing": 2,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 10,
+     "standing": 15,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 25,
+     "standing": 9,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 43,
+     "goals": 39,
+     "standing": 4,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 25,
+     "standing": 4,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 46,
+     "goals": 32,
+     "standing": 7,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 44,
+     "goals": 24,
+     "standing": 10,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 43,
+     "goals": 16,
+     "standing": 10,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 16,
+     "standing": 10,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 44,
+     "goals": 10,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 7,
+     "standing": 19,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 8,
+     "standing": 3,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    }
+   ],
+   "oldScore": 1176,
+   "oldGrade": "S 传奇巨星"
+  },
+  {
+   "origin": "genius",
+   "seed": 777,
+   "ca": 198,
+   "peakCA": 244,
+   "goals": 544,
+   "apps": 879,
+   "assists": 186,
+   "rep": 100,
+   "trophies": [
+    {
+     "kind": "league",
+     "tier": 5,
+     "cup": null
+    },
+    {
+     "kind": "league",
+     "tier": 3,
+     "cup": null
+    },
+    {
+     "kind": "league",
+     "tier": 2,
+     "cup": null
+    },
+    {
+     "kind": "league",
+     "tier": 1,
+     "cup": null
+    },
+    {
+     "kind": "league",
+     "tier": 1,
+     "cup": null
+    },
+    {
+     "kind": "cup",
+     "tier": null,
+     "cup": "shield"
+    }
+   ],
+   "sSeasons": 13,
+   "awards": 18,
+   "seasons": 21,
+   "hist": [
+    {
+     "apps": 39,
+     "goals": 5,
+     "standing": 19,
+     "tier": 5,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 39,
+     "goals": 4,
+     "standing": 4,
+     "tier": 5,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 39,
+     "goals": 24,
+     "standing": 1,
+     "tier": 5,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 14,
+     "standing": 15,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 40,
+     "goals": 22,
+     "standing": 3,
+     "tier": 4,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 25,
+     "standing": 6,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 46,
+     "goals": 37,
+     "standing": 1,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 30,
+     "standing": 10,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 25,
+     "standing": 1,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 21,
+     "standing": 15,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 26,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 27,
+     "standing": 4,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 44,
+     "goals": 25,
+     "standing": 3,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 43,
+     "goals": 44,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 49,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 29,
+     "standing": 7,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 34,
+     "standing": 5,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 48,
+     "standing": 4,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 28,
+     "standing": 10,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 44,
+     "goals": 14,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 13,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ],
+   "oldScore": 1297,
+   "oldGrade": "S 传奇巨星"
+  },
+  {
+   "origin": "genius",
+   "seed": 424242,
+   "ca": 206,
+   "peakCA": 234,
+   "goals": 435,
+   "apps": 802,
+   "assists": 144,
+   "rep": 65,
+   "trophies": [],
+   "sSeasons": 9,
+   "awards": 14,
+   "seasons": 19,
+   "hist": [
+    {
+     "apps": 41,
+     "goals": 2,
+     "standing": 14,
+     "tier": 5,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 39,
+     "goals": 6,
+     "standing": 7,
+     "tier": 5,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 39,
+     "goals": 14,
+     "standing": 2,
+     "tier": 5,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 23,
+     "standing": 10,
+     "tier": 4,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 44,
+     "goals": 33,
+     "standing": 2,
+     "tier": 4,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 30,
+     "standing": 7,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 39,
+     "standing": 3,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 22,
+     "standing": 8,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 45,
+     "goals": 23,
+     "standing": 7,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 41,
+     "goals": 38,
+     "standing": 2,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 25,
+     "standing": 10,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 44,
+     "goals": 20,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 32,
+     "standing": 9,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 19,
+     "standing": 3,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 35,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 28,
+     "standing": 3,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 43,
+     "goals": 18,
+     "standing": 9,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 12,
+     "standing": 17,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 16,
+     "standing": 10,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ],
+   "oldScore": 1194,
+   "oldGrade": "S 传奇巨星"
+  },
+  {
+   "origin": "genius",
+   "seed": 1077,
+   "ca": 176,
+   "peakCA": 229,
+   "goals": 389,
+   "apps": 869,
+   "assists": 141,
+   "rep": 77,
+   "trophies": [
+    {
+     "kind": "league",
+     "tier": 5,
+     "cup": null
+    },
+    {
+     "kind": "league",
+     "tier": 3,
+     "cup": null
+    }
+   ],
+   "sSeasons": 6,
+   "awards": 10,
+   "seasons": 21,
+   "hist": [
+    {
+     "apps": 39,
+     "goals": 5,
+     "standing": 18,
+     "tier": 5,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 9,
+     "standing": 6,
+     "tier": 5,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 41,
+     "goals": 14,
+     "standing": 1,
+     "tier": 5,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 13,
+     "standing": 9,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 42,
+     "goals": 24,
+     "standing": 3,
+     "tier": 4,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 26,
+     "standing": 13,
+     "tier": 3,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 46,
+     "goals": 38,
+     "standing": 5,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 46,
+     "goals": 43,
+     "standing": 1,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 32,
+     "standing": 8,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 31,
+     "standing": 3,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 19,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 10,
+     "standing": 7,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 23,
+     "standing": 3,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 42,
+     "goals": 10,
+     "standing": 16,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 13,
+     "standing": 11,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 18,
+     "standing": 7,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 21,
+     "standing": 5,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 41,
+     "goals": 9,
+     "standing": 9,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 15,
+     "standing": 8,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 13,
+     "standing": 8,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 3,
+     "standing": 13,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ],
+   "oldScore": 1149,
+   "oldGrade": "S 传奇巨星"
+  },
+  {
+   "origin": "genius",
+   "seed": 555,
+   "ca": 204,
+   "peakCA": 228,
+   "goals": 363,
+   "apps": 811,
+   "assists": 167,
+   "rep": 73,
+   "trophies": [
+    {
+     "kind": "league",
+     "tier": 4,
+     "cup": null
+    },
+    {
+     "kind": "league",
+     "tier": 3,
+     "cup": null
+    },
+    {
+     "kind": "cup",
+     "tier": null,
+     "cup": "fa"
+    },
+    {
+     "kind": "cup",
+     "tier": null,
+     "cup": "fa"
+    }
+   ],
+   "sSeasons": 7,
+   "awards": 12,
+   "seasons": 19,
+   "hist": [
+    {
+     "apps": 39,
+     "goals": 2,
+     "standing": 14,
+     "tier": 5,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 7,
+     "standing": 6,
+     "tier": 5,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 40,
+     "goals": 11,
+     "standing": 2,
+     "tier": 5,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 44,
+     "goals": 21,
+     "standing": 14,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 45,
+     "goals": 22,
+     "standing": 4,
+     "tier": 4,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 21,
+     "standing": 4,
+     "tier": 4,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 25,
+     "standing": 1,
+     "tier": 4,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 27,
+     "standing": 7,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 46,
+     "goals": 29,
+     "standing": 1,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 44,
+     "goals": 20,
+     "standing": 14,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 46,
+     "goals": 30,
+     "standing": 3,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 16,
+     "standing": 13,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 19,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 45,
+     "goals": 26,
+     "standing": 7,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 41,
+     "goals": 14,
+     "standing": 12,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 23,
+     "standing": 7,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 42,
+     "goals": 17,
+     "standing": 10,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 45,
+     "goals": 22,
+     "standing": 8,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 41,
+     "goals": 11,
+     "standing": 18,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ],
+   "oldScore": 1245,
+   "oldGrade": "S 传奇巨星"
+  },
+  {
+   "origin": "genius",
+   "seed": 60221,
+   "ca": 199,
+   "peakCA": 244,
+   "goals": 524,
+   "apps": 830,
+   "assists": 214,
+   "rep": 100,
+   "trophies": [
+    {
+     "kind": "league",
+     "tier": 5,
+     "cup": null
+    },
+    {
+     "kind": "league",
+     "tier": 4,
+     "cup": null
+    },
+    {
+     "kind": "league",
+     "tier": 3,
+     "cup": null
+    },
+    {
+     "kind": "league",
+     "tier": 2,
+     "cup": null
+    },
+    {
+     "kind": "cup",
+     "tier": null,
+     "cup": "fa"
+    }
+   ],
+   "sSeasons": 16,
+   "awards": 17,
+   "seasons": 20,
+   "hist": [
+    {
+     "apps": 39,
+     "goals": 1,
+     "standing": 18,
+     "tier": 5,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 11,
+     "standing": 4,
+     "tier": 5,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 39,
+     "goals": 15,
+     "standing": 1,
+     "tier": 5,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 18,
+     "standing": 8,
+     "tier": 4,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 27,
+     "standing": 1,
+     "tier": 4,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 23,
+     "standing": 14,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 35,
+     "standing": 1,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 26,
+     "standing": 12,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 22,
+     "standing": 1,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 30,
+     "standing": 10,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 36,
+     "standing": 3,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 47,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 46,
+     "goals": 41,
+     "standing": 3,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 37,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 43,
+     "standing": 5,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 28,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 36,
+     "standing": 4,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 18,
+     "standing": 7,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 43,
+     "goals": 20,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 10,
+     "standing": 8,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ],
+   "oldScore": 1269,
+   "oldGrade": "S 传奇巨星"
+  },
+  {
+   "origin": "youth",
+   "seed": 20261203,
+   "ca": 217,
+   "peakCA": 246,
+   "goals": 434,
+   "apps": 745,
+   "assists": 145,
+   "rep": 75,
+   "trophies": [
+    {
+     "kind": "cup",
+     "tier": null,
+     "cup": "fa"
+    },
+    {
+     "kind": "cup",
+     "tier": null,
+     "cup": "fa"
+    }
+   ],
+   "sSeasons": 11,
+   "awards": 8,
+   "seasons": 17,
+   "hist": [
+    {
+     "apps": 43,
+     "goals": 2,
+     "standing": 10,
+     "tier": 3,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 10,
+     "standing": 9,
+     "tier": 3,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 43,
+     "goals": 15,
+     "standing": 3,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 12,
+     "standing": 14,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 44,
+     "goals": 19,
+     "standing": 2,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 17,
+     "standing": 10,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 47,
+     "goals": 38,
+     "standing": 7,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 46,
+     "goals": 39,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 42,
+     "standing": 3,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 33,
+     "standing": 5,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 29,
+     "standing": 3,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 32,
+     "standing": 9,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 48,
+     "standing": 3,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 37,
+     "standing": 4,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 32,
+     "standing": 5,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 46,
+     "goals": 19,
+     "standing": 7,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 43,
+     "goals": 10,
+     "standing": 9,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ],
+   "oldScore": 1242,
+   "oldGrade": "S 传奇巨星"
+  },
+  {
+   "origin": "youth",
+   "seed": 777,
+   "ca": 183,
+   "peakCA": 223,
+   "goals": 250,
+   "apps": 759,
+   "assists": 59,
+   "rep": 44,
+   "trophies": [
+    {
+     "kind": "league",
+     "tier": 2,
+     "cup": null
+    }
+   ],
+   "sSeasons": 1,
+   "awards": 0,
+   "seasons": 18,
+   "hist": [
+    {
+     "apps": 41,
+     "goals": 6,
+     "standing": 7,
+     "tier": 3,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 10,
+     "standing": 2,
+     "tier": 3,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 43,
+     "goals": 12,
+     "standing": 15,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 9,
+     "standing": 13,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 12,
+     "standing": 11,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 42,
+     "goals": 21,
+     "standing": 1,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 14,
+     "standing": 15,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 12,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 18,
+     "standing": 12,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 16,
+     "standing": 8,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 23,
+     "standing": 5,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 44,
+     "goals": 23,
+     "standing": 5,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 41,
+     "goals": 23,
+     "standing": 7,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 41,
+     "goals": 12,
+     "standing": 8,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 11,
+     "standing": 7,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 9,
+     "standing": 15,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 10,
+     "standing": 15,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 9,
+     "standing": 18,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ],
+   "oldScore": 1091,
+   "oldGrade": "S 传奇巨星"
+  },
+  {
+   "origin": "youth",
+   "seed": 424242,
+   "ca": 207,
+   "peakCA": 242,
+   "goals": 473,
+   "apps": 725,
+   "assists": 153,
+   "rep": 64,
+   "trophies": [
+    {
+     "kind": "league",
+     "tier": 3,
+     "cup": null
+    },
+    {
+     "kind": "league",
+     "tier": 1,
+     "cup": null
+    },
+    {
+     "kind": "cup",
+     "tier": null,
+     "cup": "shield"
+    }
+   ],
+   "sSeasons": 12,
+   "awards": 13,
+   "seasons": 17,
+   "hist": [
+    {
+     "apps": 44,
+     "goals": 6,
+     "standing": 13,
+     "tier": 3,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 6,
+     "standing": 11,
+     "tier": 3,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 46,
+     "goals": 23,
+     "standing": 5,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 37,
+     "standing": 1,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 25,
+     "standing": 7,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 27,
+     "standing": 3,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 26,
+     "standing": 8,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 42,
+     "standing": 4,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 38,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 43,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 46,
+     "goals": 37,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 44,
+     "goals": 38,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 30,
+     "standing": 4,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 38,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 44,
+     "goals": 27,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 41,
+     "goals": 17,
+     "standing": 8,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 13,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ],
+   "oldScore": 1202,
+   "oldGrade": "S 传奇巨星"
+  },
+  {
+   "origin": "youth",
+   "seed": 1077,
+   "ca": 189,
+   "peakCA": 226,
+   "goals": 294,
+   "apps": 678,
+   "assists": 70,
+   "rep": 56,
+   "trophies": [
+    {
+     "kind": "cup",
+     "tier": null,
+     "cup": "lc"
+    },
+    {
+     "kind": "league",
+     "tier": 3,
+     "cup": null
+    },
+    {
+     "kind": "cup",
+     "tier": null,
+     "cup": "fa"
+    }
+   ],
+   "sSeasons": 3,
+   "awards": 3,
+   "seasons": 16,
+   "hist": [
+    {
+     "apps": 43,
+     "goals": 6,
+     "standing": 4,
+     "tier": 3,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 44,
+     "goals": 11,
+     "standing": 4,
+     "tier": 3,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 47,
+     "goals": 33,
+     "standing": 1,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 15,
+     "standing": 17,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 41,
+     "goals": 22,
+     "standing": 3,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 15,
+     "standing": 13,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 27,
+     "standing": 10,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 42,
+     "goals": 27,
+     "standing": 4,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 41,
+     "goals": 22,
+     "standing": 11,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 43,
+     "goals": 33,
+     "standing": 3,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 24,
+     "standing": 15,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 45,
+     "goals": 25,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 10,
+     "standing": 15,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 12,
+     "standing": 9,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 3,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 9,
+     "standing": 18,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ],
+   "oldScore": 1114,
+   "oldGrade": "S 传奇巨星"
+  },
+  {
+   "origin": "youth",
+   "seed": 555,
+   "ca": 204,
+   "peakCA": 225,
+   "goals": 261,
+   "apps": 683,
+   "assists": 107,
+   "rep": 39,
+   "trophies": [
+    {
+     "kind": "league",
+     "tier": 3,
+     "cup": null
+    }
+   ],
+   "sSeasons": 5,
+   "awards": 3,
+   "seasons": 16,
+   "hist": [
+    {
+     "apps": 45,
+     "goals": 7,
+     "standing": 8,
+     "tier": 3,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 4,
+     "standing": 4,
+     "tier": 3,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 47,
+     "goals": 23,
+     "standing": 1,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 12,
+     "standing": 5,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 42,
+     "goals": 18,
+     "standing": 4,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 42,
+     "goals": 17,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 46,
+     "goals": 22,
+     "standing": 3,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 14,
+     "standing": 10,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 32,
+     "standing": 4,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 44,
+     "goals": 30,
+     "standing": 8,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 19,
+     "standing": 9,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 45,
+     "goals": 20,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 8,
+     "standing": 13,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 19,
+     "standing": 9,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 8,
+     "standing": 12,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 8,
+     "standing": 13,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ],
+   "oldScore": 1130,
+   "oldGrade": "S 传奇巨星"
+  },
+  {
+   "origin": "youth",
+   "seed": 60221,
+   "ca": 217,
+   "peakCA": 234,
+   "goals": 341,
+   "apps": 666,
+   "assists": 139,
+   "rep": 49,
+   "trophies": [
+    {
+     "kind": "league",
+     "tier": 3,
+     "cup": null
+    }
+   ],
+   "sSeasons": 7,
+   "awards": 7,
+   "seasons": 16,
+   "hist": [
+    {
+     "apps": 42,
+     "goals": 9,
+     "standing": 9,
+     "tier": 3,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 44,
+     "goals": 9,
+     "standing": 5,
+     "tier": 3,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 44,
+     "goals": 23,
+     "standing": 4,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 14,
+     "standing": 1,
+     "tier": 3,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 44,
+     "goals": 12,
+     "standing": 9,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 44,
+     "goals": 33,
+     "standing": 2,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 16,
+     "standing": 17,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 29,
+     "standing": 5,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 24,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 42,
+     "goals": 33,
+     "standing": 5,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 25,
+     "standing": 8,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 40,
+     "goals": 24,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 28,
+     "standing": 3,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 28,
+     "standing": 8,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 40,
+     "goals": 15,
+     "standing": 9,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 19,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ],
+   "oldScore": 1177,
+   "oldGrade": "S 传奇巨星"
+  },
+  {
+   "origin": "hometown",
+   "seed": 20261203,
+   "ca": 222,
+   "peakCA": 237,
+   "goals": 228,
+   "apps": 514,
+   "assists": 95,
+   "rep": 55,
+   "trophies": [
+    {
+     "kind": "cup",
+     "tier": null,
+     "cup": "fa"
+    },
+    {
+     "kind": "cup",
+     "tier": null,
+     "cup": "shield"
+    }
+   ],
+   "sSeasons": 4,
+   "awards": 2,
+   "seasons": 12,
+   "hist": [
+    {
+     "apps": 43,
+     "goals": 4,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 9,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 19,
+     "standing": 2,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 12,
+     "standing": 19,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 23,
+     "standing": 2,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 13,
+     "standing": 13,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 32,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 46,
+     "goals": 31,
+     "standing": 7,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 23,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 43,
+     "goals": 21,
+     "standing": 3,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 44,
+     "goals": 21,
+     "standing": 7,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 42,
+     "goals": 20,
+     "standing": 12,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    }
+   ],
+   "oldScore": 1151,
+   "oldGrade": "S 传奇巨星"
+  },
+  {
+   "origin": "hometown",
+   "seed": 777,
+   "ca": 199,
+   "peakCA": 228,
+   "goals": 193,
+   "apps": 540,
+   "assists": 46,
+   "rep": 28,
+   "trophies": [],
+   "sSeasons": 1,
+   "awards": 0,
+   "seasons": 13,
+   "hist": [
+    {
+     "apps": 40,
+     "goals": 4,
+     "standing": 8,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 9,
+     "standing": 3,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 41,
+     "goals": 11,
+     "standing": 9,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 19,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 12,
+     "standing": 8,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 19,
+     "standing": 5,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 15,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 27,
+     "standing": 7,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 26,
+     "standing": 5,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 41,
+     "goals": 16,
+     "standing": 12,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 15,
+     "standing": 7,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 43,
+     "goals": 12,
+     "standing": 9,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 8,
+     "standing": 15,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ],
+   "oldScore": 1031,
+   "oldGrade": "S 传奇巨星"
+  },
+  {
+   "origin": "hometown",
+   "seed": 424242,
+   "ca": 211,
+   "peakCA": 235,
+   "goals": 257,
+   "apps": 564,
+   "assists": 83,
+   "rep": 53,
+   "trophies": [
+    {
+     "kind": "cup",
+     "tier": null,
+     "cup": "lc"
+    },
+    {
+     "kind": "league",
+     "tier": 2,
+     "cup": null
+    },
+    {
+     "kind": "league",
+     "tier": 2,
+     "cup": null
+    }
+   ],
+   "sSeasons": 4,
+   "awards": 4,
+   "seasons": 13,
+   "hist": [
+    {
+     "apps": 44,
+     "goals": 6,
+     "standing": 5,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 11,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 49,
+     "goals": 15,
+     "standing": 1,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 42,
+     "goals": 12,
+     "standing": 18,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 47,
+     "goals": 30,
+     "standing": 1,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 16,
+     "standing": 15,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 19,
+     "standing": 4,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 46,
+     "goals": 29,
+     "standing": 7,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 41,
+     "goals": 29,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 29,
+     "standing": 5,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 37,
+     "standing": 8,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 45,
+     "goals": 14,
+     "standing": 8,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 10,
+     "standing": 16,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ],
+   "oldScore": 1143,
+   "oldGrade": "S 传奇巨星"
+  },
+  {
+   "origin": "hometown",
+   "seed": 1077,
+   "ca": 196,
+   "peakCA": 235,
+   "goals": 182,
+   "apps": 559,
+   "assists": 70,
+   "rep": 44,
+   "trophies": [
+    {
+     "kind": "cup",
+     "tier": null,
+     "cup": "lc"
+    },
+    {
+     "kind": "league",
+     "tier": 2,
+     "cup": null
+    },
+    {
+     "kind": "cup",
+     "tier": null,
+     "cup": "fa"
+    },
+    {
+     "kind": "cup",
+     "tier": null,
+     "cup": "shield"
+    }
+   ],
+   "sSeasons": 1,
+   "awards": 2,
+   "seasons": 13,
+   "hist": [
+    {
+     "apps": 41,
+     "goals": 6,
+     "standing": 9,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 9,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 45,
+     "goals": 17,
+     "standing": 1,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 44,
+     "goals": 16,
+     "standing": 17,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 46,
+     "goals": 10,
+     "standing": 15,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 17,
+     "standing": 7,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 18,
+     "standing": 5,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 47,
+     "goals": 14,
+     "standing": 10,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 44,
+     "goals": 24,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 44,
+     "goals": 26,
+     "standing": 5,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 13,
+     "standing": 12,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 7,
+     "standing": 11,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 5,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ],
+   "oldScore": 1084,
+   "oldGrade": "S 传奇巨星"
+  },
+  {
+   "origin": "hometown",
+   "seed": 555,
+   "ca": 187,
+   "peakCA": 233,
+   "goals": 168,
+   "apps": 589,
+   "assists": 53,
+   "rep": 31,
+   "trophies": [
+    {
+     "kind": "league",
+     "tier": 2,
+     "cup": null
+    }
+   ],
+   "sSeasons": 0,
+   "awards": 0,
+   "seasons": 14,
+   "hist": [
+    {
+     "apps": 44,
+     "goals": 6,
+     "standing": 7,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 48,
+     "goals": 10,
+     "standing": 4,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 44,
+     "goals": 14,
+     "standing": 1,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 40,
+     "goals": 14,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 13,
+     "standing": 12,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 17,
+     "standing": 11,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 18,
+     "standing": 5,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 41,
+     "goals": 15,
+     "standing": 9,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 14,
+     "standing": 9,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 18,
+     "standing": 12,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 8,
+     "standing": 9,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 11,
+     "standing": 15,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 7,
+     "standing": 10,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 44,
+     "goals": 3,
+     "standing": 16,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ],
+   "oldScore": 1011,
+   "oldGrade": "S 传奇巨星"
+  },
+  {
+   "origin": "hometown",
+   "seed": 60221,
+   "ca": 209,
+   "peakCA": 235,
+   "goals": 254,
+   "apps": 500,
+   "assists": 90,
+   "rep": 39,
+   "trophies": [
+    {
+     "kind": "league",
+     "tier": 1,
+     "cup": null
+    },
+    {
+     "kind": "cup",
+     "tier": null,
+     "cup": "shield"
+    }
+   ],
+   "sSeasons": 5,
+   "awards": 5,
+   "seasons": 12,
+   "hist": [
+    {
+     "apps": 42,
+     "goals": 3,
+     "standing": 13,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 17,
+     "standing": 9,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 40,
+     "goals": 27,
+     "standing": 2,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 41,
+     "goals": 15,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 43,
+     "goals": 15,
+     "standing": 12,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 24,
+     "standing": 5,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 43,
+     "goals": 28,
+     "standing": 5,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 40,
+     "goals": 30,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 44,
+     "goals": 37,
+     "standing": 9,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 27,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 42,
+     "goals": 22,
+     "standing": 10,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": true
+    },
+    {
+     "apps": 41,
+     "goals": 9,
+     "standing": 6,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ],
+   "oldScore": 1087,
+   "oldGrade": "S 传奇巨星"
+  }
+ ],
+ "constructed": [
+  {
+   "name": "躺平(18季×25场×3球,t4,无冠)",
+   "ca": 150,
+   "peakCA": 165,
+   "goals": 54,
+   "apps": 450,
+   "assists": 20,
+   "rep": 18,
+   "trophies": [],
+   "sSeasons": 0,
+   "awards": 0,
+   "seasons": 18,
+   "hist": [
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 25,
+     "goals": 3,
+     "standing": 12,
+     "tier": 4,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ]
+  },
+  {
+   "name": "边缘(20季×22场×4球,t1,无冠)",
+   "ca": 185,
+   "peakCA": 200,
+   "goals": 80,
+   "apps": 440,
+   "assists": 30,
+   "rep": 25,
+   "trophies": [],
+   "sSeasons": 0,
+   "awards": 0,
+   "seasons": 20,
+   "hist": [
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 22,
+     "goals": 4,
+     "standing": 14,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ]
+  },
+  {
+   "name": "中间(15季,1冠t2,250球,S×2)",
+   "ca": 210,
+   "peakCA": 228,
+   "goals": 250,
+   "apps": 520,
+   "assists": 90,
+   "rep": 45,
+   "trophies": [
+    {
+     "kind": "league",
+     "tier": 2
+    }
+   ],
+   "sSeasons": 2,
+   "awards": 1,
+   "seasons": 15,
+   "hist": [
+    {
+     "apps": 35,
+     "goals": 17,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 17,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 17,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 17,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 17,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 17,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 17,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 17,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 17,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 17,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 17,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 17,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 17,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 17,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 17,
+     "standing": 6,
+     "tier": 2,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ]
+  },
+  {
+   "name": "传奇(20季,6冠含4英超,500球,S×8)",
+   "ca": 225,
+   "peakCA": 240,
+   "goals": 500,
+   "apps": 700,
+   "assists": 200,
+   "rep": 95,
+   "trophies": [
+    {
+     "kind": "league",
+     "tier": 1
+    },
+    {
+     "kind": "league",
+     "tier": 1
+    },
+    {
+     "kind": "league",
+     "tier": 1
+    },
+    {
+     "kind": "league",
+     "tier": 1
+    },
+    {
+     "kind": "league",
+     "tier": 2
+    },
+    {
+     "kind": "cup",
+     "cup": "fa"
+    }
+   ],
+   "sSeasons": 8,
+   "awards": 4,
+   "seasons": 20,
+   "hist": [
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 35,
+     "goals": 25,
+     "standing": 1,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ]
+  },
+  {
+   "name": "准传奇(5冠含3英超,400球,S×6)",
+   "ca": 222,
+   "peakCA": 236,
+   "goals": 400,
+   "apps": 650,
+   "assists": 160,
+   "rep": 85,
+   "trophies": [
+    {
+     "kind": "league",
+     "tier": 1
+    },
+    {
+     "kind": "league",
+     "tier": 1
+    },
+    {
+     "kind": "league",
+     "tier": 1
+    },
+    {
+     "kind": "league",
+     "tier": 3
+    },
+    {
+     "kind": "cup",
+     "cup": "fa"
+    }
+   ],
+   "sSeasons": 6,
+   "awards": 3,
+   "seasons": 19,
+   "hist": [
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": true,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    },
+    {
+     "apps": 34,
+     "goals": 21,
+     "standing": 2,
+     "tier": 1,
+     "sGrade": false,
+     "aGrade": false
+    }
+   ]
+  }
+ ]
+}

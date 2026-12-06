@@ -762,6 +762,9 @@ body{
 /* 1203 训练适应度：衰减提示（橙）/ 青年加成（绿） */
 .train-preview .tp-adapt{font-size:11px;font-weight:800;color:var(--comic-red-d);margin-bottom:3px}
 .train-preview .tp-adapt.good{color:var(--grass-d)}
+/* 1205.4 M2：低体能训练折扣披露（红，与衰减提示同色系，可解释性） */
+.train-preview .tp-fitdisc{font-size:11px;font-weight:800;color:var(--comic-red-d);
+  margin-bottom:3px;line-height:1.45}
 .cat-adapt{display:inline-block;margin-left:5px;font-size:9.5px;font-weight:800;
   color:var(--comic-red-d);vertical-align:1px}
 
@@ -1168,6 +1171,14 @@ body{
 .season-table{width:100%;border-collapse:collapse;font-size:12px}
 .season-table th{color:var(--muted);font-weight:800;text-align:left;padding:6px 4px;border-bottom:2px solid var(--ink)}
 .season-table td{padding:7px 4px;border-bottom:1.5px dashed rgba(27,27,47,.18);font-weight:600}
+/* 1205.4 F1：生涯大事记（换帅/管理层/袖标/定位变动，永久可回看）。
+   倒序时间线：赛季轮次标签（S{n} R{round}）+ 事件文案，虚线分隔。 */
+.ce-row{display:flex;gap:9px;align-items:flex-start;padding:8px 2px;
+  border-bottom:1.5px dashed rgba(27,27,47,.18)}
+.ce-when{flex:0 0 auto;font-size:10.5px;font-weight:900;letter-spacing:.5px;
+  color:var(--muted);background:rgba(27,27,47,.06);border-radius:6px;
+  padding:2px 6px;white-space:nowrap;margin-top:1px}
+.ce-text{font-size:12.5px;font-weight:600;line-height:1.55;color:var(--ink)}
 .trophy-chip{display:inline-block;background:var(--sun);color:var(--ink);padding:5px 10px;
   border-radius:9px;font-size:12px;margin:3px 4px 3px 0;border:2px solid var(--ink);font-weight:800;
   box-shadow:2px 2px 0 var(--ink)}
@@ -1699,6 +1710,16 @@ body{
   transition:transform .1s,box-shadow .1s}
 .slot-del:active{transform:translate(2px,2px);box-shadow:0 0 0 var(--ink)}
 
+/* ---- 1205.12 F3：存档导出/导入 ----
+   与删除按钮（comic-red 危险色）区分：导出导入是中性操作，用底色描边。 */
+.slot-io{margin-top:10px;padding-top:10px;border-top:2px dashed var(--line)}
+.slot-io-note{font-size:10.5px;line-height:1.5;color:var(--muted);font-weight:700;margin-bottom:8px}
+.slot-io-btns{display:flex;gap:8px}
+.slot-io-btn{flex:1;background:var(--bg);color:var(--ink);border:2px solid var(--ink);
+  border-radius:10px;padding:9px 8px;font-size:12px;font-weight:900;cursor:pointer;
+  font-family:inherit;box-shadow:2px 2px 0 var(--ink);transition:transform .1s,box-shadow .1s}
+.slot-io-btn:active{transform:translate(2px,2px);box-shadow:0 0 0 var(--ink)}
+
 /* ---- Toast ---- */
 #toast{position:fixed;bottom:88px;left:50%;transform:translate(-50%,20px);background:var(--ink);
   color:#fff;padding:11px 18px;border-radius:14px;font-size:13px;max-width:85%;opacity:0;
@@ -1727,6 +1748,11 @@ body{
 .rp-k{font-size:12px;font-weight:800;color:var(--muted);letter-spacing:1px}
 .rp-v{font-size:15px;font-weight:900;color:var(--ink)}
 .rp-row.rp-achv .rp-v{color:var(--pop-d);font-size:13px}
+/* 1205.4 F1：更衣室动态行（换帅/管理层/袖标），与数据行区分：
+   文字左对齐可换行（新闻是句子不是数值），字号略小、墨色。 */
+.rp-row.rp-news{align-items:flex-start;gap:10px}
+.rp-row.rp-news .rp-k{flex:0 0 auto;white-space:nowrap}
+.rp-row.rp-news .rp-v{font-size:12.5px;font-weight:700;line-height:1.5;text-align:right}
 .rp-grade-wrap{text-align:center;padding:14px 18px 6px}
 .rp-grade-label{display:block;font-size:11px;font-weight:800;letter-spacing:3px;color:var(--muted)}
 .rp-grade{font-size:74px;font-weight:900;line-height:1.05;margin:6px 0 2px;
@@ -2131,6 +2157,19 @@ body{
   background:var(--ink);color:var(--sun);vertical-align:2px}
 .origin-desc p{font-size:12.5px;line-height:1.65;font-weight:600}
 .origin-desc p b{color:var(--pop-d);font-weight:900}   /* 白底上不能用亮黄，对比度不够 */
+/* 1205.6 I3：生涯曲线预期块（身份描写下方追加，把隐性代价变成知情选择）。
+   与上方描写用虚线分隔；代价行用红底强调（这是玩家开档时最该看见的一行）。
+   容器 .origin-desc 已有 max-height:230px + overflow-y:auto，追加内容可滚动。 */
+.od-curve{margin-top:10px;padding-top:9px;border-top:2px dashed var(--ink);opacity:.96}
+.od-curve-h{display:block;font-size:12px;font-weight:900;color:var(--ink);
+  letter-spacing:.5px;margin-bottom:5px}
+.od-curve-span{font-size:11.5px;font-weight:800;color:var(--ink-2);margin:0 0 3px}
+.od-curve-peak{font-size:11.5px;font-weight:800;color:var(--grass-d);margin:0 0 5px}
+.od-curve-cost{font-size:11.5px;font-weight:800;color:var(--comic-red-d);
+  background:var(--red-bg);border:2px solid var(--comic-red-d);border-radius:9px;
+  padding:5px 8px;margin:0 0 5px;line-height:1.55}
+.od-curve-note{font-size:10.5px;font-weight:600;color:var(--muted);
+  margin:0;line-height:1.5;opacity:.85}
 
 /* ---------- 积分榜 ---------- */
 .lg-table-wrap{overflow-x:auto;border:2.5px solid var(--ink);border-radius:14px;
@@ -2210,6 +2249,11 @@ body{
 .os-kicker{font-size:10px;letter-spacing:4px;font-weight:900;color:var(--sun);opacity:.8}
 .os-head h2{font-size:26px;font-weight:900;letter-spacing:3px;margin:4px 0 2px}
 .os-head p{font-size:12px;opacity:.7;font-weight:700}
+/* 1205.5 T4②：封面「本窗口还能做什么」单一结论行 */
+.os-window-note{font-size:11.5px;font-weight:800;color:var(--ink);opacity:.85;
+  margin:6px auto 0;max-width:420px;line-height:1.5;
+  border:2px dashed rgba(27,27,47,.25);border-radius:10px;padding:6px 10px;background:rgba(255,255,255,.5)}
+.os-window-note:empty{display:none}
 /* 1205.2 · 休赛期底部留白改为「底栏真实高度驱动」（第 3 问：话语权格被按钮遮挡）
    ------------------------------------------------------------
    旧实现 .os-body{padding-bottom:90px} 是拍出来的常数，而 #os-bar 的
@@ -2968,9 +3012,20 @@ input:focus-visible{outline:3px solid var(--cyan);outline-offset:1px}
 .rt-stat span{display:block;font-size:9.5px;font-weight:800;letter-spacing:.5px;
   color:var(--muted);margin-top:3px}
 .rt-trophies{padding:12px 18px 2px}
-.rt-trophies .rt-lab,.rt-seasons .rt-lab{font-size:10.5px;font-weight:900;
+.rt-trophies .rt-lab,.rt-seasons .rt-lab,.rt-parts .rt-lab{font-size:10.5px;font-weight:900;
   letter-spacing:2px;color:var(--muted);margin-bottom:7px}
 .rt-trophy-wall{display:flex;flex-wrap:wrap;gap:6px}
+/* 1205.14 A1（P5）：评级分量披露 —— 七项逐行亮分 + 门槛刻度。
+   行结构与 rt-s-row 同源（虚线分隔），中间 i 是计价口径小字。 */
+.rt-parts{padding:10px 18px 2px}
+.rt-p-row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;
+  border-bottom:2px dashed rgba(27,27,47,.18);padding:6px 2px;font-size:12px;font-weight:800}
+.rt-p-row span{white-space:nowrap}
+.rt-p-row i{flex:1;font-style:normal;font-size:10px;font-weight:700;color:var(--muted);
+  text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rt-p-row b{font-weight:900;color:var(--ink);min-width:34px;text-align:right}
+.rt-p-th{margin-top:7px;font-size:10.5px;font-weight:800;letter-spacing:.5px;
+  color:var(--muted);text-align:center}
 .rt-seasons{padding:12px 18px 2px}
 .rt-s-row{display:flex;justify-content:space-between;align-items:center;
   border-bottom:2px dashed rgba(27,27,47,.18);padding:7px 2px;font-size:12px;font-weight:800}
@@ -2994,6 +3049,15 @@ input:focus-visible{outline:3px solid var(--cyan);outline-offset:1px}
 .ap-tab{font-size:11.5px;font-weight:800;padding:5px 10px;border:2px solid var(--ink);
   border-radius:9px;background:#fff;cursor:pointer;box-shadow:var(--hard-sh-sm)}
 .ap-tab.on{background:#2b5fc7;color:#fff}
+/* 1205.5 T4①：tab「可签 N」角标 —— 不点开就知道哪级有戏 */
+.ap-tab-n{display:inline-block;margin-left:5px;font-size:9.5px;font-weight:900;
+  background:var(--grass);color:#fff;border-radius:6px;padding:1px 5px;vertical-align:1px}
+.ap-tab.on .ap-tab-n{background:#fff;color:#2b5fc7}
+/* 1205.5 T4①：兴趣不足折叠开关（一行计数，可展开，信息不丢） */
+.ap-fold{display:block;width:100%;margin-top:8px;font-size:11.5px;font-weight:800;
+  color:var(--muted);background:#fff;border:2px dashed rgba(27,27,47,.3);
+  border-radius:10px;padding:8px 10px;cursor:pointer;text-align:center}
+.ap-fold:hover{color:var(--ink);border-color:var(--ink)}
 .ap-list{display:flex;flex-direction:column;gap:8px}
 .ap-club{display:flex;align-items:center;gap:9px;border:2.5px solid var(--ink);
   border-radius:13px;padding:9px 10px;background:#fff;box-shadow:var(--hard-sh-sm)}
@@ -3055,8 +3119,49 @@ input:focus-visible{outline:3px solid var(--cyan);outline-offset:1px}
   background:#f6f2ff;border:2px solid var(--ink);border-left:5px solid #7c3aed;
   border-radius:10px;padding:9px 11px;margin:10px 0 12px}
 .vo-reqs{display:flex;flex-direction:column;gap:9px}
+/* 1205.7：分量不足的出路披露（还差多少 / 怎么补 / 这季还能做什么）。
+   用琥珀警示底而非红 —— 这不是错误，是「还没攒够」的正常状态。 */
+.vo-gap{font-size:11.5px;font-weight:800;line-height:1.7;color:var(--ink);
+  background:#fff7e0;border:2px solid var(--ink);border-left:5px solid var(--sun);
+  border-radius:10px;padding:9px 11px;margin:0 0 12px}
 .vo-req{border:2.5px solid var(--ink);border-radius:13px;padding:10px 11px;
   background:#fff;box-shadow:var(--hard-sh-sm)}
+/* ============================================================
+   1205.11 P3 首季专属「申请加练」区块
+   ------------------------------------------------------------
+   为什么独立成块而不混进 .vo-reqs 四卡：
+     四卡共用预算制与窗口互斥（提了就不能示好），加练**两条都不占**。
+     混排会让玩家误以为「提了加练这一季就不能转会」——
+     而那恰恰是取证 Q8 实测出的、必须避开的连锁代价。
+   色相：草绿（--grass 家族）而不是地位紫。
+     紫 = 更衣室地位（四卡的语义）；绿 = 自己的投入与成长。
+     加练是「我自己多练」，不是「我要求俱乐部」，色相必须分开。
+   ============================================================ */
+.vo-drill{border:2.5px solid var(--ink);border-left:5px solid var(--grass-d);
+  border-radius:12px;padding:10px 11px;margin:0 0 12px;background:#f2faf5;
+  box-shadow:var(--hard-sh-sm)}
+.vo-drill-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:5px}
+.vo-drill-head b{font-size:14px;font-weight:900;color:var(--ink)}
+.vo-drill-tag{font-size:10px;font-weight:900;color:#fff;background:var(--grass-d);
+  border-radius:6px;padding:2px 6px}
+.vo-drill-min{font-size:10.5px;font-weight:900;border-radius:6px;padding:2px 6px;
+  border:1.5px solid var(--ink);margin-left:auto;background:#e8f5ee;color:var(--grass-d)}
+.vo-drill-min.no{background:#eee;color:#8a8a8a}
+.vo-drill-desc{font-size:12px;font-weight:700;line-height:1.6;color:var(--ink)}
+.vo-drill-eff{font-size:11.5px;font-weight:800;line-height:1.55;color:var(--grass-d);margin-top:4px}
+/* 诚实披露行：琥珀底（与 .vo-gap 同族）——「这不是当季爆发」是提醒，不是错误 */
+.vo-drill-honest{font-size:11px;font-weight:800;line-height:1.6;color:var(--ink);
+  background:#fff7e0;border:1.5px dashed rgba(27,27,47,.35);border-radius:8px;
+  padding:6px 8px;margin-top:6px}
+.vo-drill-free{font-size:11px;font-weight:800;line-height:1.6;color:var(--grass-d);margin-top:5px}
+.vo-drill-foot{display:flex;justify-content:space-between;align-items:center;
+  margin-top:7px;font-size:11px;font-weight:800;color:var(--muted)}
+.vo-drill-btn{width:100%;margin-top:8px;font-size:12.5px;font-weight:900;padding:8px 12px;
+  border:2.5px solid var(--ink);border-radius:10px;background:var(--grass-d);color:#fff;
+  cursor:pointer;box-shadow:var(--hard-sh-sm)}
+.vo-drill-btn:disabled{background:#d8d8d8;color:#8a8a8a;cursor:not-allowed}
+.vo-drill-btn.yes{background:#fff;color:var(--grass-d)}
+.vo-drill-btn.no{background:#fff;color:var(--muted)}
 .vo-req.locked{background:#f4f4f6;opacity:.72}
 .vo-req.done{background:#f6f2ff}
 .vo-req-head{display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:5px}
@@ -3291,6 +3396,20 @@ input:focus-visible{outline:3px solid var(--cyan);outline-offset:1px}
 .st-cap-note{font-size:11px;font-weight:700;line-height:1.6;color:var(--ink-2);
   padding:8px 12px 9px}
 
+/* 1205.19 C1 欧洲冠军杯资格：电光青（中性高亮）。
+   为什么不用绿/橙 —— 绿是「成功」（队长袖标），橙是「要求/警示」
+   （管理层目标）。欧战资格既不是奖励也不是压力，它是**多出来的一条
+   战线**，用中性高亮色与上下两块明确区分。复用既有 --cyan 色族，
+   不新增色变量（配色体系铁律：所有派生色从既有 7 色算）。 */
+.st-euro{border:2.5px solid var(--ink);border-radius:12px;overflow:hidden;
+  background:#fff;box-shadow:var(--hard-sh-sm);margin-top:2px}
+.st-eu-head{display:flex;justify-content:space-between;align-items:center;gap:10px;
+  padding:8px 12px;background:var(--cyan-bg);border-bottom:2.5px solid var(--ink)}
+.st-eu-head b{font-size:12.5px;font-weight:900;color:var(--cyan-d);letter-spacing:.5px}
+.st-eu-head span{font-size:11.5px;font-weight:900;color:var(--ink)}
+.st-eu-note{font-size:11px;font-weight:700;line-height:1.6;color:var(--ink-2);
+  padding:8px 12px 9px}
+
 /* 管理层目标：琥珀警示。比伤病的淡红轻一档 —— 这是「要求」不是「坏消息」 */
 .st-board{border:2.5px solid var(--ink);border-radius:12px;overflow:hidden;
   background:#fff;box-shadow:var(--hard-sh-sm);margin-top:2px}
@@ -3325,3 +3444,121 @@ input:focus-visible{outline:3px solid var(--cyan);outline-offset:1px}
 /* board 标签用深琥珀 #8a4b00（与管理层卡头同色），白字 6.80:1。
    不用 --pop-d：白字压橙实测只有 2.93:1，连大字标准都不到。 */
 .sim-row.board .sr-k{background:#8a4b00}
+
+/* ============================================================
+   1205.13 N1 · 产量预览（现状面板）
+   ------------------------------------------------------------
+   把 CA/星级/属性换算成「典型一场能进多少」，并列出真正做功的门控。
+   配色：主数字用墨色（这是中性事实，不是奖惩）；门控行按净效果分色 ——
+   压制（<1）用琥珀警示、增益（>1）用草绿，与教练卡/袖标同一套语言。
+   全部三档（stable/drama/brutal）都显示：这是基础信息层，不是叙事内容。
+   ============================================================ */
+.st-output{border:2.5px solid var(--ink);border-radius:12px;overflow:hidden;
+  background:#fff;box-shadow:var(--hard-sh-sm);margin-top:2px}
+.st-out-head{display:flex;justify-content:space-between;align-items:center;gap:10px;
+  padding:8px 12px;background:var(--bg);border-bottom:2.5px solid var(--ink)}
+.st-out-k{font-size:12.5px;font-weight:900;color:var(--ink-2);letter-spacing:.5px}
+.st-out-v{font-size:15px;font-weight:900;color:var(--ink);letter-spacing:.3px;
+  white-space:nowrap}
+.st-out-sub{font-size:11.5px;font-weight:800;color:var(--ink-2);padding:8px 12px 4px;
+  line-height:1.6}
+.st-out-gates{padding:0 12px 4px}
+.st-out-gate{display:flex;justify-content:space-between;align-items:baseline;gap:10px;
+  padding:6px 0;border-bottom:1.5px dashed rgba(27,27,47,.12);
+  font-size:11.5px;line-height:1.55}
+.st-out-gate:last-child{border-bottom:none}
+.st-out-gate .g-l{font-weight:900;color:var(--ink);flex:0 0 auto}
+.st-out-gate .g-r{font-weight:900;white-space:nowrap}
+.st-out-gate.down .g-r{color:#8a4b00}
+.st-out-gate.up .g-r{color:var(--grass-dd)}
+.st-out-gate .g-why{display:block;font-size:10.5px;font-weight:700;
+  color:var(--muted);line-height:1.5;margin-top:2px}
+.st-out-gate .g-txt{flex:1 1 auto;min-width:0}
+.st-out-none{font-size:11px;font-weight:800;color:var(--grass-dd);
+  padding:4px 0 6px}
+.st-out-note{font-size:10.5px;font-weight:700;line-height:1.6;color:var(--muted);
+  padding:0 12px 9px}
+
+/* ============================================================
+   1205.15 B1 · 赛后「状态与机会」对账卡 + 连续状态条
+   ------------------------------------------------------------
+   对账卡（终场卡内）：form 档位行按状态分色 —— 火热草绿 / 低迷琥珀，
+   与门控行同一套语言（这是「状态信息」不是奖惩，正常档用墨色）。
+   xG 对账行是中性事实（墨色），结论句加粗。
+   连续状态条（现状面板）：>=3 场低迷才出现，琥珀警示底 ——
+   文案只说「当场状态」，配色也不该用失败红（那会暗示「你不行」）。
+   ============================================================ */
+.recon-card{margin-top:9px;border:2.5px solid var(--ink);border-radius:11px;
+  overflow:hidden;background:#fff;text-align:left}
+.recon-form{display:flex;flex-direction:column;gap:2px;padding:7px 10px;
+  border-bottom:2px solid var(--ink);background:var(--bg)}
+.recon-form b{font-size:12.5px;font-weight:900;color:var(--ink);letter-spacing:.5px}
+.recon-form span{font-size:10.5px;font-weight:700;color:var(--muted);line-height:1.5}
+.recon-form.hot{background:var(--grass-bg)}
+.recon-form.hot b{color:var(--grass-dd)}
+.recon-form.good b{color:var(--grass-d)}
+.recon-form.cold{background:var(--pop-bg)}
+.recon-form.cold b{color:#8a4b00}
+.recon-form.gone{background:var(--pop-bg)}
+.recon-form.gone b{color:#8a4b00}
+.recon-xg{display:flex;flex-direction:column;gap:2px;padding:7px 10px;
+  border-bottom:1.5px dashed rgba(27,27,47,.12)}
+.recon-xg b{font-size:12px;font-weight:900;color:var(--ink)}
+.recon-xg span{font-size:10.5px;font-weight:800;color:var(--ink-2);line-height:1.55}
+.recon-pers{font-size:10.5px;font-weight:700;color:var(--muted);
+  padding:6px 10px;line-height:1.5}
+.st-form{border:2.5px solid var(--ink);border-radius:12px;padding:9px 12px;
+  margin-bottom:9px;background:var(--pop-bg);box-shadow:var(--hard-sh-sm)}
+.st-form b{display:block;font-size:13px;font-weight:900;color:#8a4b00;margin-bottom:3px}
+.st-form span{display:block;font-size:10.5px;font-weight:700;color:var(--ink-2);line-height:1.55}
+
+/* ============================================================
+   1205.16 B2 · 关键战后果（终场卡 / 过场行 / 现状面板）
+   ------------------------------------------------------------
+   配色语言沿用既有三套，不新造色相：
+     · 新闻行 = 关键战酒红（与赛程格 key 打标、.sim-row.key 同色），
+       玩家一眼认出「这是那场不一样的比赛」；
+     · 管理层行 = 深琥珀 #8a4b00（与 .sim-row.board / 管理层卡头同色，
+       白字 6.80:1）—— 说话的人换了，颜色就该换；
+     · 现状面板块 = 酒红描边 + 浅酒红底，与 .st-form 的琥珀警示区分开
+       （那是「你状态不好」，这是「这场比赛分量重」，不该同色）。
+   零数值承诺：本批不改任何数值，样式也不做「奖惩条」那类暗示。
+   ============================================================ */
+.keyc-card{margin-top:9px;border:2.5px solid var(--ink);border-radius:11px;
+  overflow:hidden;background:#fff;text-align:left}
+.keyc-news{display:flex;flex-direction:column;gap:2px;padding:7px 10px;
+  background:#fdeef0}
+.keyc-news b{font-size:12.5px;font-weight:900;color:#9b1c31;letter-spacing:.5px}
+.keyc-news span{font-size:10.5px;font-weight:700;color:var(--ink-2);line-height:1.55}
+.keyc-board{display:flex;flex-direction:column;gap:2px;padding:7px 10px;
+  border-top:2px solid var(--ink);background:var(--pop-bg)}
+.keyc-board b{font-size:12px;font-weight:900;color:#8a4b00;letter-spacing:.5px}
+.keyc-board span{font-size:10.5px;font-weight:700;color:var(--ink-2);line-height:1.55}
+/* 模拟过场：关键战后果行（酒红标签，与赛前 key 横幅同一套语言） */
+.sim-row.keyc{background:#fdeef0}
+.sim-row.keyc .sr-k{background:#9b1c31}
+/* 现状面板：本赛季最近一场关键战后果 */
+.st-keyc{border:2.5px solid var(--ink);border-radius:12px;padding:9px 12px;
+  margin-bottom:9px;background:#fdeef0;box-shadow:var(--hard-sh-sm)}
+.st-keyc b{display:block;font-size:13px;font-weight:900;color:#9b1c31;margin-bottom:3px}
+.st-keyc span{display:block;font-size:10.5px;font-weight:700;color:var(--ink-2);line-height:1.55}
+
+/* ============================================================
+   1205.13 M4 · 训练量披露（成长报告 hero + 模拟设置预告）
+   ------------------------------------------------------------
+   病因：模拟一律「专注比赛」（1203.21 定案），实测周均训练天数
+   天才 2.77 / 弃子 1.17 / 中流 1.11 —— 38 周里有 12.8~37.0 周只练 1 天。
+   玩家看到「模拟一季只涨 8 CA」时不知道是体能把训练量吃掉了。
+   载体（seasonLog.days → 成长报告）本来就有，缺的是**周均口径**。
+   ============================================================ */
+.tr-load{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+.tr-load-chip{font-size:11px;font-weight:900;color:var(--ink);
+  background:#fff;border:2px solid var(--ink);border-radius:999px;
+  padding:3px 9px;white-space:nowrap}
+.tr-load-chip.warn{background:var(--pop-bg);color:#8a4b00}
+.tr-load-note{font-size:10.5px;font-weight:700;color:var(--muted);line-height:1.55;
+  flex:1 1 100%}
+.sim-train-hint{font-size:11px;font-weight:800;line-height:1.6;color:var(--ink-2);
+  background:var(--bg);border:2px solid var(--ink);border-radius:10px;
+  padding:7px 10px;margin-top:8px}
+.sim-train-hint b{color:var(--ink);font-weight:900}

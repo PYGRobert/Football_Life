@@ -403,8 +403,10 @@ console.log('\n== C5. 球队结论优先级：冠军 > 升级 > 杯冠 > 降级 
     [{standing:2,tier:3,promoted:true,cups:{}},'升级成功','rv-hi'],
     [{standing:6,tier:2,cups:{lc:{name:'联赛杯',joined:true,won:true}}},'联赛杯冠军','rv-hi'],
     [{standing:19,tier:2,relegated:true,cups:{}},'不幸降级','rv-lo'],
-    [{standing:3,tier:1,cups:{}},'欧冠区','rv-good'],
-    [{standing:6,tier:1,cups:{}},'欧战区','rv-good'],
+    /* 1205.4 M5：英超前三/前六不再写「欧冠区/欧战区」（金字塔世界无
+       欧战赛事，假承诺），改为真实回报。rv-good 情绪色保留。 */
+    [{standing:3,tier:1,cups:{}},'英超前三 · 豪门关注','rv-good'],
+    [{standing:6,tier:1,cups:{}},'英超上游集团','rv-good'],
     [{standing:17,tier:5,cups:{}},'惊险保级','rv-warn'],
     [{standing:10,tier:3,cups:{}},'联赛第 10 名','']
   ];

@@ -324,14 +324,23 @@ console.log('\n-- E UI 实调 --');
   urun('renderApproach()');
   ok('面板机会文案', els['ap-chance'].textContent.includes('3'));
   ok('联赛 tab 渲染 5 级', els['ap-tabs'].children.length===5);
-  ok('球队列表渲染 20 支', els['ap-list'].children.length===20);
-  /* 母队按钮禁用 */
-  const ownRow=els['ap-list'].children[8];
-  const ownBtn=ownRow.children.find(c=>c.tagName==='BUTTON');
+  /* 1205.5 T4① 随版校准：列表改为「可签置顶 + 兴趣降序 + 低兴趣折叠」，
+     children 数不再恒 20、index 8/10 不再稳定。改为：
+     ① 展开后 20 支不丢（信息层不删数据）② 按行内母队标记/可点按钮找行。
+     这是 harness 与新信息架构失配，不是放宽标准（p1a-12055 有独立折叠守卫）。 */
+  const foldBtn=els['ap-fold'];
+  if(foldBtn&&foldBtn.onclick) foldBtn.onclick();   /* 展开（若无可折叠行则无操作） */
+  ok('球队列表展开后 20 支不丢', els['ap-list'].children.length===20);
+  /* 母队按钮禁用（按行内标记找，不依赖 index） */
+  const ownRow=els['ap-list'].children.find(r=>String(r.innerHTML).includes('母队'));
+  const ownBtn=ownRow&&ownRow.children.find(c=>c.tagName==='BUTTON');
   ok('母队行按钮禁用（母队）', ownBtn&&ownBtn.disabled&&ownBtn.textContent==='母队');
-  /* 非母队可示好 */
-  const row10=els['ap-list'].children[10];
-  const btn10=row10.children.find(c=>c.tagName==='BUTTON');
+  /* 非母队可示好（找第一个可点「示好」按钮的行） */
+  const row10=els['ap-list'].children.find(r=>{
+    const b=r.children.find(c=>c.tagName==='BUTTON');
+    return b&&!b.disabled&&b.textContent==='示好';
+  });
+  const btn10=row10&&row10.children.find(c=>c.tagName==='BUTTON');
   ok('中游队行按钮可示好', btn10&&!btn10.disabled&&btn10.textContent==='示好');
   /* 点击示好 → 机会减少 + 记录渲染 */
   btn10.onclick();
@@ -340,6 +349,8 @@ console.log('\n-- E UI 实调 --');
   /* 切换联赛 tab */
   const tab2=els['ap-tabs'].children[1];
   tab2.onclick();
+  /* 切 tab 后默认折叠态：展开再验 20 支 */
+  if(els['ap-fold']&&els['ap-fold'].onclick) els['ap-fold'].onclick();
   ok('切换到英冠 tab 后列表仍 20 支', els['ap-list'].children.length===20);
   /* 重渲染后 children 重建，取新元素验高亮 */
   ok('英冠 tab 高亮', els['ap-tabs'].children[1].className.includes('on'));

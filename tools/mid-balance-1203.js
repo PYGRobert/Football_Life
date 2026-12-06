@@ -55,8 +55,13 @@ ok('评分分满额 1.4（ui/engine 同口径，旧 1.6）',
   /clamp\(\(\(s\.avgRating\|\|5\.5\)-6\.0\)\/1\.4,0,1\)/.test(eng)
   && /clamp\(\(\(s\.avgRating\|\|5\.5\)-6\.0\)\/1\.4,0,1\)/.test(ui));
 ok('seasonSummary 带 role 字段', /role:G_\.fieldRoleId\|\|null/.test(eng));
+/* 1205.14 A1 改锚：retire 重定标后 sSeasons 先算进中间变量再赋给 legacy
+   （公式输入与成就判据共用同一份计数）。本锁的语义不变 ——
+   「S 季统计必须走 isSGradeSeason（与成绩单同口径），不得回退 seasonRating>=7.3」，
+   只把逐字锚点跟进到新写法（同 p1c F5 改锚惯例）。 */
 ok('传奇 S 季统计与成绩单同口径（不再用 seasonRating>=7.3）',
-  /G_\.legacy\.sSeasons=G_\.history\.filter\(h=>isSGradeSeason\(h\)\)\.length/.test(eng)
+  /const sSeasons=G_\.history\.filter\(h=>isSGradeSeason\(h\)\)\.length/.test(eng)
+  && /G_\.legacy\.sSeasons=sSeasons;/.test(eng)
   && !/h\.seasonRating>=7\.3/.test(eng));
 ok('回顾面板 isDef 认角色（box2box/DM 显示零封卡）',
   (ui.match(/DEF_CS_POSITIONS\.indexOf\(s\.position\)>=0\|\|DEF_CS_ROLES\.indexOf\(s\.role\)>=0/g)||[]).length>=2);

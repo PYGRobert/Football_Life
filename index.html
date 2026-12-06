@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>足球人生 · Football Life</title>
-<link rel="stylesheet" href="assets/style.css?v=202612052100">
+<link rel="stylesheet" href="assets/style.css?v=2026120519100">
 </head>
 <body>
 
@@ -280,6 +280,10 @@
         <div class="rh-days" id="rp-days">0</div>
         <div class="rh-unit">天</div>
       </div>
+      <!-- 1205.13 M4：周均训练量 + 低量周。总数「42 天」看不出问题，
+           「周均 1.1 天 · 35 周只练 1 天」才说得清成长为什么慢。
+           旧档无 weeks 字段时整块隐藏（不编造周均）。 -->
+      <div class="tr-load" id="rp-load" style="display:none"></div>
       <div class="report-line" id="rp-match">—</div>
       <!-- 成长来源占比（v1201.3：按经验投入量统计）：训练 vs 比赛 -->
       <div class="report-src" id="rp-src" style="display:none">
@@ -359,6 +363,10 @@
       <div class="ss-group">
         <h4>体能分配</h4>
         <p class="ss-note">模拟一律<b>专注比赛</b>：按体能反解训练量，保证每场满血开场。想卡着体能多练？回到手动模式自己安排，那是手动的奖励。</p>
+        <!-- 1205.13 M4：训练量预告。实测周均 天才 2.77 / 弃子 1.17 / 中流 1.11，
+             落差完全取决于开模拟那一刻的体能，此前一个字都没披露。
+             数字来自引擎 simTrainLoadHint（与模拟循环同源调 simTrainDays）。 -->
+        <div class="sim-train-hint" id="ss-train-hint" style="display:none">—</div>
       </div>
       <div class="ss-group">
         <h4>半场偏好 <span class="muted">（仅核心球员生效）</span></h4>
@@ -592,6 +600,13 @@
           <span class="cc-lab">社区盾 ›</span>
           <span class="cc-sub" id="comp-shield-status">—</span>
         </button>
+        <!-- 1205.19 C1：欧洲冠军杯（drama/brutal 专属）。
+             stable 档恒无资格 → renderCupTile 走 none 分支（灰卡 + disabled）。 -->
+        <button class="comp-card cup" id="comp-cup-euro" data-cup="euro">
+          <span class="cc-num" id="comp-euro-num">—</span>
+          <span class="cc-lab">欧冠 ›</span>
+          <span class="cc-sub" id="comp-euro-status">—</span>
+        </button>
       </div>
       <p class="muted comp-note">联赛看完整积分榜；每项杯赛看自己的对阵情况与最近 5 场交手。</p>
     </div>
@@ -671,6 +686,20 @@
     </div>
   </div>
 </div>
+<!-- 1205.19 C1：欧洲冠军杯独立面板（与三项国内赛事同构） -->
+<div class="overlay" role="dialog" aria-modal="true" id="ov-cup-euro">
+  <div class="panel">
+    <div class="panel-head"><span>欧洲冠军杯</span><button class="panel-close" data-close="ov-cup-euro">×</button></div>
+    <div class="panel-body">
+      <div class="cc-hero" id="cup-euro-hero"></div>
+      <div class="dcd-stats" id="cup-euro-stats"></div>
+      <h3>对阵情况</h3>
+      <div id="cup-euro-duel"></div>
+      <h3>历史对战<span class="h3-sub">最近 5 场</span></h3>
+      <div id="cup-euro-log"></div>
+    </div>
+  </div>
+</div>
 
 <!-- ===== 生涯面板 ===== -->
 <div class="overlay" role="dialog" aria-modal="true" id="ov-career">
@@ -688,6 +717,8 @@
       <div id="honors-list"></div>
       <h3>赛季履历</h3>
       <div id="career-history"></div>
+      <h3>生涯大事记<span class="h3-sub">换帅 · 管理层 · 袖标 · 定位</span></h3>
+      <div id="career-events"></div>
     </div>
   </div>
 </div>
@@ -715,8 +746,31 @@
       <div class="st-block"><span class="st-k">升档进度</span><b class="st-v" id="st-up">—</b></div>
       <div class="st-block"><span class="st-k">预期上场时间</span><b class="st-v" id="st-expect">—</b></div>
       <div class="st-block"><span class="st-k">近5场评分</span><b class="st-v" id="st-recent">—</b></div>
+      <!-- 1205.15 B1 连续状态条：连续 >=3 场 form 低迷才显示（纯读 matchLog）。
+           与「近5场评分」并列 —— 玩家能区分「状态差」与「踢得差」。
+           form 是当场状态不是能力，文案禁止「实力下降」类措辞。
+           老档 matchLog 无 form 字段 / 伤缺期 → 整块隐藏，不编造。 -->
+      <div class="st-form" id="st-form" style="display:none">
+        <b id="st-form-head">—</b>
+        <span id="st-form-note">—</span>
+      </div>
       <div class="st-block"><span class="st-k">教练态度</span><b class="st-v" id="st-coach">—</b></div>
       <div class="st-block"><span class="st-k">球队预期</span><b class="st-v" id="st-team-expect">—</b></div>
+      <!-- 1205.13 N1 产量预览：把 CA/星级/属性换算成「典型一场能进多少」。
+           口径与实战同源（引擎 outputPreview，零 RNG），只报每场预期 ——
+           实测真实进球/预期 24 样本 sd 0.446、区间 [0.00,1.73]，
+           整季预测的方差远大于均值，报整季数字等于撒谎。
+           门控分解只列净效果 ≠1 的层：8 个真实画像实测份额封顶全部不触顶，
+           starGate 在低星恒 0，照抄「五层」会把玩家引向不起作用的层。 -->
+      <div class="st-output" id="st-output" style="display:none">
+        <div class="st-out-head">
+          <span class="st-out-k">典型一场</span>
+          <b class="st-out-v" id="st-out-main">—</b>
+        </div>
+        <div class="st-out-sub" id="st-out-sub">—</div>
+        <div class="st-out-gates" id="st-out-gates"></div>
+        <div class="st-out-note" id="st-out-note">—</div>
+      </div>
       <!-- 1203.1：球迷态度已移除（杯赛加入后，球队氛围由赛事成绩承载） -->
       <!-- 1205.0c 球员伤病：仅 drama/brutal 且你在伤时显示，stable 整块隐藏。
            伤情 + 康复进度 —— 伤期照常训练，比赛只能观战。 -->
@@ -740,6 +794,22 @@
       <div class="st-board" id="st-board" style="display:none">
         <div class="st-bd-head"><b>管理层目标</b><span id="st-bd-target">—</span></div>
         <div class="st-bd-note" id="st-bd-note">—</div>
+      </div>
+      <!-- 1205.19 C1 欧洲冠军杯资格：拿到席位才显示（drama/brutal 专属）。
+           说清「上季第几换来的」+「下一轮第几周」—— 多出来的那条战线
+           从哪来、什么时候踢，玩家在现状面板一眼看得到。
+           stable / 无资格 → 整块隐藏（与队长块同范式，零 innerHTML 清空）。 -->
+      <div class="st-euro" id="st-euro" style="display:none">
+        <div class="st-eu-head"><b>欧洲冠军杯</b><span id="st-eu-state">—</span></div>
+        <div class="st-eu-note" id="st-eu-note">—</div>
+      </div>
+      <!-- 1205.16 B2 关键战后果：本赛季最近一场关键战的新闻（纯读 eventsLog）。
+           赛前打了标、赛后什么都没有，标记就成了装饰 —— 这里补上「这场不一样」。
+           与管理层目标块并列：上面是他们的要求，下面是他们对结果的反应。
+           无记录（普通比赛 / 老档）→ 整块隐藏，不编造。 -->
+      <div class="st-keyc" id="st-keyc" style="display:none">
+        <b id="st-keyc-head">—</b>
+        <span id="st-keyc-note">—</span>
       </div>
     </div>
   </div>
@@ -781,6 +851,10 @@
       <div id="rt-grade" class="rt-grade">—</div>
       <div id="rt-grade-note" class="rt-grade-note"></div>
     </div>
+    <!-- 1205.14 A1（P5）：评级分量披露 —— 评级不能是黑箱。
+         七项分量逐项亮分 + 门槛刻度，玩家看得见「差在哪一项」。
+         老存档 legacy 无 parts 字段时整块隐藏（不伪造构成）。 -->
+    <div class="rt-parts" id="rt-parts"></div>
     <div class="rt-stats" id="rt-stats"></div>
     <div class="rt-trophies" id="rt-trophies"></div>
     <div class="rt-seasons" id="rt-seasons"></div>
@@ -822,6 +896,8 @@
     <div class="os-kicker">OFF-SEASON</div>
     <h2 id="os-title">休赛期</h2>
     <p id="os-sub">合同、报价与去向都在这里处理</p>
+    <!-- 1205.5 T4②：本窗口还能做什么 —— 单一结论行，不用点开 3 个面板拼全貌 -->
+    <p class="os-window-note" id="os-window-note"></p>
   </header>
   <div class="os-body">
     <div class="tiles">
@@ -1017,6 +1093,7 @@
       </div>
       <div class="ap-tabs" id="ap-tabs"></div>
       <div class="ap-list" id="ap-list"></div>
+      <button class="ap-fold" id="ap-fold" style="display:none"></button>
       <div class="ap-log" id="ap-log"></div>
     </div>
   </div>
@@ -1061,6 +1138,11 @@
       <div class="vo-bar" id="vo-bar"></div>
       <div class="vo-legend" id="vo-legend"></div>
       <div class="vo-why" id="vo-why">—</div>
+      <div class="vo-gap" id="vo-gap" style="display:none"></div>
+      <!-- 1205.11 P3：首季专属低门槛诉求「申请加练」。
+           独立区块（不混进 vo-reqs 四卡）—— 它不占四卡预算、
+           不封转会路线，混排会让玩家以为提了它就不能示好。 -->
+      <div class="vo-drill" id="vo-drill" style="display:none"></div>
       <div class="vo-reqs" id="vo-reqs"></div>
       <div class="vo-log" id="vo-log"></div>
     </div>
@@ -1074,19 +1156,27 @@
     <div class="panel-body">
       <div id="slot-list"></div>
       <button id="slot-discard" class="btn" style="display:none;width:100%;background:var(--bg);color:var(--ink);margin-top:4px">放弃本次存档</button>
+      <div class="slot-io" id="slot-io">
+        <div class="slot-io-note">存档只存在这台设备的浏览器里。换设备或清理缓存会丢档 —— 导出一份 JSON 备份更稳妥。</div>
+        <div class="slot-io-btns">
+          <button id="slot-export" class="btn slot-io-btn">导出备份</button>
+          <button id="slot-import" class="btn slot-io-btn">导入备份</button>
+        </div>
+        <input type="file" id="slot-import-file" accept=".json,application/json" style="display:none">
+      </div>
     </div>
   </div>
 </div>
 
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
 
 <!-- 依赖顺序：配置数据 → 联赛内核 → 杯赛内核 → 仿真引擎 → 界面交互 -->
-<script src="js/leagues.js?v=202612052100"></script>
-<script src="js/data.js?v=202612052100"></script>
-<script src="js/league.js?v=202612052100"></script>
-<script src="js/cups.js?v=202612052100"></script>
-<script src="js/engine.js?v=202612052100"></script>
-<script src="js/ui.js?v=202612052100"></script>
+<script src="js/leagues.js?v=2026120519100"></script>
+<script src="js/data.js?v=2026120519100"></script>
+<script src="js/league.js?v=2026120519100"></script>
+<script src="js/cups.js?v=2026120519100"></script>
+<script src="js/engine.js?v=2026120519100"></script>
+<script src="js/ui.js?v=2026120519100"></script>
 </body>
 </html>

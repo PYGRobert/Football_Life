@@ -75,9 +75,68 @@ function cupTierStrength(tier){
     atk:t.atk, def:t.def, style:t.style, ca:t.ca
   }));
 }
+/* ---------- 1205.19 C1 欧洲冠军杯资格 ----------
+   现实口径：上季本国顶级联赛前 EURO_QUALIFY_POS 名（前 4）进欧冠。
+   三条硬门：
+     ① narrative 开关 euroCup —— stable 恒 false，整段跳过（零 RNG、
+        零周历占用，stable 逐比特基线不变）；
+     ② 当前仍在英超（clubTier===1）—— 降级了就没了；
+     ③ 上季**也在英超**且名次 ≤4（hist.tier===1）——
+        升班马首季没有上季顶级联赛名次，不能凭空发资格。
+   首季（history 为空）恒无资格：生涯第一年从低级别打起，
+   欧洲赛场是「打上去才有」的回报，不是开局赠品。
+   纯函数，零 RNG（读 history + narrativeCfg，不掷骰）。 */
+function cupEuroQualified(g){
+  const gg=g||G;
+  if(!gg) return false;
+  if(!narrativeCfg(gg).euroCup) return false;
+  if(+gg.clubTier!==1) return false;
+  const hist=(gg.history&&gg.history.length)?gg.history[gg.history.length-1]:null;
+  if(!hist||typeof hist.tier!=='number'||hist.tier!==1) return false;
+  const pos=hist.standing;
+  return typeof pos==='number'&&pos>=1&&pos<=EURO_QUALIFY_POS;
+}
+/* 欧洲豪门签表池：英超名册按 **CA 降序** 取前 EURO_POOL_SIZE 支，
+   攻防**同时** ×EURO_STRENGTH_MUL（净强度 ×M²，见 data.js 常量注释）。
+   ------------------------------------------------------------
+   为什么不用 cupTierStrength(1) 直接取前 16：那个数组是**池位顺序**
+   （名册顺序），不是强度顺序。名册本身大致按强弱排，但玩家队会顶掉
+   一个池位、班底漂移也会改排序，所以必须显式按 CA 排。
+   为什么不按 atk*def 排：那是「攻强守弱」偏置，会选到狼队/伯恩利这类
+   中游队，净强度反而低于争冠档（探针首轮实测教训）。
+   ------------------------------------------------------------
+   玩家队处理：沿用 cupBuildPool 的同名同级别替换（含 clubBoost 补强
+   与「玩家存在感」加成，练强了真的能带动球队赢欧战）。
+   玩家不在前 16（资格=上季前 4，但当季班底可能掉出前 16）→
+   顶掉最弱的一席，保证 16 队签表数学不崩。
+   全程零 rnd()：leagueStrength 是纯函数，排序与缩放都是确定性运算。 */
+function cupEuroPool(g){
+  const gg=g||G;
+  const base=cupBuildPool(CUP_DEFS.fa,gg).filter(t=>t.tier===1);
+  base.sort((a,b)=>(b.ca||0)-(a.ca||0));
+  const pool=base.slice(0,EURO_POOL_SIZE).map(t=>Object.assign({},t,{
+    atk:t.atk*EURO_STRENGTH_MUL,
+    def:t.def*EURO_STRENGTH_MUL,
+    entry:0, euro:true
+  }));
+  if(!pool.some(t=>t.isPlayer)){
+    const me=gg.league&&gg.league.teams?gg.league.teams[gg.clubIdx]:null;
+    if(me){
+      pool[EURO_POOL_SIZE-1]={name:me.name,tier:1,idx:+gg.clubIdx,
+        crestKey:me.crestKey||gg.clubCrestKey||('1-'+gg.clubIdx),
+        atk:me.atk,def:me.def,style:me.style,ca:me.ca,
+        entry:0,isPlayer:true,euro:true};
+    }
+  }
+  return pool;
+}
 /* 构建签表池：所有有资格级别的球队，各带 entry（进场轮次）。
    玩家那一队替换成运行时数据，保证「练强了真的能带动球队赢杯赛」。 */
 function cupBuildPool(def, G_){
+  /* 1205.19 C1：欧洲冠军杯走独立对手池（欧洲豪门，见 cupEuroPool）。
+     必须放在函数最前 —— cupEuroPool 内部会反过来调本函数取 fa 池，
+     若放在后面会无限递归。 */
+  if(def&&def.continental) return cupEuroPool(G_);
   const pool=[];
   def.tiers.forEach(tier=>{
     const entry=cupEntryRound(def,tier);
@@ -139,6 +198,16 @@ function initCups(G_){
     const def=CUP_DEFS[id];
     if(!def) return;
     if(!cupEligible(def,g.clubTier)){ cups[id]=null; return; }
+    /* 1205.19 C1：欧洲冠军杯 —— 上季英超前 4 才有资格，且只在
+       drama/brutal 开放（stable 的 euroCup:false → 恒 null）。
+       无资格时置 null：不占周历、不构成双赛周、零 RNG。
+       放在社区盾分支之前：两者都是「资格另行判定」，但欧战是 16 队签表，
+       走 cupNewState 的通用路径（对手池由 cupBuildPool 的 continental 分支给）。 */
+    if(def.continental){
+      if(!cupEuroQualified(g)){ cups[id]=null; return; }
+      cups[id]=cupNewState(def,g);
+      return;
+    }
     /* 社区盾是邀请赛：只有「上季英超冠军 / 上季足总杯冠军」才参加。
        玩家不是这两家 → 本届社区盾与玩家无关，置 null（不占周历）。 */
     if(def.invitational){
@@ -890,6 +959,7 @@ function settleCupMatch(m,cupId,appearance,g){
     if(cupId==='fa') add('fa_win');
     if(cupId==='lc') add('lc_win');
     if(cupId==='shield') add('shield_win');
+    if(cupId==='euro') add('euro_win');   /* 1205.19 C1 */
   }
   if(giantKill) add('giant_kill');
   if(m.penalties&&m.penalties.decisive) add('pen_hero');

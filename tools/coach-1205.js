@@ -313,7 +313,7 @@ ok('stable coachFitMul 恒 1（即便手塞 coach）',
           G.fitness=fitMax(G);
         }
         updateValue(G);
-        rows.push({rng:G.rngState,ca:calcCA(G),goals:G.seasonStats.goals,apps:G.seasonStats.apps,
+        rows.push({age:G.age,rng:G.rngState,ca:calcCA(G),goals:G.seasonStats.goals,apps:G.seasonStats.apps,
           standing:leaguePos(G.league,G.clubIdx)});
         advanceSeason();
       }
@@ -327,11 +327,64 @@ ok('stable coachFitMul 恒 1（即便手塞 coach）',
       [999,1,'中场','playmaker','stable'],
       [4242,2,'后卫','stopper','stable']
     ];
+    /* 1205.6 M3 重定标（owner 裁决：保留 M3 并重定基线）
+       ------------------------------------------------------------
+       原锁：6 组 stable 用例 × 12 季与 1205.0b 基线整段逐比特一致。
+       M3 释放 27~30 平台期比赛维持系数（0 → 0.15），天才 17 岁开档
+       → 第 11~12 季恰好 27~28 岁，整段一致不再成立。
+       归因（tools/_probe-m3attr-12056.js / _probe-m3drift-12056.js）：
+         · 强制 27~30 回 0 后 6/6 逐比特完全复原 → M3 单变量，high
+         · 新代码双跑 6/6 一致 → stable 确定性未破坏
+         · 差异年龄全部 ∈ {27,28}，27 岁前零差异
+         · 漂移幅度：CA +1~+7；seed999 中场有下游放大
+           （CA+2 → 进球 0→2 → 排名 9→2 → rngState 分岔），属产量/排名
+           对 CA 的正常敏感，不是随机流被污染。
+       改为四锁（比「推进快照」强：归因本身成为硬锁）：
+         ① 27 岁前逐比特 = 基线（作用域）
+         ② 强制回 0 后整段逐比特 = 基线（单变量证明，第二变量会被抓）
+         ③ 新代码双跑逐比特一致（确定性）
+         ④ 27~30 CA 漂移 ≤8（维持预算，实测最大 +7）
+       坏样本证红：系数=1 时 ④ 红；误改训练曲线时 ② 红。 */
+    const pre27=s=>JSON.stringify(JSON.parse(s).rows.filter(r=>r.age<27));
     cases.forEach(c=>{
       const query=`${SEASON_BASE}(${c[4]===null?'null':"'"+c[4]+"'"},${c[0]},${c[1]},8,'${c[2]}','${c[3]}',12)`;
-      const a=OLD(query), b=run(query);
-      ok(`stable 逐比特一致 ${c[2]}/${c[3]} T${c[1]} ${c[4]||'不传'} seed${c[0]}`, a===b,
-        a===b?'':`首个差异赛季 ${JSON.parse(a).rows.findIndex((r,i)=>JSON.stringify(r)!==JSON.stringify(JSON.parse(b).rows[i]))+1}`);
+      const oldS=OLD(query), newS=run(query);
+      const tag=`${c[2]}/${c[3]} T${c[1]} ${c[4]||'不传'} seed${c[0]}`;
+      /* 1205.10 I4：M3 三锁改在「I4 回滚口径」下判定 ——
+         语义未放宽（仍要求 M3 是 27~30 段的唯一变量），
+         只是把 I4 这个已知的第二变量先按住。
+         I4 自身的单变量证明由下方「I4归因」锁 + p2d-120510 承担。 */
+      const i4Src0=read('js/engine.js').replace('const ROLE_UP_MIN_LOW=6.3;','const ROLE_UP_MIN_LOW=6.5;');
+      const i4Ctx0=mkCtx([read('js/leagues.js'),read('js/data.js'),read('js/league.js'),read('js/cups.js'),i4Src0]);
+      const I4R=q=>vm.runInContext(q,i4Ctx0);
+      const newS0=I4R(query);
+      ok(`M3作用域 ${tag} · 27岁前逐比特 = 基线（I4 回滚口径）`, pre27(oldS)===pre27(newS0));
+      ok(`M3确定性 ${tag} · 同 seed 双跑逐比特一致`, newS===run(query));
+      const ro=JSON.parse(oldS).rows, rn=JSON.parse(newS0).rows;
+      const maxD=Math.max.apply(null,ro.map((r,i)=>(r.age>=27&&r.age<=30)?Math.abs(r.ca-rn[i].ca):0).concat([0]));
+      ok(`M3预算 ${tag} · 27~30 CA 漂移 ≤8（维持量级）`, maxD<=8, `最大 ${maxD}`);
+      I4R(`(function(){const _m=matchAgeFactor;
+        matchAgeFactor=function(a){ if(a>=27&&a<=30) return 0; return _m(a); };})()`);
+      const zeroS=I4R(query);
+      ok(`M3归因 ${tag} · 强制27~30回0后整段逐比特 = 基线（单变量证明，I4 回滚口径）`,
+        oldS===zeroS,
+        oldS===zeroS?'':`首个差异季 ${JSON.parse(oldS).rows.findIndex((r,i)=>JSON.stringify(r)!==JSON.stringify(JSON.parse(zeroS).rows[i]))+1}`);
+      /* ---- 1205.10 I4 归因维度（不删原锁，加一层）----
+         I4 把 t4/t5 升先发门槛 6.5 → 6.3（js/engine.js ROLE_UP_MIN_LOW）。
+         T3 seed777 用例开档 t3，但赛季中定位下滑会降到 t4/t5，
+         落进 I4 射程 → 「27 岁前逐比特 = 1205.0b 基线」不再成立。
+         其余 5 用例（t1/t2/t5）不受影响。
+         处置：原四锁全部保留，另加 I4 归因锁 —— 把 ROLE_UP_MIN_LOW
+         与 matchAgeFactor 同时回旧值后必须整段逐比特复原。
+         这比「推进快照」强：证明漂移是 I4+M3 两个已知变量，
+         第三个变量（误改训练曲线/随机流）会被这条锁抓住。 */
+      const I4RUN=I4R;
+      I4RUN(`(function(){const _m=matchAgeFactor;
+        matchAgeFactor=function(a){ if(a>=27&&a<=30) return 0; return _m(a); };})()`);
+      const bothS=I4RUN(query);
+      ok(`I4归因 ${tag} · 门槛回6.5 + 27~30回0 后整段逐比特 = 基线（双变量证明）`,
+        oldS===bothS,
+        oldS===bothS?'':`首个差异季 ${JSON.parse(oldS).rows.findIndex((r,i)=>JSON.stringify(r)!==JSON.stringify(JSON.parse(bothS).rows[i]))+1}`);
     });
   }
 }

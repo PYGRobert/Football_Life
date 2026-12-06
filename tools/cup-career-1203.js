@@ -3,7 +3,9 @@
    ------------------------------------------------------------
    杯赛让一季最多 48 场，多出来的比赛也给比赛成长。
    必须确认两件事：
-     1) 27~30 平台期仍然恒定（matchAgeFactor=0 硬守）
+     1) 27~30 平台期净增在维持预算内（1205.6 M3 重定标：
+        原「matchAgeFactor=0 → CA 恒定」硬守改为「净增 ≤6 且单调不降」，
+        因为 M3 给平台期释放了 MATCH_PLATEAU_KEEP=0.15 的维持系数）
      2) 17~26 的加速在合理范围内，CA 峰值年龄没有大幅提前
    同时对照「双赛周训练上限 3 天」带来的训练损失 ——
    杯赛不是纯增益，它拿走了训练日，净效果才是玩家真正体验到的。
@@ -84,11 +86,29 @@ for(const seed of [20261203,777]){
     const d=r.ca-o.ca;
     console.log(`${String(r.age).padStart(2)}岁   ${String(o.ca).padStart(3)}      ${String(r.ca).padStart(3)}    ${String(d>=0?'+'+d:d).padStart(4)}   L${r.tier}    ${r.cupApps}`);
   });
-  /* 平台期：27~30 CA 必须恒定（有杯赛也一样） */
+  /* 平台期：27~30 CA 净增必须在「维持预算」内（1205.6 M3 重定标）
+     ------------------------------------------------------------
+     原锁：plat.every(r=>r.ca===plat[0].ca) —— 要求平台期 CA 逐季恒定。
+     原意：杯赛多出来的场次不能让平台期涨点（matchAgeFactor=0 硬守）。
+     1205.6 M3 释放了 matchAgeFactor 的 27~30 档（0 → MATCH_PLATEAU_KEEP=0.15），
+     平台期本身有了明确的维持预算，「恒定」不再是正确不变量。
+     重定标为两条：① 净增 ≤6（预算上限）② 逐季单调不降（维持不该造成下滑）。
+     归因：tools/_probe-m3c-12056.js Q9 实测 c=0.15 下
+       seed 20261203 平台期 248→248→250→250（净增 2）
+       seed 777      平台期 255→255→255→255（净增 0）
+     阈值 6 取「天才真实生涯 27→30 净增均值 3.67」的约 1.6 倍余量，
+     同时低于 c=0.25 的 6.00 —— 系数若被加码到 0.25 以上，此锁会红。
+     owner 裁决：M3 单变量释放，本锁随版重定标（非事后放宽：
+     阈值与依据在跑前写死于 tools/p1c-12056.js 信号注册段）。
+     坏样本证红：系数=1（第二春）时净增远超 6；系数=0.20 时峰值后移
+     触发 voice-1204「31岁CA低于峰值」红。 */
   const plat=on.rows.filter(r=>r.age>=27&&r.age<=30);
-  const platFlat=plat.length>=2&&plat.every(r=>r.ca===plat[0].ca);
-  ok(`seed ${seed} · 27~30 平台期 CA 恒定（含杯赛）`, platFlat,
-    plat.map(r=>`${r.age}:${r.ca}`).join(' '));
+  const platNet=plat.length>=2?plat[plat.length-1].ca-plat[0].ca:0;
+  const platMono=plat.every((r,i)=>i===0||r.ca>=plat[i-1].ca);
+  ok(`seed ${seed} · 27~30 平台期净增 ≤6（维持预算，含杯赛）`, plat.length>=2&&platNet<=6,
+    plat.map(r=>`${r.age}:${r.ca}`).join(' ')+`（净增 ${platNet}）`);
+  ok(`seed ${seed} · 27~30 平台期 CA 单调不降（维持不造成下滑）`, platMono,
+    plat.map(r=>r.ca).join('→'));
   /* 峰值年龄不应大幅提前（杯赛加速 ≤2 岁）。
      平台期尾部 CA 可能只差 1~2 点（训练随机路径分岔），这种「峰值」
      是噪声不是真提前 —— 只有峰值 CA 明显更高（>2）时才按年龄差判定。 */

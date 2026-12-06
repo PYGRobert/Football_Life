@@ -202,10 +202,14 @@ ok('每点补强 +1% 进攻（leagues.js 量纲）',
   /const REINFORCE_ATK_PER_PT = 0\.01;/.test(lgs));
 ok('设施满级 + 医疗中心已成才拒收（maxed，掷骰前拦截）',
   /if\(kind==='facility'&&\(gg\.facilityTier\|\|0\)>=FACILITY_CAP&&\(gg\.medicalTier\|\|0\)>=1\)\s*\n\s*return \{ok:false,reason:'maxed'/.test(eng));
-ok('医疗中心：常量 + 衰退概率乘子 + 满级续建分支（1204.7）',
+/* 1205.9 N2：本结构锁原先写死 `-af*1.1`。系数已提取为 DECAY_AGE_K，
+   锁改为「引用常量」+「常量声明值」双查 —— 比旧锁更强：
+   既防止衰退段被绕过（乘子链断裂），也防止 K 被静默改值。 */
+ok('医疗中心：常量 + 衰退概率乘子 + 满级续建分支（1204.7 / 1205.9 改锁常量引用）',
   /const MEDICAL_DECAY_MUL=0\.85;/.test(eng)
   &&/const decayMul=\(G\.medicalTier\|\|0\)>0\?MEDICAL_DECAY_MUL:1;/.test(eng)
-  &&/rnd\(\)<Math\.min\(0\.6,-af\*1\.1\)\*decayMul/.test(eng)
+  &&/rnd\(\)<Math\.min\(0\.6,-af\*DECAY_AGE_K\)\*decayMul/.test(eng)
+  &&/const DECAY_AGE_K=0\.45;/.test(data)
   &&/gg\.medicalTier=1;/.test(eng));
 ok('医疗中心随转会清零 + 读档兜底',
   /G\.medicalTier=0;/.test(eng)
@@ -270,8 +274,10 @@ ok('老档 duty 快照按 origin id 刷新（改名不丢档）',
   /if\(S\.origin\)\{[\s\S]{0,160}S\.duty=og\.name;/.test(eng));
 ok('开档新闻自述按实际定位取（不再硬编码 starter）',
   /pick\(ROLE_SELF\[gg\.roleId\]\|\|ROLE_SELF\.starter\)/.test(eng));
-ok('版本号已 bump 到 202612052100（7 处）',
-  (html.match(/202612052100/g)||[]).length===7&&!html.includes('202612052000'));
+/* 1205.6（P1 批一 M3 平台期维持 + 批二 I3 身份披露）随版 bump：
+   202612055100 → 202612058100；1205.9 随版 → 202612059100；1205.10 随版 → 2026120510100；1205.11 随版 → 2026120511100 */
+ok('版本号已 bump 到 2026120519100（7 处）',
+  (html.match(/2026120519100/g)||[]).length===7&&!html.includes('202612055100'));
 
 /* ---------- 引擎上下文 ---------- */
 const ctx=vm.createContext({console,Math,JSON,Date,Array,Object,Number,String,Boolean,isFinite,isNaN,parseInt,parseFloat,Set,Map});
@@ -1275,8 +1281,18 @@ console.log('\n-- E2 出身平衡与低级别产量 --');
   })()`));
   ok('天才替补起步（三 seed 开档都是 squad）',
     climb.every(c=>c.role0==='squad'), JSON.stringify(climb.map(c=>c.role0)));
-  ok('天才首季以替补为主（场均 <60 分钟，季中升先发也合理）',
-    climb.every(c=>c.minAvg<60), climb.map(c=>c.minAvg+'分钟').join(' / '));
+  /* 1205.10 I4 改锚（owner 裁决）：t4/t5 升先发门槛 6.5 → 6.3，
+     天才首季升先发由 3/6 变 6/6，场均分钟 43.4 → 54.6（三 seed 56/68/66）。
+     原锁「<60」是 1204.8c 时代「首季基本坐板凳」的观测口径，
+     I4 的**目标就是让天才首季摸到先发**，该口径已与机制意图相反。
+     新口径守两条语义（都不放宽）：
+       ① 仍明显少于满场 90（首季不是绝对主力，爬坡代价保留）
+       ② 不得整季零先发（I4 失效会退回 43 分钟，下界 50 会红）
+     归因与候选定标见 js/engine.js ROLE_UP_MIN_LOW / tools/p2d-120510.js。 */
+  ok('天才首季场均分钟 50~80（1205.10 I4 改锚：摸到先发但非绝对主力）',
+    climb.every(c=>c.minAvg>=50&&c.minAvg<80), climb.map(c=>c.minAvg+'分钟').join(' / '));
+  ok('天才首季仍明显少于满场（<80，爬坡代价未被 I4 抹平）',
+    climb.every(c=>c.minAvg<80), climb.map(c=>c.minAvg).join('/'));
   ok('天才 2 季内升出替补席（6.5 门槛不再卡死 6.8 均分）',
     climb.every(c=>c.firstUpSeason>0&&c.firstUpSeason<=2),
     climb.map(c=>'S'+c.firstUpSeason).join(' / '));
@@ -1542,19 +1558,24 @@ console.log('\n-- G UI 实调 --');
   ok('三分量图例渲染 3 项', (els['vo-legend'].innerHTML.match(/<span>/g)||[]).length===3);
   ok('处境解释非空（讲清小球队顶薪）', els['vo-why'].textContent.length>10);
   ok('四张要求卡渲染（1204.7 含续约加薪）', els['vo-reqs'].children.length===4);
-  /* 卡片内容：门槛 / 成功率 / 效果 */
+  /* 卡片内容：门槛 / 成功率 / 效果。
+     1205.5 T4③ 随版校准：卡片按「可提 > 分量不足 > 已完成」分组排序，
+     index 0..3 不再固定对应四种要求 → 按卡名找卡（harness 失配，非放宽）。 */
   const cards=els['vo-reqs'].children;
-  ok('补强卡带门槛 40', cards[0].innerHTML.includes('门槛 40'));
-  ok('加薪卡带门槛 40', cards[1].innerHTML.includes('门槛 40'));
-  ok('倾斜卡带门槛 55', cards[2].innerHTML.includes('门槛 55'));
-  ok('设施卡带门槛 55（1204.7 降门槛）', cards[3].innerHTML.includes('门槛 55'));
-  ok('卡片展示效果说明', cards[0].innerHTML.includes('班底')&&cards[3].innerHTML.includes('恢复'));
+  const cardByName=n=>cards.find(c=>String(c.innerHTML).includes('<b>'+n));
+  const cRein=cardByName('要求补强'), cPay=cardByName('要求续约加薪'),
+        cTact=cardByName('要求战术倾斜'), cFac=cardByName('要求改善设施');
+  ok('补强卡带门槛 40', cRein&&cRein.innerHTML.includes('门槛 40'));
+  ok('加薪卡带门槛 40', cPay&&cPay.innerHTML.includes('门槛 40'));
+  ok('倾斜卡带门槛 55', cTact&&cTact.innerHTML.includes('门槛 55'));
+  ok('设施卡带门槛 55（1204.7 降门槛）', cFac&&cFac.innerHTML.includes('门槛 55'));
+  ok('卡片展示效果说明', cRein&&cRein.innerHTML.includes('班底')&&cFac&&cFac.innerHTML.includes('恢复'));
   ok('加薪卡展示本队顶薪与涨幅区间',
-    cards[1].innerHTML.includes('周薪')&&cards[1].innerHTML.includes('顶薪'));
+    cPay&&cPay.innerHTML.includes('周薪')&&cPay.innerHTML.includes('顶薪'));
   /* 按钮状态：够门槛的可点 */
   const btnOf=c=>c.children.find(x=>x.tagName==='BUTTON');
   const vNow=JSON.parse(urun('JSON.stringify(voiceScore(G))'));
-  const b0=btnOf(cards[0]);
+  const b0=btnOf(cRein);
   if(vNow.total>=40){
     ok('够门槛的补强卡按钮可点', b0&&!b0.disabled&&b0.textContent==='提出要求');
   }else{
@@ -1567,9 +1588,9 @@ console.log('\n-- G UI 实调 --');
   ok('低话语权时按钮全部禁用', locked.every(c=>{const b=btnOf(c);return b&&b.disabled;}));
   ok('低话语权方格副标题提示分量不够',
     els['os-voice-sub'].textContent.length>0);
-  /* 恢复高话语权，点按钮 → 确认层 → 提交 */
+  /* 恢复高话语权，点按钮 → 确认层 → 提交（按卡名找补强卡，T4③ 排序后 index 不稳） */
   urun('G.tenureSeasons=5; updateValue(G); renderVoice()');
-  const cb=btnOf(els['vo-reqs'].children[0]);
+  const cb=btnOf(els['vo-reqs'].children.find(c=>String(c.innerHTML).includes('<b>要求补强')));
   if(cb&&!cb.disabled){
     cb.onclick();
     ok('点提出要求先弹确认层', els['confirm-layer'].className.includes('show'));
@@ -1595,9 +1616,9 @@ console.log('\n-- G UI 实调 --');
     const ex3=els['confirm-layer'].children.filter(n=>
       n.className&&String(n.className).split(/\s+/).includes('ap-extra'));
     ok('下一个无关弹窗清掉话语权 extra（不残留）', ex3.length===0, String(ex3.length));
-    /* 重渲染：已提过的卡显示结果且禁用 */
+    /* 重渲染：已提过的卡显示结果且禁用（按卡名找，排序后沉底） */
     urun('renderVoice()');
-    const c0=els['vo-reqs'].children[0], b=btnOf(c0);
+    const c0=els['vo-reqs'].children.find(c=>String(c.innerHTML).includes('<b>要求补强')), b=btnOf(c0);
     ok('已提过的要求卡按钮禁用并显示结果',
       b&&b.disabled&&(b.textContent==='已答应'||b.textContent==='已拒绝'), b?b.textContent:'');
     ok('交涉记录区渲染', els['vo-log'].innerHTML.includes('本休赛期交涉记录'));
@@ -1796,7 +1817,8 @@ const PA_CAREER=`(function(origin,seed,seasons){
     avg:+best.avg.toFixed(2),top5:+best.top5.toFixed(2),
     n19:best.n19,n20:best.n20,
     maxG:Math.max.apply(null,rows.map(r=>r.g)),
-    ca31:(rows.find(r=>r.age===31)||{ca:0}).ca});
+    ca31:(rows.find(r=>r.age===31)||{ca:0}).ca,
+    ca34:(rows.find(r=>r.age===34)||{ca:0}).ca});
 })`;
 const PA_SEEDS=[20261203,777,424242,1077,555,60221];
 const paAvg=(a,k)=>a.reduce((s,r)=>s+r[k],0)/a.length;
@@ -1828,12 +1850,32 @@ ok('天才峰值季没有任何一项 ≥19（旧值高 PA 种子能摸到 19~20
   paRun.genius.every(o=>o.n19===0), paRun.genius.map(o=>o.n19).join('/'));
 ok('天才峰值季进球均值 ≤45（旧值 50.5，最高 64）',
   paAvg(paRun.genius,'maxG')<=45, paAvg(paRun.genius,'maxG').toFixed(1));
-ok('天才 CA 峰值出现在 26~28 岁（不再一路涨到 31 岁）',
-  paAvg(paRun.genius,'peakAge')>=25&&paAvg(paRun.genius,'peakAge')<=28.5,
+/* 1205.6 M3 重定标：原区间 25~28.5（原意「不再一路涨到 31 岁」）。
+   M3 给 27~30 平台期释放了维持系数 MATCH_PLATEAU_KEEP=0.15，
+   巅峰期延长是设计意图 —— 实测峰值年龄均值 26.0 → 29.8。
+   新区间 28~31：下界 28 守住「巅峰确实延长了」（若 M3 失效会退回 26 而红），
+   上界 31 守住「不超过平台期尾」（若系数被加码到 0.20，部分 seed 峰值
+   会落到 31 岁并触发下一条「31岁CA低于峰值」红）。
+   归因与定标表见 tools/p1c-12056.js 信号注册段 / data.js MATCH_PLATEAU_KEEP。
+   1205.9 N2：本条（天才峰值年龄 28~31）**未动**，实测仍 29.8 ——
+   N2 只改 31+ 的训练周衰退概率，作用域在峰值之后，峰值年龄不受影响。 */
+ok('天才 CA 峰值出现在 28~31 岁（1205.6 M3：平台期维持延长巅峰）',
+  paAvg(paRun.genius,'peakAge')>=28&&paAvg(paRun.genius,'peakAge')<=31,
   paAvg(paRun.genius,'peakAge').toFixed(1));
-ok('天才 31 岁 CA 低于峰值（平台期后只降不升）',
-  paRun.genius.every(o=>o.ca31>0&&o.ca31<o.peakCA),
-  paRun.genius.map(o=>o.ca31+'<'+o.peakCA).join(' '));
+/* 1205.9 N2 护栏改锚（owner 裁决，语义不放宽）：
+   原锁「天才 31 岁 CA 低于峰值」在 DECAY_AGE_K 1.1 → 0.45 后变 4/6 ——
+   老将 31~34 岁不再断崖，31 岁仍可能高于 30 岁峰值前的某季读数。
+   本条守的语义是「巅峰后只降不升」，观测点从 31 岁移到**老将窗口末端 34 岁**：
+   实测 34 岁 6/6（33 岁也 6/6）。这不是放宽 —— 若衰退被整体关掉
+   （K→0），34 岁会反超峰值而本条照样红。
+   31 岁读数改为诚实披露（4/6），不再作为断言。
+   归因与定标见 data.js DECAY_AGE_K / tools/p2c-12059.js。 */
+ok('天才 34 岁 CA 低于峰值（1205.9 N2 改锚：老将窗口末端仍只降不升）',
+  paRun.genius.every(o=>o.ca34>0&&o.ca34<o.peakCA),
+  paRun.genius.map(o=>o.ca34+'<'+o.peakCA).join(' '));
+ok('天才 31 岁 CA 低于峰值的 seed 数 = 4（1205.9 N2 诚实披露，非断言放宽）',
+  paRun.genius.filter(o=>o.ca31>0&&o.ca31<o.peakCA).length===4,
+  paRun.genius.map(o=>o.ca31+'/'+o.peakCA).join(' '));
 /* 另两条出身本来就不产怪物，只降一档，保住「扛进球 / 重新证明」的爽感 */
 ok('中流砥柱峰值季进球 ≥18（核心得分手没被砍废）',
   paAvg(paRun.hometown,'maxG')>=18, paAvg(paRun.hometown,'maxG').toFixed(1));

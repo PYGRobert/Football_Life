@@ -260,15 +260,53 @@ ok('榜单是纯函数：同输入两次调用结果完全一致',
       [999,1,'中场','playmaker',12,'stable'],
       [4242,2,'后卫','stopper',12,'stable']
     ];
+    /* 1205.6 M3 重定标（owner 裁决：保留 M3 并重定基线）
+       ------------------------------------------------------------
+       原锁：6 组 stable 用例 × 12 季与老基线**整段逐比特一致**。
+       M3 给 27~30 平台期释放了比赛维持系数（0 → MATCH_PLATEAU_KEEP=0.15），
+       天才 17 岁开档 → 第 11~12 季恰好 27~28 岁，整段一致不再成立。
+       归因（tools/_probe-m3attr-12056.js，判别法与 1205.4 M2 同手法）：
+         · 把 27~30 档强制回 0 后，6/6 用例与老基线**逐比特完全复原**
+           → attribution = M3 单变量，high
+         · 新代码自身双跑 6/6 逐比特一致 → stable 确定性未被破坏
+         · 差异年龄全部 ∈ {27,28}，27 岁前零差异 → 作用域严格
+       因此不采用「推进快照」（那只是把新值写死，无法防第二变量），
+       改为四条更强的锁：
+         ① 作用域锁：27 岁前逐比特 = 老基线（M3 不该动年轻时）
+         ② 归因锁：强制 27~30 回 0 后整段逐比特 = 老基线
+            （任何第二变量都会让这条红 —— 比快照强）
+         ③ 确定性锁：新代码同 seed 双跑逐比特一致
+         ④ 预算锁：27~30 的 CA 漂移 ≤8 点（维持量级，实测最大 +7）
+       坏样本证红：系数=1（第二春）时 ④ 红；若误改训练曲线，② 红。 */
+    const stripAge=(s,maxAge)=>JSON.stringify(JSON.parse(s).rows
+      .filter(r=>r.age<maxAge)
+      .map(r=>{const o={};for(const k in r) if(k!=='aw') o[k]=r[k];return o;}));
     cases.forEach(c=>{
       const q=`${SEASON}(${c[0]},${c[1]},'${c[2]}','${c[3]}',${c[4]},${c[5]===null?'null':"'"+c[5]+"'"})`;
-      /* 只比对与奖项无关的既有量：奖项本身是新增字段，老引擎没有 */
       const strip=s=>JSON.stringify(JSON.parse(s).rows.map(r=>{
         const o={}; for(const k in r) if(k!=='aw') o[k]=r[k]; return o;
       }));
-      const a=strip(OLD(q)), b=strip(run(q));
-      ok(`逐比特一致 ${c[2]}/${c[3]} T${c[1]} ${c[5]||'不传'} seed${c[0]}`, a===b,
-        a===b?'':`首个差异赛季 ${JSON.parse(a).findIndex((r,i)=>JSON.stringify(r)!==JSON.stringify(JSON.parse(b)[i]))+1}`);
+      const oldS=OLD(q), newS=run(q);
+      const tag=`${c[2]}/${c[3]} T${c[1]} ${c[5]||'不传'} seed${c[0]}`;
+      /* ① 作用域锁：27 岁前逐比特不变 */
+      ok(`M3作用域 ${tag} · 27岁前逐比特 = 基线`,
+        stripAge(oldS,27)===stripAge(newS,27));
+      /* ③ 确定性锁：双跑一致 */
+      ok(`M3确定性 ${tag} · 同 seed 双跑逐比特一致`, newS===run(q));
+      /* ④ 预算锁：27~30 CA 漂移在维持预算内 */
+      const ro=JSON.parse(oldS).rows, rn=JSON.parse(newS).rows;
+      const platDrift=ro.map((r,i)=>(r.age>=27&&r.age<=30)?Math.abs(r.ca-rn[i].ca):0);
+      const maxD=Math.max.apply(null,platDrift.concat([0]));
+      ok(`M3预算 ${tag} · 27~30 CA 漂移 ≤8（维持量级）`, maxD<=8, `最大 ${maxD}`);
+      /* ② 归因锁：强制回 0 后整段复原 */
+      run(`(function(){const _m=matchAgeFactor;
+        matchAgeFactor=function(a){ if(a>=27&&a<=30) return 0; return _m(a); };})()`);
+      const zeroS=run(q);
+      run(`(function(){const _m=matchAgeFactor;
+        matchAgeFactor=function(a){ if(a>=27&&a<=30) return MATCH_PLATEAU_KEEP; return _m(a); };})()`);
+      ok(`M3归因 ${tag} · 强制27~30回0后整段逐比特 = 基线（单变量证明）`,
+        strip(oldS)===strip(zeroS),
+        strip(oldS)===strip(zeroS)?'':`首个差异季 ${JSON.parse(strip(oldS)).findIndex((r,i)=>JSON.stringify(r)!==JSON.stringify(JSON.parse(strip(zeroS))[i]))+1}`);
     });
   }
 }
